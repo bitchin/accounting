@@ -3,7 +3,7 @@ import "server-only";
 // НЕПОТВЪРДЕНО: официалните XML схеми на НОИ (Schemas_082022.zip) и номенклатурите (XLS 03/2024) не бяха достъпни.
 // CSV и XML тук са помощни: CSV за ръчно въвеждане в портала на НОИ, XML е чернова без официални имена на елементи.
 import { db } from "./db";
-import { employerPaysSick, sickEmployerDays, workdaysBetween } from "./payroll";
+import { employerPaysSick, firstWorkdays, sickEmployerDays, sickEpisodeStarts, workdaysBetween } from "./payroll";
 import { ddmmyyyy } from "./nap-common";
 
 export type Pril9Row = {
@@ -16,12 +16,15 @@ export async function pril9Rows(id?: number): Promise<{ company: { eik: string; 
   const company = (await pg.query<{ eik: string; name: string; address: string; manager: string; phone: string; email: string }>("select eik, name, address, manager, phone, email from settings where id=1")).rows[0];
   const r = (await pg.query<{ id: number; employee_id: number; name: string; egn: string; sheet_no: string | null; date_from: string; date_to: string; sick_reason: string | null; hours: number; iban: string | null; start_date: string; prior_months: number; noi_sent: string | null }>(
     `select l.id, l.employee_id, e.name, e.egn, l.sheet_no, l.date_from::text, l.date_to::text, l.sick_reason, e.hours, e.iban, e.start_date::text, e.prior_months, l.noi_sent::text
-     from leaves l join employees e on e.id=l.employee_id where l.kind='sick' ${id ? "and l.id=$1" : "and l.noi_sent is null"} order by l.date_from`, id ? [id] : [])).rows;
+     from leaves l join employees e on e.id=l.employee_id where l.kind='sick' order by l.date_from`)).rows;
+  const leaves = r.map((l) => ({ ...l, kind: "sick" as const }));
+  const starts = sickEpisodeStarts(leaves);
   const months = (a: string, b: string) => { const [y1, m1] = a.split("-").map(Number), [y2, m2] = b.split("-").map(Number); return Math.max(0, (y2 * 12 + m2) - (y1 * 12 + m1)); };
   return {
     company,
-    rows: r.map((l) => {
-      const wd = workdaysBetween(l.date_from, l.date_to), emp = employerPaysSick(l.sick_reason) ? Math.min(sickEmployerDays(l.date_from), wd) : 0;
+    rows: leaves.filter((l) => id ? l.id === id : !l.noi_sent).map((l) => {
+      const start = starts.get(l)!;
+      const wd = workdaysBetween(l.date_from, l.date_to), emp = employerPaysSick(l.sick_reason) ? firstWorkdays(start, sickEmployerDays(start)).filter((d) => d >= l.date_from && d <= l.date_to).length : 0;
       return {
         leaveId: l.id, employeeId: l.employee_id, name: l.name, egn: l.egn, sheetNo: l.sheet_no ?? "", from: l.date_from, to: l.date_to, reason: l.sick_reason ?? "общо заболяване",
         workdays: wd, employerDays: emp, noiDays: wd - emp, hours: l.hours, iban: l.iban ?? "", seniorityMonths: (l.prior_months ?? 0) + months(l.start_date, l.date_from), noiSent: l.noi_sent,

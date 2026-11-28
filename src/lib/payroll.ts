@@ -140,6 +140,19 @@ export const CHILD_REASONS = ["отглеждане на дете до 2 г. (ч
 /** При кои причини плаща работодателят. ПРЕДПОЛОЖЕНИЕ за карантината (по режима на общото заболяване). */
 export const employerPaysSick = (reason?: string | null) => !reason || reason === "общо заболяване" || reason === "карантина";
 export type LeaveIn = { employee_id: number; kind: LeaveKind; date_from: string; date_to: string; sick_reason?: string | null };
+/** Началото на всеки непрекъснат период, включително вече подадени листове. */
+export function sickEpisodeStarts<T extends LeaveIn>(leaves: T[]): Map<T, string> {
+  const starts = new Map<T, string>();
+  const ends = new Map<number, { start: string; end: string }>();
+  for (const l of leaves.filter((x) => x.kind === "sick").slice().sort((a, b) => a.date_from.localeCompare(b.date_from))) {
+    const prev = ends.get(l.employee_id);
+    const next = prev ? new Date(new Date(prev.end + "T00:00:00Z").getTime() + 864e5).toISOString().slice(0, 10) : "";
+    const episode = prev && l.date_from <= next ? { start: prev.start, end: l.date_to > prev.end ? l.date_to : prev.end } : { start: l.date_from, end: l.date_to };
+    ends.set(l.employee_id, episode);
+    starts.set(l, episode.start);
+  }
+  return starts;
+}
 /** Първите n работни дни от датата нататък. */
 export function firstWorkdays(from: string, n: number): string[] {
   const out: string[] = [];
@@ -224,15 +237,7 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     const days: Record<LeaveKind, number> = { paid: 0, other_paid: 0, unpaid: 0, sick: 0, child: 0 };
     const mineLv = leaves.filter((l) => l.employee_id === e.id);
     let sickEmpDays = 0, unpaidBefore = 0;
-    const sickLeaves = mineLv.filter((l) => l.kind === "sick").sort((a, b) => a.date_from.localeCompare(b.date_from));
-    const sickStarts = new Map<LeaveIn, string>();
-    let episodeStart = "", episodeEnd = "";
-    for (const l of sickLeaves) {
-      const next = episodeEnd ? new Date(new Date(episodeEnd + "T00:00:00Z").getTime() + 864e5).toISOString().slice(0, 10) : "";
-      if (!episodeEnd || l.date_from > next) { episodeStart = l.date_from; episodeEnd = l.date_to; }
-      else if (l.date_to > episodeEnd) episodeEnd = l.date_to;
-      sickStarts.set(l, episodeStart);
-    }
+    const sickStarts = sickEpisodeStarts(mineLv);
     for (const l of mineLv) {
       const kind: LeaveKind = (l.kind in days ? l.kind : "unpaid") as LeaveKind;
       const a = l.date_from > first ? l.date_from : first, b = l.date_to < last ? l.date_to : last;

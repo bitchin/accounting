@@ -20,13 +20,14 @@ export default async function Backup({ searchParams }: { searchParams: Promise<{
   const st = backupStatus(), encrypted = !!process.env.BACKUP_KEY;
   return (
     <>
-      <PageHeader title="Архив и възстановяване" subtitle={`Копие на всички данни на „${name}“`} />
+      <PageHeader title="Архив и възстановяване" subtitle={`Архив на базата на „${name}“`} />
       <Notice err={sp.err} ok={sp.restored && "Данните са възстановени от архива. Копие на предишните данни е запазено в списъка по-долу (before-restore)."} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] [&>*]:min-w-0">
         <div className="space-y-6">
           <Card className="p-5">
             <h2 className="flex items-center gap-2 font-semibold"><Download size={18} />Свали копие сега</h2>
-            <p className="mt-1 text-sm text-slate-500">Един файл (.tar.gz) с всички фактури, плащания, служители, заплати и записи на фирмата.</p>
+            <p className="mt-1 text-sm text-slate-500">Файлът съдържа базата на фирмата: фактури, плащания, служители, заплати и счетоводни записи.</p>
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Архивът не включва прикачените и входящите файлове, потребителите и общите настройки. За пълно възстановяване архивирайте отделно цялата папка с данни или сървърния том и проверявайте възстановяването.</p>
             <a href="/api/backup" className="mt-4 inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><Download size={18} />Свали архив</a>
           </Card>
 
@@ -50,7 +51,7 @@ export default async function Backup({ searchParams }: { searchParams: Promise<{
           {role === "owner" && (
             <Card className="p-5">
               <h2 className="flex items-center gap-2 font-semibold"><Upload size={18} />Възстанови от архив</h2>
-              <p className="mt-1 text-sm text-slate-500">Всички текущи данни на „{name}“ ще бъдат заменени с тези от файла. Преди това програмата сама прави копие на сегашните данни.</p>
+              <p className="mt-1 text-sm text-slate-500">Базата на „{name}“ ще бъде заменена с тази от файла. Прикачените и входящите файлове не се възстановяват от този архив. Програмата първо прави копие на текущата база.</p>
               <form action="/api/backup/restore" method="post" encType="multipart/form-data" className="mt-4 space-y-3">
                 <input type="file" name="file" accept=".gz,.tgz,application/gzip" required className={input + " py-2.5 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm"} />
                 <label className="flex items-start gap-2 text-sm text-rose-900"><input type="checkbox" name="confirm" required className="mt-0.5 h-5 w-5 shrink-0" />Разбирам, че текущите данни ще бъдат заменени.</label>

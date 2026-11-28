@@ -84,10 +84,16 @@ export async function addLeave(fd: FormData) {
   const kind = str(fd.get("kind"));
   if (!["paid", "other_paid", "unpaid", "sick", "child"].includes(kind)) redirect(`/employees/${id}?err=${encodeURIComponent("Изберете вида на отсъствието.")}`);
   const [y, m] = from.split("-").map(Number), [y2, m2] = to.split("-").map(Number);
-  if ((await pg.query("select 1 from payroll_runs where approved_at is not null and (year*100+month) in ($1,$2)", [y * 100 + m, y2 * 100 + m2])).rows.length)
-    redirect(`/employees/${id}?err=${encodeURIComponent("Заплатите за този месец вече са одобрени. Първо отменете одобрението в раздел Заплати.")}`);
-  await pg.query("insert into leaves (employee_id, kind, date_from, date_to, note, sheet_no, sick_reason) values ($1,$2,$3,$4,$5,$6,$7)",
-    [id, kind, from, to, str(fd.get("note")), kind === "sick" ? str(fd.get("sheet_no")) || null : null, kind === "sick" ? str(fd.get("sick_reason")) || "общо заболяване" : kind === "child" || kind === "other_paid" ? str(fd.get("reason")) || null : null]);
+  const error = await pg.transaction(async (t) => {
+    if ((await t.query("select 1 from payroll_runs where approved_at is not null and (year*100+month) between $1 and $2", [y * 100 + m, y2 * 100 + m2])).rows.length)
+      return "Заплатите за период от отсъствието вече са одобрени. Първо отменете одобрението в раздел Заплати.";
+    if ((await t.query("select 1 from leaves where employee_id=$1 and date_from <= $3::date and date_to >= $2::date", [id, from, to])).rows.length)
+      return "Отсъствието се припокрива с вече записано отсъствие. Проверете датите.";
+    await t.query("insert into leaves (employee_id, kind, date_from, date_to, note, sheet_no, sick_reason) values ($1,$2,$3,$4,$5,$6,$7)",
+      [id, kind, from, to, str(fd.get("note")), kind === "sick" ? str(fd.get("sheet_no")) || null : null, kind === "sick" ? str(fd.get("sick_reason")) || "общо заболяване" : kind === "child" || kind === "other_paid" ? str(fd.get("reason")) || null : null]);
+    return null;
+  });
+  if (error) redirect(`/employees/${id}?err=${encodeURIComponent(error)}`);
   revalidatePath("/", "layout");
   redirect(`/employees/${id}`);
 }

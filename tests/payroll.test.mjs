@@ -2,7 +2,7 @@
 // Очакваните суми са сметнати на ръка по ставките в src/lib/payroll.ts. Ако счетоводител смени ставките, сменете и тук.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bornBefore1960, calcPay, computeMonth, ratesFor, ratesForPerson, workdaysBetween } from "../src/lib/payroll.ts";
+import { bornBefore1960, calcPay, computeMonth, ratesFor, ratesForPerson, sickEpisodeStarts, workdaysBetween } from "../src/lib/payroll.ts";
 
 const Y26 = ratesFor(2026, {});
 const pay = (gross, person = {}) => calcPay(gross, { rates: ratesForPerson(Y26, person), max: Y26.maxInsurable, incomeTax: Y26.incomeTax });
@@ -146,6 +146,15 @@ test("продължение на болничен не започва нов п
   const [l] = computeMonth([emp], lv, 2026, 11, [], { rates: Y26 });
   assert.equal(l.sickNoi, 3);
   assert.equal(l.sickEmployer, Math.round((200000 / 21) * 0.7 * 2));
+});
+
+test("непрекъснатите периоди са независими за всеки служител и работят при неподредени листове", () => {
+  const first = { employee_id: 1, kind: "sick", date_from: "2026-10-29", date_to: "2026-11-01" };
+  const next = { employee_id: 1, kind: "sick", date_from: "2026-11-02", date_to: "2026-11-05" };
+  const other = { employee_id: 2, kind: "sick", date_from: "2026-11-02", date_to: "2026-11-05" };
+  const starts = sickEpisodeStarts([next, other, first]);
+  assert.equal(starts.get(next), "2026-10-29");
+  assert.equal(starts.get(other), "2026-11-02");
 });
 
 test("отпуск за дете: без заплата за дните, в отделно поле", () => {

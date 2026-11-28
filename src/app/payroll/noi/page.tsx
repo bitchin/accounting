@@ -50,7 +50,7 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Explain title="Как се подава">Приложение 9 се подава в НОИ до 10-о число на месеца след болничния: онлайн с електронен подпис в портала на НОИ или на хартия в териториалното поделение. Данните са изброени по-горе.</Explain>
-        <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-100"><FileWarning size={18} className="mt-0.5 shrink-0" /><p>Дните са ориентировъчни и не отчитат продълженията и всички условия за право на обезщетение. Проверете ги преди подаване. XML файлът е чернова и не се приема от НОИ без преобразуване към официалната схема.</p></div>
+        <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-100"><FileWarning size={18} className="mt-0.5 shrink-0" /><p>Дните са ориентировъчни и не отчитат всички условия за право на обезщетение и индивидуални работни графици. Проверете ги преди подаване. XML файлът е чернова и не се приема от НОИ без преобразуване към официалната схема.</p></div>
       </div>
     </>
   );

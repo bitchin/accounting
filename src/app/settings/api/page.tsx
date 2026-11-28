@@ -15,6 +15,8 @@ const Code = ({ children }: { children: string }) => <pre className="mt-2 overfl
 
 export default async function ApiSettings() {
   const [keys, owner, h] = await Promise.all([db().then(listApiKeys), hasRole("owner"), headers()]);
+  const pending = owner ? (await (await db()).query<{ name: string; idem: string; created_at: string }>(
+    "select k.name, i.idem, i.created_at::text from api_idem i join api_keys k on k.id=i.key_id where i.status=0 order by i.created_at desc limit 100")).rows : [];
   const host = h.get("x-forwarded-host")?.split(",")[0].trim() || h.get("host") || "localhost:3000";
   const base = `${/^(localhost|127\.|\[::1\]|192\.168\.|10\.)/.test(host) ? "http" : "https"}://${host}/api/v1`;
   const example = `curl -X POST ${base}/invoices \\
@@ -36,6 +38,11 @@ export default async function ApiSettings() {
       <PageHeader title="API за външни системи" subtitle="Онлайн магазин, CRM или друга програма създава фактури тук автоматично, без преписване" />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px] [&>*]:min-w-0">
         <div className="space-y-6">
+          {pending.length > 0 && <Card className="p-5">
+            <h2 className="font-semibold">Заявки с непотвърден резултат</h2>
+            <p className="mt-1 text-sm text-amber-900">Заявката може още да се обработва или да е прекъснала след изпълнение. Проверете фактурите и изпращанията, преди да изпратите нова заявка с друг ключ. Повторението със същия ключ остава блокирано.</p>
+            <ul className="mt-3 divide-y divide-slate-100">{pending.map((p, i) => <li key={i} className="break-all py-2 text-sm"><strong>{p.name}</strong> · {p.created_at} · {p.idem}</li>)}</ul>
+          </Card>}
           <Card className="p-5">
             <h2 className="font-semibold">Ключове</h2>
             <p className="mt-1 text-sm text-slate-600">Всеки ключ е само за тази фирма. Направете отделен ключ за всяка система, за да можете да спрете само нея.</p>
