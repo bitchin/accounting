@@ -2,10 +2,10 @@ import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import type { Issue } from "@/lib/nap-check";
 
 /** Резултатът от проверката на файловете за НАП: какво е наред и какво трябва да се поправи преди подаване. */
-export default function FileCheck({ issues, what }: { issues: Issue[]; what: string }) {
+export default function FileCheck({ issues, what, detail = "дължини, суми, дати, номерация и дали сумите се връзват" }: { issues: Issue[]; what: string; detail?: string }) {
   const errors = issues.filter((i) => i.level === "error"), warns = issues.filter((i) => i.level === "warn");
   if (!issues.length) return (
-    <p className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100"><CheckCircle2 size={18} className="mt-0.5 shrink-0" />Проверих {what} поле по поле: дължини, суми, дати, номерация и дали сумите се връзват. Всичко е наред.</p>
+    <p className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100"><CheckCircle2 size={18} className="mt-0.5 shrink-0" />Проверих {what} поле по поле: {detail}. Всичко е наред.</p>
   );
   const row = (i: Issue, k: number) => (
     <li key={k} className="flex gap-2"><span className="shrink-0 font-mono text-xs leading-5 opacity-70">{i.file}{i.line ? ` ред ${i.line}` : ""}{i.field ? ` · ${i.field}` : ""}</span><span>{i.msg}</span></li>

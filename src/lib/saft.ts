@@ -140,13 +140,21 @@ ${ls}
     select pm.id, pm.date::text, pm.direction, pm.amount, pm.description, pm.money_account, pm.counter_account, pm.invoice_id, i.party_id, i.kind
     from payments pm left join invoices i on i.id=pm.invoice_id where pm.date between $1 and $2 order by pm.date, pm.id`, [from, to])).rows;
   const payEntry = new Map(entries.filter((e) => e.doc_type === "payment").map((e) => [e.doc_id, e.id]));
+  // Плащане на данъци и осигуровки от заплатите („46x“ е служебен знак): редовете са истинските сметки 46x от записа
+  const payLines = (p: (typeof pays)[number], acc: string, who: string) => {
+    const one = (n: number, a: string, dc: string, c: number, w = "") => `          <nsSAFT:PaymentLine>${E("LineNumber", n)}${E("AccountID", a)}${w}${E("Description", p.description)}${E("DebitCreditIndicator", dc)}${A("PaymentLineAmount", c)}</nsSAFT:PaymentLine>`;
+    const ent = payEntry.get(p.id);
+    const ls = acc === "46x" && ent ? (byEntry.get(ent) ?? []).filter((l) => l.account !== p.money_account) : [];
+    if (ls.length) return ls.map((l, k) => one(k + 1, l.account, l.debit ? "D" : "C", l.debit || l.credit)).join("\n");
+    return one(1, acc, p.direction === "in" ? "C" : "D", p.amount, who);
+  };
   const payXml = pays.map((p) => {
     const [y, m] = p.date.split("-").map(Number);
     const acc = p.invoice_id ? (p.kind === "out" ? "411" : "401") : p.counter_account ?? "498";
     const who = p.party_id ? (p.kind === "out" ? E("CustomerID", p.party_id) : E("SupplierID", p.party_id)) : "";
     return `        <nsSAFT:Payment>
           ${E("PaymentRefNo", p.id)}${E("Period", m)}${E("PeriodYear", y)}${E("TransactionID", payEntry.get(p.id) ?? "")}${E("TransactionDate", p.date)}${E("PaymentMethod", p.money_account === "501" ? "01" : "03")}${E("Description", p.description)}${E("SourceID", "system")}${E("SystemEntryDate", p.date)}
-          <nsSAFT:PaymentLine>${E("LineNumber", 1)}${E("AccountID", acc)}${who}${E("Description", p.description)}${E("DebitCreditIndicator", p.direction === "in" ? "C" : "D")}${A("PaymentLineAmount", p.amount)}</nsSAFT:PaymentLine>
+${payLines(p, acc, who)}
           <nsSAFT:DocumentTotals>${A("GrossTotal", p.amount)}</nsSAFT:DocumentTotals>
         </nsSAFT:Payment>`;
   }).join("\n");

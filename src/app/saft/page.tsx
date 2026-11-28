@@ -3,6 +3,8 @@ import { Download, FileCode2 } from "lucide-react";
 import { Card, Explain, PageHeader, cx } from "@/components/ui";
 import { db } from "@/lib/db";
 import { buildSaft } from "@/lib/saft";
+import { checkSaft } from "@/lib/saft-check";
+import FileCheck from "@/components/FileCheck";
 import { NOW } from "@/lib/queries";
 import { money, monthName } from "@/lib/format";
 
@@ -13,7 +15,8 @@ export default async function Saft({ searchParams }: { searchParams: Promise<{ p
   let [y, m] = (sp.p ?? "").split("-").map(Number);
   if (!y || !m) { const d = new Date(Date.UTC(NOW.year, NOW.month - 2, 1)); y = d.getUTCFullYear(); m = d.getUTCMonth() + 1; }
   const from = `${y}-${String(m).padStart(2, "0")}-01`, to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-  const { stats } = await buildSaft(await db(), { from, to });
+  const { xml, stats } = await buildSaft(await db(), { from, to });
+  const issues = checkSaft(xml);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(NOW.year, NOW.month - 1 - i, 1)); return [d.getUTCFullYear(), d.getUTCMonth() + 1] as const; });
   const balanced = stats.totalDr === stats.totalCr;
   return (
@@ -29,6 +32,7 @@ export default async function Saft({ searchParams }: { searchParams: Promise<{ p
             {[["Сметки", stats.accounts], ["Счетоводни записи", stats.entries], ["Продажби", stats.sales], ["Покупки", stats.purchases], ["Плащания", stats.payments], ["Клиенти", stats.customers], ["Доставчици", stats.suppliers]].map(([k, v]) => <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
             <div><dt className="text-xs text-slate-500">Дебит = кредит</dt><dd className={cx("font-semibold", balanced ? "text-emerald-700" : "text-rose-700")}>{balanced ? "Да" : "Не"} · {money(stats.totalDr)}</dd></div>
           </dl>
+          <FileCheck issues={issues} what="SAF-T файла" detail="дали XML е изправен, дебит и кредит на всеки запис, общите суми, салдата на сметките, връзките към клиенти и доставчици и сумите по фактури и плащания" />
           <a href={`/reports/saft?from=${from}&to=${to}`} className="mt-5 inline-flex h-12 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700"><Download size={18} />Изтегли XML</a>
         </Card>
         <Explain title="Какво е SAF-T">
