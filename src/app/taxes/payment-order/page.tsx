@@ -32,7 +32,7 @@ export default async function PaymentOrder({ searchParams }: { searchParams: Pro
   const back = `/taxes/payment-order?${q}`;
   const total = res.orders.reduce((s, o) => s + o.amount, 0);
   return (
-    <PrintSheet back="/taxes" backLabel="Данъци на фирмата"
+    <PrintSheet letterhead={false} back="/taxes" backLabel="Данъци на фирмата"
       actions={res.orders.length > 0 && <a href={`/taxes/payment-order/sepa?${q}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={18} />Файл за банката (SEPA XML)</a>}>
       <div className="print:hidden">
         <Notice err={sp.err} ok={sp.saved && "Запазено. Важи за следващите нареждания на фирмата."} />

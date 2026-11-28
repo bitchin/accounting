@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import PrintSheet from "@/components/PrintSheet";
+import { CompanySign } from "@/components/Letterhead";
 import { getCompany, getInvoice } from "@/lib/queries";
 import { amountInWords } from "@/lib/templates";
 import { money } from "@/lib/format";
@@ -23,7 +24,7 @@ export default async function InvoicePrint({ params, searchParams }: { params: P
   const q = (n: number) => String(n).replace(".", ",");
   const label = sp.copy ? "КОПИЕ" : "ОРИГИНАЛ";
   return (
-    <PrintSheet back={`/invoices/${i.id}`} backLabel={`${DOC_LABEL[i.doc_type]} ${i.number}`}
+    <PrintSheet letterhead={i.kind === "out"} back={`/invoices/${i.id}`} backLabel={`${DOC_LABEL[i.doc_type]} ${i.number}`}
       actions={<a href={`/invoices/${i.id}/print${sp.copy ? "" : "?copy=1"}`} className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">{sp.copy ? "Оригинал" : "Копие"}</a>}>
       <div className="text-[13px] leading-snug text-slate-900 print:text-[10.5pt]">
         <div className="flex items-start justify-between gap-4 border-b-2 border-slate-900 pb-3">
@@ -73,8 +74,8 @@ export default async function InvoicePrint({ params, searchParams }: { params: P
           <div><p>Място на сделката: {c.address ? c.address.split(",")[0] : "…………"}</p></div>
         </div>
         <div className="mt-12 grid grid-cols-2 gap-10">
-          <div><div className="border-t border-slate-500 pt-1 text-[12px]">Получил: (име, подпис)</div></div>
-          <div><div className="border-t border-slate-500 pt-1 text-[12px]">Съставил: {i.kind === "out" ? ours.mol : ""}</div></div>
+          <div className="flex flex-col justify-end"><div className="border-t border-slate-500 pt-1 text-[12px]">Получил: (име, подпис)</div></div>
+          <div className="flex flex-col justify-end">{i.kind === "out" && <CompanySign />}<div className="border-t border-slate-500 pt-1 text-[12px]">Съставил: {i.kind === "out" ? ours.mol : ""}</div></div>
         </div>
         <p className="mt-6 text-[10px] text-slate-500">Съгласно чл. 114, ал. 6 от ЗДДС подписът и печатът не са задължителни реквизити на фактурата.</p>
       </div>

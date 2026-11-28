@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Card, cx } from "@/components/ui";
 import PrintButton from "@/components/PrintButton";
+import Letterhead, { CompanySign } from "@/components/Letterhead";
 import { partyStatement } from "@/lib/ledger";
 import { getCompany, NOW } from "@/lib/queries";
 import { input } from "@/lib/styles";
@@ -37,8 +38,9 @@ export default async function Statement({ params, searchParams }: { params: Prom
 
       {letter ? (
         <div className="mx-auto max-w-2xl rounded-2xl bg-white p-6 text-sm leading-relaxed ring-1 ring-slate-200 print:ring-0 md:p-10">
+          <Letterhead />
           <div className="flex flex-wrap justify-between gap-4 border-b border-slate-200 pb-4">
-            <div><p className="font-semibold">{co.name}</p><p className="text-slate-500">ЕИК {co.eik}{co.address ? `, ${co.address}` : ""}</p></div>
+            <div className="lh-hide"><p className="font-semibold">{co.name}</p><p className="text-slate-500">ЕИК {co.eik}{co.address ? `, ${co.address}` : ""}</p></div>
             <div className="text-right"><p>До: <b>{s.party.name}</b></p>{s.party.eik && <p className="text-slate-500">ЕИК {s.party.eik}</p>}</div>
           </div>
           <h1 className="mt-6 text-center text-lg font-semibold">ПОТВЪРДИТЕЛНО ПИСМО</h1>
@@ -57,7 +59,7 @@ export default async function Statement({ params, searchParams }: { params: Prom
           </>}
           <p className="mt-4">Моля, потвърдете или посочете разликата в срок до 14 дни.</p>
           <div className="mt-10 grid grid-cols-1 gap-8 sm:grid-cols-2">
-            <div><p className="text-slate-500">За {co.name}:</p><p className="mt-10 border-t border-slate-300 pt-1">{co.manager || "подпис"}</p></div>
+            <div><p className="text-slate-500">За {co.name}:</p><CompanySign className="-mb-8" /><p className="mt-10 border-t border-slate-300 pt-1">{co.manager || "подпис"}</p></div>
             <div><p className="text-slate-500">Потвърждаваме / не потвърждаваме:</p><p className="mt-10 border-t border-slate-300 pt-1">{s.party.name}, подпис и печат</p></div>
           </div>
         </div>

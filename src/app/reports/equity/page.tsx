@@ -16,7 +16,7 @@ export default async function Equity({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <Link href="/reports" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Справки</Link>
-      <PageHeader title={`Отчет за собствения капитал ${y}`} subtitle={c.name} action={<div className="flex gap-2"><ExcelLink r="equity" params={{ y }} /><PrintButton /></div>} />
+      <PageHeader title={`Отчет за собствения капитал ${y}`} subtitle={c.name} action={<div className="flex gap-2"><ExcelLink r="equity" params={{ y }} /><PrintButton word={false} /></div>} />
       <div className="mb-4 flex gap-2 print:hidden">{[NOW.year - 2, NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/reports/equity?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>
       {!r.closed && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-100 print:hidden">Годината не е приключена. Текущият резултат е преди данък и ще се промени.</p>}
       <Card className="overflow-x-auto p-5">

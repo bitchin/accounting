@@ -5,6 +5,7 @@ import PrintButton from "@/components/PrintButton";
 import { getCompany, getPayment } from "@/lib/queries";
 import { money } from "@/lib/format";
 import { eurWords } from "@/lib/words";
+import Letterhead, { CompanySign } from "@/components/Letterhead";
 
 export const dynamic = "force-dynamic";
 const dmy = (d: string) => d.split("-").reverse().join(".");
@@ -28,8 +29,9 @@ export default async function CashOrder({ params }: { params: Promise<{ id: stri
         <PrintButton />
       </div>
       <div className="mx-auto max-w-2xl rounded-2xl bg-white p-6 text-sm ring-1 ring-slate-200 print:ring-0 md:p-10">
+        <Letterhead />
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
-          <div><p className="font-semibold">{co.name}</p><p className="text-slate-500">ЕИК {co.eik}</p></div>
+          <div className="lh-hide"><p className="font-semibold">{co.name}</p><p className="text-slate-500">ЕИК {co.eik}</p></div>
           <div className="text-right"><p className="text-xs uppercase tracking-wide text-slate-500">№ {String(id).padStart(6, "0")}</p><p>{dmy(p.date)}</p></div>
         </div>
         <h1 className="mt-6 text-center text-lg font-semibold tracking-wide">{title}</h1>
@@ -44,7 +46,7 @@ export default async function CashOrder({ params }: { params: Promise<{ id: stri
         </table>
         <div className="mt-12 grid grid-cols-2 gap-8 sm:grid-cols-4">
           {["Ръководител", "Гл. счетоводител", "Касиер", cashIn ? "Внесъл" : "Получил"].map((r) => (
-            <div key={r}><p className="mt-8 border-t border-slate-300 pt-1 text-xs text-slate-500">{r}</p></div>
+            <div key={r} className="flex flex-col justify-end">{r === "Ръководител" ? <CompanySign /> : null}<p className="mt-8 border-t border-slate-300 pt-1 text-xs text-slate-500">{r}</p></div>
           ))}
         </div>
       </div>

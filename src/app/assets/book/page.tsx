@@ -30,7 +30,7 @@ export default async function InventoryBook({ searchParams }: { searchParams: Pr
         <Link href="/assets" className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Дълготрайни активи</Link>
         <div className="flex items-center gap-2">
           {[NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/assets/book?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}
-          <PrintButton />
+          <PrintButton word={false} />
         </div>
       </div>
       <div className="print-sheet rounded-2xl bg-white p-5 ring-1 ring-slate-200 md:p-8">

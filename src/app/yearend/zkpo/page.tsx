@@ -56,7 +56,7 @@ export default async function ZkpoDecl({ searchParams }: { searchParams: Promise
   );
   const h2 = "mt-6 mb-2 bg-slate-100 px-2 py-1.5 text-sm font-semibold uppercase tracking-wide print:bg-slate-100";
   return (
-    <PrintSheet back={`/yearend?y=${y}`} backLabel="Годишно приключване"
+    <PrintSheet letterhead={false} back={`/yearend?y=${y}`} backLabel="Годишно приключване"
       actions={<div className="flex gap-2">{[NOW.year - 2, NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/yearend/zkpo?y=${x}`} className={cx("inline-flex h-11 items-center rounded-xl px-4 text-sm font-semibold ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>}>
       <div className="text-sm">
         <p className="text-center text-xs uppercase tracking-wide text-slate-500">Работен вариант за попълване в портала на НАП</p>

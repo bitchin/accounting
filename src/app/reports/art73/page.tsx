@@ -22,7 +22,7 @@ export default async function Art73({ searchParams }: { searchParams: Promise<{ 
     <>
       <Link href="/reports" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Справки</Link>
       <PageHeader title={`Справка по чл. 73, ал. 1 ЗДДФЛ за ${y}`} subtitle={`${c.name}, ЕИК ${c.eik} · изплатени доходи на физически лица · срок 28 февруари ${y + 1}`}
-        action={<div className="flex gap-2"><a href={`/reports/art73/txt?y=${y}`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50 print:hidden"><Download size={16} />TXT</a><ExcelLink r="art73" params={{ y }} /><PrintButton /></div>} />
+        action={<div className="flex gap-2"><a href={`/reports/art73/txt?y=${y}`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50 print:hidden"><Download size={16} />TXT</a><ExcelLink r="art73" params={{ y }} /><PrintButton word={false} /></div>} />
       <div className="mb-4 flex gap-2 print:hidden">{[NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/reports/art73?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>
       <Notice err={sp.err} ok={sp.saved && "Добавено."} />
       <Card className="overflow-x-auto p-5">

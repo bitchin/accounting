@@ -18,7 +18,7 @@ export default async function CashFlow({ searchParams }: { searchParams: Promise
   return (
     <>
       <Link href="/reports" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Справки</Link>
-      <PageHeader title="Отчет за паричните потоци" subtitle={`${c.name} · ${bg(from)} – ${bg(to)} · пряк метод`} action={<div className="flex gap-2"><ExcelLink r="cashflow" params={{ from, to }} /><PrintButton /></div>} />
+      <PageHeader title="Отчет за паричните потоци" subtitle={`${c.name} · ${bg(from)} – ${bg(to)} · пряк метод`} action={<div className="flex gap-2"><ExcelLink r="cashflow" params={{ from, to }} /><PrintButton word={false} /></div>} />
       <PeriodFilter from={from} to={to} />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] [&>*]:min-w-0">
         <Card className="p-5 md:p-6">

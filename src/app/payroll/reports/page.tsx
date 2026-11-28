@@ -32,7 +32,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
     <>
       <div className="print:hidden">
         <Link href={`/payroll?p=${p}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Заплати</Link>
-        <PageHeader title="Справки за заплатите" subtitle="Изберете справка, период и служител. Всяка се печата или запазва като PDF." action={<PrintButton />} />
+        <PageHeader title="Справки за заплатите" subtitle="Изберете справка, период и служител. Всяка се печата или запазва като PDF." action={<PrintButton word={false} />} />
         <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
           {REPORTS.map(([k, l]) => (
             <Link key={k} href={`/payroll/reports?r=${k}&p=${p}&y=${year}${emp ? `&e=${emp.id}` : ""}`} className={cx("shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium ring-1", k === r ? "bg-slate-900 text-white ring-slate-900" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50")}>{l}</Link>

@@ -40,7 +40,7 @@ export default async function NsiQuarterly({ searchParams }: { searchParams: Pro
     <>
       <div className="print:hidden">
         <Link href="/reports" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Отчети</Link>
-        <PageHeader title="НСИ: тримесечен отчет за заетите" subtitle="Наети лица, отработено време и средства за работна заплата" action={<PrintButton />} />
+        <PageHeader title="НСИ: тримесечен отчет за заетите" subtitle="Наети лица, отработено време и средства за работна заплата" action={<PrintButton word={false} />} />
         <form className="mb-6 flex flex-wrap items-end gap-3">
           <label className="text-sm">Година<input type="number" name="y" defaultValue={y} className={input + " mt-1 w-28"} /></label>
           <label className="text-sm">Тримесечие<select name="q" defaultValue={q} className={input + " mt-1"}>{[1, 2, 3, 4].map((x) => <option key={x} value={x}>{x}-во</option>)}</select></label>

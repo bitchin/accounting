@@ -23,7 +23,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
     <>
       <div className="mb-4 flex items-center justify-between print:hidden">
         <Link href={`/ledger?tab=tb&from=${from}&to=${to}`} className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Оборотна ведомост</Link>
-        <PrintButton />
+        <PrintButton word={false} />
       </div>
       <h1 className="text-2xl font-semibold tracking-tight"><span className="font-mono">{c.acc.code}</span> {c.acc.name}</h1>
       <p className="mb-5 text-slate-500">Главна книга (аналитичен регистър) · {dmy(from)} – {dmy(to)}</p>

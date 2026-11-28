@@ -16,7 +16,7 @@ export default async function Nsi({ searchParams }: { searchParams: Promise<{ y?
   return (
     <>
       <Link href="/reports" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Справки</Link>
-      <PageHeader title={`Данни за НСИ ${y}`} subtitle={`${c.name}, ЕИК ${c.eik} · за годишния „Отчет за предприятията“`} action={<div className="flex gap-2"><ExcelLink r="nsi" params={{ y }} /><PrintButton /></div>} />
+      <PageHeader title={`Данни за НСИ ${y}`} subtitle={`${c.name}, ЕИК ${c.eik} · за годишния „Отчет за предприятията“`} action={<div className="flex gap-2"><ExcelLink r="nsi" params={{ y }} /><PrintButton word={false} /></div>} />
       <div className="mb-4 flex gap-2 print:hidden">{[NOW.year - 2, NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/reports/nsi?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
         <Card className="p-5"><h2 className="mb-2 font-semibold">Приходи</h2><table className="w-full text-sm"><tbody className="divide-y divide-slate-100">{d.revenue.map((r) => <Row key={r.label} label={r.label} v={money(r.v)} />)}<Row label="Общо приходи" v={money(d.totalRevenue)} strong /></tbody></table></Card>

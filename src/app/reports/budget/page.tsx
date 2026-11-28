@@ -23,7 +23,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <Link href="/reports" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Справки</Link>
-      <PageHeader title={`Бюджет ${y}`} subtitle={`План и изпълнение${elapsed ? ` до ${monthName(elapsed - 1).toLowerCase()}` : ""}, прогноза до края на годината`} action={<div className="flex gap-2"><ExcelLink r="budget" params={{ y }} /><PrintButton /></div>} />
+      <PageHeader title={`Бюджет ${y}`} subtitle={`План и изпълнение${elapsed ? ` до ${monthName(elapsed - 1).toLowerCase()}` : ""}, прогноза до края на годината`} action={<div className="flex gap-2"><ExcelLink r="budget" params={{ y }} /><PrintButton word={false} /></div>} />
       <div className="mb-4 flex flex-wrap gap-2 print:hidden">
         {[NOW.year - 1, NOW.year, NOW.year + 1].map((x) => <Link key={x} href={`/reports/budget?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}
         <Link href={sp.edit ? `/reports/budget?y=${y}` : `/reports/budget?y=${y}&edit=1`} className="ml-auto rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-emerald-700 ring-1 ring-slate-200">{sp.edit ? "Към отчета" : "Въведи плана"}</Link>

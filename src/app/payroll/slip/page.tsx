@@ -5,6 +5,7 @@ import PrintButton from "@/components/PrintButton";
 import { getCompany, getEmployee, payrollMonth } from "@/lib/queries";
 import { money, monthName } from "@/lib/format";
 import { slipRows } from "@/lib/payslip";
+import Letterhead from "@/components/Letterhead";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,10 @@ export default async function Slip({ searchParams }: { searchParams: Promise<{ p
         <PrintButton />
       </div>
       <div className="mx-auto max-w-2xl rounded-2xl bg-white p-6 ring-1 ring-slate-200 print:ring-0 md:p-10">
+        <Letterhead />
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
           <div><p className="text-xs uppercase tracking-wide text-slate-500">Фиш за работна заплата</p><h1 className="text-xl font-semibold">{monthName(m - 1)} {y}</h1></div>
-          <div className="text-right text-sm"><p className="font-semibold">{company.name}</p><p className="text-slate-500">ЕИК {company.eik}</p></div>
+          <div className="lh-hide text-right text-sm"><p className="font-semibold">{company.name}</p><p className="text-slate-500">ЕИК {company.eik}</p></div>
         </div>
         <div className="grid grid-cols-2 gap-3 border-b border-slate-200 py-4 text-sm">
           <div><p className="text-xs text-slate-500">Служител</p><p className="font-medium">{e.name}</p></div>

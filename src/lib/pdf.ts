@@ -51,8 +51,10 @@ async function getBrowser() {
   return browser;
 }
 
-/** Отваря адреса от същия сървър със същите бисквитки (вход, фирма) и връща PDF. */
-export async function renderPdf(origin: string, path: string, cookies: { name: string; value: string }[]) {
+type Page = import("playwright-core").Page;
+
+/** Отваря адреса от същия сървър със същите бисквитки (вход, фирма) в печатен изглед и подава страницата на fn. */
+export async function withPrintPage<T>(origin: string, path: string, cookies: { name: string; value: string }[], fn: (page: Page) => Promise<T>): Promise<T> {
   const b = await getBrowser();
   const ctx = await b.newContext({ locale: "bg-BG", timezoneId: "Europe/Sofia" });
   try {
@@ -62,8 +64,14 @@ export async function renderPdf(origin: string, path: string, cookies: { name: s
     if (!res || res.status() >= 400) throw new Error(`Страницата не се отвори (код ${res?.status() ?? "?"}).`);
     await page.emulateMedia({ media: "print" });
     await page.evaluate(() => document.fonts?.ready);
-    return await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: "16mm", bottom: "16mm", left: "15mm", right: "15mm" } });
+    return await fn(page);
   } finally {
     await ctx.close().catch(() => {});
   }
+}
+
+/** Страницата като PDF (A4, печатните стилове; полетата и колонтитулът на бланката идват от @page). */
+export function renderPdf(origin: string, path: string, cookies: { name: string; value: string }[]) {
+  return withPrintPage(origin, path, cookies, (page) =>
+    page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: "16mm", bottom: "16mm", left: "15mm", right: "15mm" } }));
 }

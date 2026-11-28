@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { getCompany, getEmployee } from "@/lib/queries";
 import { longDate, money } from "@/lib/format";
 import PrintButton from "@/components/PrintButton";
+import Letterhead, { CompanySign } from "@/components/Letterhead";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export default async function Contract({ params }: { params: Promise<{ id: strin
         <PrintButton name={`Трудов договор ${e.name}`} />
       </div>
       <article className="mx-auto max-w-2xl rounded-2xl bg-white p-6 text-[15px] leading-relaxed shadow-sm ring-1 ring-slate-200 md:p-10 print:shadow-none print:ring-0">
+        <Letterhead />
         <p className="text-center text-lg font-semibold">ТРУДОВ ДОГОВОР</p>
         <p className="text-center text-sm text-slate-500">№ {String(e.id).padStart(4, "0")} / {longDate(e.start_date)}</p>
         <p className="mt-6">Днес, в гр. София, между:</p>
@@ -34,8 +36,8 @@ export default async function Contract({ params }: { params: Promise<{ id: strin
           <li>Срокът на предизвестие при прекратяване е 30 дни.</li>
         </ol>
         <div className="mt-12 grid grid-cols-2 gap-8 text-sm">
-          <div><div className="border-t border-slate-400 pt-1">Работодател</div></div>
-          <div><div className="border-t border-slate-400 pt-1">Служител</div></div>
+          <div className="flex flex-col justify-end"><CompanySign /><div className="border-t border-slate-400 pt-1">Работодател{company.manager ? `: ${company.manager}` : ""}</div></div>
+          <div className="flex flex-col justify-end"><div className="border-t border-slate-400 pt-1">Служител: {e.name}</div></div>
         </div>
         <p className="mt-8 text-xs text-slate-400 print:hidden">Шаблонът е примерен и трябва да се прегледа от юрист или счетоводител.</p>
       </article>

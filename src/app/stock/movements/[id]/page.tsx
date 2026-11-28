@@ -10,6 +10,7 @@ import { deleteMove } from "@/lib/stock-actions";
 import { docEntries, getCompany } from "@/lib/queries";
 import { longDate, money } from "@/lib/format";
 import { q, td, tdn, th } from "../../ui";
+import Letterhead from "@/components/Letterhead";
 
 export const dynamic = "force-dynamic";
 
@@ -33,8 +34,9 @@ export default async function MoveDoc({ params, searchParams }: { params: Promis
       </div>
       <div className="print:hidden"><Notice err={sp.err} ok={sp.new && "Движението е записано."} /></div>
       <Card className="mx-auto max-w-3xl p-6 print:max-w-none print:shadow-none print:ring-0 md:p-10">
+        <Letterhead />
         <div className="flex flex-wrap justify-between gap-4 text-sm">
-          <div><p className="font-semibold">{co.name}</p><p className="text-slate-600">ЕИК {co.eik}{co.address ? ` · ${co.address}` : ""}</p></div>
+          <div className="lh-hide"><p className="font-semibold">{co.name}</p><p className="text-slate-600">ЕИК {co.eik}{co.address ? ` · ${co.address}` : ""}</p></div>
           <div className="text-right"><p>№ {String(id).padStart(6, "0")}</p><p className="text-slate-600">{longDate(m.date)}</p></div>
         </div>
         <h1 className="mt-6 text-center text-xl font-semibold">{DOC[m.type]}</h1>

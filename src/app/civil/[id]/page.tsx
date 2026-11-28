@@ -14,6 +14,7 @@ import { input } from "@/lib/styles";
 import { longDate, money } from "@/lib/format";
 import CivilForm from "../CivilForm";
 import DateInput from "@/components/DateInput";
+import Letterhead from "@/components/Letterhead";
 
 export const dynamic = "force-dynamic";
 
@@ -44,8 +45,9 @@ export default async function CivilDetail({ params, searchParams }: { params: Pr
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px] [&>*]:min-w-0">
         <div className="space-y-6">
           <div className="rounded-2xl bg-white p-6 ring-1 ring-slate-200 print:ring-0 md:p-10">
+            <Letterhead />
             <div className="border-b border-slate-200 pb-4 text-center">
-              <p className="text-xs uppercase tracking-wide text-slate-500">{company.name} · ЕИК {company.eik}</p>
+              <p className="lh-hide text-xs uppercase tracking-wide text-slate-500">{company.name} · ЕИК {company.eik}</p>
               <h1 className="mt-1 text-xl font-semibold">Сметка за изплатени суми</h1>
               <p className="text-sm text-slate-500">по граждански договор № {c.id} от {longDate(c.date)}</p>
             </div>

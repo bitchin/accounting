@@ -32,12 +32,12 @@ export default function FillClient({ template, company, employees, today, presel
         <Link href="/documents" className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Документи</Link>
         <div className="flex flex-wrap gap-2">
           <Link href={`/documents/${template.id}/edit`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Pencil size={16} />Шаблон</Link>
-          <PrintButton />
+          <PrintButton files={false} />
         </div>
       </div>
       <div className="print:hidden">
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">{template.name}</h1>
-        <p className="mb-4 text-sm text-slate-500">Попълнете полетата отляво. Документът вдясно се обновява веднага. Празните полета се печатат с точки за ръчно попълване.</p>
+        <p className="mb-4 text-sm text-slate-500">Попълнете полетата отляво. Документът вдясно се обновява веднага. Празните полета се печатат с точки за ръчно попълване. За PDF или Word натиснете „Запази в архива“ и ги изтеглете от запазения документ.</p>
         <Notice ok={saved && "Шаблонът е запазен."} />
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_1fr] [&>*]:min-w-0">

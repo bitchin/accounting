@@ -2,7 +2,7 @@
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   // външни пакети: ако някой липсва, спира само функцията, която го ползва
-  serverExternalPackages: ["@electric-sql/pglite", "@anthropic-ai/sdk", "zod", "nodemailer", "playwright-core"],
+  serverExternalPackages: ["@electric-sql/pglite", "@anthropic-ai/sdk", "zod", "nodemailer", "playwright-core", "docx"],
   // заглавки за сигурност: страницата не може да се вгражда в чужд сайт, браузърът не „познава“ типа на файловете,
   // формите се пращат само към този адрес, HTTPS се помни за година
   async headers() {

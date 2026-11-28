@@ -25,7 +25,7 @@ export default async function Reports({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Link href="/stock" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Склад</Link>
-      <PageHeader title="Складови справки" subtitle={`${co.name} · ${whName}`} action={<span className="print:hidden"><PrintButton /></span>} />
+      <PageHeader title="Складови справки" subtitle={`${co.name} · ${whName}`} action={<span className="print:hidden"><PrintButton word={false} /></span>} />
       <div className="mb-4 flex gap-1 overflow-x-auto pb-1 print:hidden">
         {Object.entries(TABS).map(([k, l]) => <Link key={k} href={`/stock/reports?r=${k}`} className={cx("whitespace-nowrap rounded-lg px-3 py-1.5 text-sm", k === r ? "bg-slate-900 text-white" : "bg-white ring-1 ring-slate-200 hover:bg-slate-50")}>{l}</Link>)}
       </div>

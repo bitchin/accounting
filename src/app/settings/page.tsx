@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Building2, Plus } from "lucide-react";
+import { Building2, Palette, Plus } from "lucide-react";
+import { getLetterhead } from "@/lib/letterhead";
 import { Card, Explain, PageHeader } from "@/components/ui";
 import Notice from "@/components/Notice";
 import CompanyFields from "@/components/CompanyFields";
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ err?: string; saved?: string; locked?: string; unlocked?: string; aiok?: string }> }) {
   const sp = await searchParams;
-  const [c, next, lu, isOwner, nc] = await Promise.all([getCompany(), nextInvoiceNumber(), db().then(lockedUntil), hasRole("owner"), db().then(napCodes)]);
+  const [c, next, lu, isOwner, nc, lh] = await Promise.all([getCompany(), nextInvoiceNumber(), db().then(lockedUntil), hasRole("owner"), db().then(napCodes), getLetterhead()]);
   return (
     <>
       <PageHeader title="Данни за фирмата" subtitle="Използват се във фактурите, договорите, декларациите и фишовете"
@@ -33,6 +34,12 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <CompanyFields c={c} full />
             <button className="h-12 w-full rounded-xl bg-emerald-600 text-base font-semibold text-white hover:bg-emerald-700 sm:w-auto sm:px-8">Запази</button>
           </form>
+        </Card>
+        <Card className="p-5 md:p-6 lg:col-start-1">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="font-semibold">Бланка за документите</h2><p className="mt-1 text-sm text-slate-600">{lh.enabled ? "Включена: логото и данните на фирмата излизат на договори, фактури, ордери и писма." : "Добавете лого, цвят, печат и подпис, за да излизат на договорите, фактурите и писмата."}</p></div>
+            <Link href="/settings/letterhead" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Palette size={18} />{lh.enabled ? "Промени бланката" : "Направи бланка"}</Link>
+          </div>
         </Card>
         <Card className="p-5 md:p-6 lg:col-start-1">
           <h2 className="font-semibold">Кодове за декларациите към НАП</h2>
