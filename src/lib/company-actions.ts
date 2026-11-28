@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { activeCompanyId, allowedCompanies, audit, db, dbFor, listCompanies, saveCompanies } from "./db";
 import { requireRole } from "./access";
+import { checkIban } from "./validate";
 import { getUser, grantRole } from "./auth";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -32,7 +33,9 @@ function fields(fd: FormData) {
 function check(v: ReturnType<typeof fields>, url: string) {
   if (!v.name) back(url, "Въведете името на фирмата.");
   if (!/^(\d{9}|\d{13})$/.test(v.eik)) back(url, "ЕИК трябва да е 9 или 13 цифри.");
-  if (v.iban && !/^BG\d{2}[A-Z]{4}\d{6}[A-Z0-9]{8}$/.test(v.iban)) back(url, "IBAN не изглежда като български (BG + 20 знака).");
+  // IBAN от всяка държава (Revolut, Wise, чуждестранни банки): формат и контролни цифри по модул 97
+  const ibanErr = checkIban(v.iban);
+  if (ibanErr) back(url, ibanErr);
 }
 type S = ReturnType<typeof fields>;
 const SAVE = "update settings set name=$1, eik=$2, vat_no=$3, vat_registered=$4, address=$5, manager=$6, owner=$7, iban=$8, bank=$9, accountant=$10, email=$11, phone=$12 where id=1";

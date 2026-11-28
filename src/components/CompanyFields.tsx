@@ -15,7 +15,7 @@ export default function CompanyFields({ c, full }: { c?: Partial<CompanySettings
       <F label="Управител" hint="Подписва договорите и декларациите"><input name="manager" defaultValue={c?.manager} className={input} /></F>
       <F label="Как да ви наричаме" hint="За поздрава на началната страница"><input name="owner" defaultValue={c?.owner} className={input} /></F>
       {full && <>
-        <F label="IBAN на фирмата" hint="Печата се във фактурите"><input name="iban" defaultValue={c?.iban} className={input} placeholder="BG…" /></F>
+        <F label="IBAN на фирмата" hint="Печата се във фактурите"><input name="iban" defaultValue={c?.iban} className={input} placeholder="BG80… или IBAN от друга държава" /></F>
         <F label="Банка"><input name="bank" defaultValue={c?.bank} className={input} /></F>
         <F label="Имейл"><input name="email" type="email" defaultValue={c?.email} className={input} /></F>
         <F label="Телефон"><input name="phone" defaultValue={c?.phone} className={input} /></F>
