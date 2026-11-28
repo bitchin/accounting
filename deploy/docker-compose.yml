@@ -1,0 +1,18 @@
+# Стартиране на сървър: docker compose -f deploy/docker-compose.yml up -d
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    env_file: [.env]
+    volumes: ["accounting-data:/data"]
+  # HTTPS с автоматичен сертификат: насочете домейна към сървъра и сменете example.bg
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    command: caddy reverse-proxy --from ${DOMAIN:-example.bg} --to app:3000
+    volumes: ["caddy-data:/data"]
+volumes:
+  accounting-data:
+  caddy-data:

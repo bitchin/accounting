@@ -1,0 +1,43 @@
+import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
+import "./globals.css";
+import AppShell from "@/components/AppShell";
+import { notices } from "@/lib/tasks";
+import ErrorReporter from "@/components/ErrorReporter";
+import PwaRegister from "@/components/PwaRegister";
+import { getCompany } from "@/lib/queries";
+import { getUser } from "@/lib/auth";
+import { activeCompanyId, allowedCompanies, db } from "@/lib/db";
+import { autoBackup } from "@/lib/backup";
+
+const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter" });
+
+export const metadata: Metadata = { title: "Счетоводство", description: "Счетоводство и заплати без счетоводни познания", manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" }, appleWebApp: { capable: true, title: "Счетоводство", statusBarStyle: "default" } };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await getUser();
+  // без вход (страниците /login и /setup): без меню и без данни на фирма
+  if (!user) return <Html><main className="px-4">{children}</main></Html>;
+  if (!(await allowedCompanies()).length) return (
+    <Html><main className="mx-auto max-w-md px-4 py-16 text-center">
+      <h1 className="text-xl font-semibold">Нямате достъп до фирма</h1>
+      <p className="mt-2 text-sm text-slate-600">Влезли сте като {user.name}, но още нямате роля в нито една фирма. Помолете собственика да ви даде достъп от „Потребители“.</p>
+      <a href="/logout" className="mt-6 inline-flex h-11 items-center rounded-xl px-5 text-sm font-semibold ring-1 ring-slate-200">Изход</a>
+    </main></Html>
+  );
+  const c = await getCompany();
+  autoBackup(await activeCompanyId()); // дневен архив, без да чакаме
+  // известията за камбанката: при грешка просто без тях
+  const bell = await db().then((pg) => notices(pg)).then((l) => l.map(({ key, title, detail, due, href, level }) => ({ key, title, detail, due, href, level }))).catch(() => []);
+  return <Html><AppShell company={{ name: c.name, eik: c.eik }} user={{ name: user.name, username: user.username }} bell={bell}>{children}</AppShell></Html>;
+}
+
+function Html({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="bg">
+      <body className={`${inter.variable} antialiased`}><ErrorReporter /><PwaRegister />{children}</body>
+    </html>
+  );
+}

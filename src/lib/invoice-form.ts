@@ -1,0 +1,67 @@
+import "server-only";
+import { duplicateNumber, nextDocNumber, type InvoiceDoc } from "./db";
+import { rateOn } from "./fx";
+import { linesFromForm, type DocType, type RcType } from "./invoice-lines";
+
+type Tx = Parameters<typeof nextDocNumber>[0];
+const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
+
+/** Чете формата за фактура/известие/протокол. Връща документа или текст на грешка. */
+export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: number; kind: "out" | "in"; number: string; doc_type: DocType; ref_invoice_id: number | null; protocol_no: string | null }): Promise<{ doc?: InvoiceDoc; err?: string }> {
+  const kind = existing?.kind ?? (str(fd.get("kind")) === "in" ? "in" : "out");
+  const docType = existing?.doc_type ?? ((["credit", "debit"].includes(str(fd.get("doc_type"))) ? str(fd.get("doc_type")) : "invoice") as DocType);
+  const refInvoiceId = existing ? existing.ref_invoice_id : Number(fd.get("ref_invoice_id")) || null;
+
+  let partyId = Number(fd.get("party_id")) || 0;
+  if (!partyId) {
+    const name = str(fd.get("party_name"));
+    if (!name) return { err: "Липсва фирма." };
+    partyId = (await t.query<{ id: number }>("insert into parties (name, eik, country) values ($1,$2,$3) returning id", [name, str(fd.get("eik")), fd.get("eu") === "on" ? "EU" : "BG"])).rows[0].id;
+  }
+  const country = (await t.query<{ country: string }>("select country from parties where id=$1", [partyId])).rows[0]?.country ?? "BG";
+  const reg = (await t.query<{ vat_registered: boolean }>("select vat_registered from settings where id=1")).rows[0]?.vat_registered ?? true;
+
+  // Самоначисляване (протокол) само при покупка от фирма от ЕС от регистрирана фирма.
+  const rcRaw = str(fd.get("rc_type"));
+  const rcType: RcType | null = kind === "in" && country !== "BG" && (rcRaw === "vop" || rcRaw === "services") ? rcRaw : null;
+
+  const category = str(fd.get("category")) || (kind === "out" ? "products" : "other"); // по подразбиране за редовете
+  // при самоначисляване ставката е 20% или 9% според реда (0% не е допустима)
+  const lines = linesFromForm(fd, kind === "out" && !reg ? { category, rate: 0, reason: "nonreg" } : { category })
+    .map((l) => (rcType ? { ...l, vat_rate: l.vat_rate === 9 ? 9 : 20, vat_reason: null } : l));
+  if (!lines.length) return { err: "Добавете поне един ред с цена." };
+  if (lines.some((l) => !(l.price > 0))) return { err: "Цената на всеки ред трябва да е положителна." };
+
+  let number = str(fd.get("number"));
+  if (kind === "out" && !number) number = existing?.number ?? await nextDocNumber(t);
+  if (!number) return { err: "Въведете номера на документа." };
+  if (kind === "out" && /^\d+$/.test(number)) number = number.padStart(10, "0");
+  if (await duplicateNumber(t, kind, number, partyId, existing?.id)) return { err: kind === "out" ? `Вече има издаден документ с номер ${number}.` : `От този доставчик вече има въведена фактура с номер ${number}.` };
+
+  let protocolNo = existing?.protocol_no ?? null;
+  if (rcType && !protocolNo) protocolNo = await nextDocNumber(t);
+  if (!rcType) protocolNo = null;
+
+  const date = str(fd.get("date"));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { err: "Невалидна дата." };
+
+  // Валута: цените са във валутата; курсът е ръчен или по ЕЦБ/БНБ към датата на документа.
+  const currency = /^[A-Z]{3}$/.test(str(fd.get("currency"))) ? str(fd.get("currency")) : "EUR";
+  let fxRate = 1;
+  if (currency !== "EUR") {
+    fxRate = parseFloat(str(fd.get("fx_rate")).replace(/\s/g, "").replace(",", ".")) || 0;
+    if (!fxRate) {
+      const r = await rateOn(t, date, currency);
+      if (!r) return { err: `Няма курс за ${currency} към ${date.split("-").reverse().join(".")}. Изтеглете курсовете от „Валутни курсове“ или въведете курса.` };
+      fxRate = r.rate;
+    }
+    if (!(fxRate > 0)) return { err: "Курсът трябва да е положително число." };
+  }
+  const partialCredit = kind === "in" && fd.get("partial_credit") === "on";
+  return {
+    doc: {
+      kind, number, partyId, date, due: str(fd.get("due")) || date, description: str(fd.get("description")), category: "",
+      lines, docType, refInvoiceId, rcType, protocolNo, currency, fxRate, partialCredit,
+    },
+  };
+}

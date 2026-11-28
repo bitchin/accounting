@@ -1,0 +1,96 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { z } from "zod";
+import { aiConfig, keyFor } from "./ai/config";
+import { openaiChat, OpenAiError } from "./ai/openai";
+
+const InvoiceSchema = z.object({
+  is_invoice: z.boolean().describe("true, ако документът е фактура или кредитно/дебитно известие"),
+  direction: z.enum(["purchase", "sale"]).describe("purchase: нашата фирма е получател (купувач); sale: нашата фирма е доставчик (продавач)"),
+  counterparty_name: z.string().describe("името на другата фирма (не нашата)"),
+  counterparty_eik: z.string().describe("ЕИК/БУЛСТАТ на другата фирма, само цифри, или празно"),
+  counterparty_vat: z.string().describe("ДДС номер на другата фирма, напр. BG123456789, или празно"),
+  counterparty_country: z.string().describe("двубуквен код на държавата на другата фирма, напр. BG, DE"),
+  number: z.string().describe("номер на фактурата точно както е отпечатан"),
+  date: z.string().describe("дата на издаване, YYYY-MM-DD"),
+  due: z.string().describe("падеж/срок за плащане, YYYY-MM-DD, или празно ако няма"),
+  description: z.string().describe("кратко описание на български какво е купено/продадено, до 60 знака"),
+  category: z.enum(["materials", "fuel", "rent", "utilities", "services", "other"]).describe("вид разход: materials (материали, суровини, стоки), fuel (гориво, транспорт), rent (наем), utilities (ток, вода, интернет, телефон), services (счетоводство, реклама, ремонт, други услуги), other"),
+  currency: z.enum(["EUR", "BGN", "OTHER"]),
+  net: z.number().describe("данъчна основа (сума без ДДС) във валутата на фактурата"),
+  vat: z.number().describe("начислен ДДС във валутата на фактурата"),
+  vat_rate: z.number().describe("ставка на ДДС в проценти: 20, 9 или 0"),
+  total: z.number().describe("сума за плащане във валутата на фактурата"),
+  notes: z.string().describe("нещо, което човек трябва да провери (нечетливо поле, необичайна ставка, валута), на български, или празно"),
+});
+export type ScannedInvoice = z.infer<typeof InvoiceSchema>;
+
+const prompt = (company: { name: string; eik: string }) => `Ти разчиташ фактури за малка българска фирма: ${company.name}, ЕИК ${company.eik}.
+Извлечи данните от приложения документ. Сумите са числа с точка за десетичен знак, без валута.
+Ако фактурата е издадена от ${company.name}, това е продажба (sale); иначе е покупка (purchase).
+Ако поле липсва или не се чете, остави празен текст или 0 и го спомени в notes. Не измисляй стойности.`;
+
+export class OcrError extends Error {
+  constructor(public code: "nokey" | "notinvoice" | "refused" | "failed", message: string) { super(message); }
+}
+
+export async function readInvoice(bytes: Buffer, mime: string, company: { name: string; eik: string }): Promise<ScannedInvoice> {
+  const cfg = aiConfig();
+  const key = keyFor(cfg, cfg.ocr);
+  if (!key) throw new OcrError("nokey", cfg.ocr === "openai" ? "Липсва ключ за OpenAI (Данни за фирмата → Изкуствен интелект)." : "Липсва ключ за Claude (Данни за фирмата → Изкуствен интелект).");
+  const out = cfg.ocr === "openai" ? await readOpenAi(key, cfg.openaiModel, bytes, mime, company) : await readClaude(key, cfg.anthropicModel, bytes, mime, company);
+  if (!out.is_invoice) throw new OcrError("notinvoice", "Това не прилича на фактура.");
+  return out;
+}
+
+async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }): Promise<ScannedInvoice> {
+  const client = new Anthropic({ apiKey });
+  const data = bytes.toString("base64");
+  const file: Anthropic.Beta.BetaContentBlockParam = mime === "application/pdf"
+    ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
+    : { type: "image", source: { type: "base64", media_type: mime as "image/jpeg" | "image/png" | "image/webp" | "image/gif", data } };
+  let res;
+  try {
+    res = await client.beta.messages.parse({
+      model,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low", format: betaZodOutputFormat(InvoiceSchema) },
+      system: prompt(company),
+      messages: [{ role: "user", content: [file, { type: "text", text: "Разчети тази фактура." }] }],
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new OcrError("nokey", "Ключът за Claude не е валиден.");
+    if (e instanceof Anthropic.RateLimitError) throw new OcrError("failed", "Твърде много заявки. Опитайте пак след минута.");
+    if (e instanceof Anthropic.APIError) throw new OcrError("failed", `Claude върна грешка (${e.status}). Опитайте пак.`);
+    throw new OcrError("failed", "Няма връзка с Claude. Проверете интернета.");
+  }
+  if (res.stop_reason === "refusal") throw new OcrError("refused", "Документът не можа да бъде обработен.");
+  const out = res.parsed_output;
+  if (!out) throw new OcrError("failed", "Не успях да разчета документа. Опитайте с по-ясна снимка.");
+  return out;
+}
+
+async function readOpenAi(key: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }): Promise<ScannedInvoice> {
+  const data = `data:${mime};base64,${bytes.toString("base64")}`;
+  const part = mime === "application/pdf" ? { type: "file", file: { filename: "faktura.pdf", file_data: data } } : { type: "image_url", image_url: { url: data, detail: "high" } };
+  const schema = z.toJSONSchema(InvoiceSchema) as Record<string, unknown>;
+  delete schema.$schema;
+  let c;
+  try {
+    c = await openaiChat(key, {
+      model,
+      messages: [{ role: "system", content: prompt(company) }, { role: "user", content: [part, { type: "text", text: "Разчети тази фактура." }] }],
+      response_format: { type: "json_schema", json_schema: { name: "invoice", strict: true, schema } },
+    });
+  } catch (e) {
+    if (e instanceof OpenAiError) throw new OcrError(e.status === 401 ? "nokey" : "failed", e.status === 401 ? "Ключът за OpenAI не е валиден." : e.status === 429 ? "Твърде много заявки или няма кредит в OpenAI. Опитайте пак след минута." : e.message);
+    throw new OcrError("failed", "Няма връзка с OpenAI.");
+  }
+  if (c.message.refusal) throw new OcrError("refused", "Документът не можа да бъде обработен.");
+  const parsed = InvoiceSchema.safeParse((() => { try { return JSON.parse(c.message.content ?? ""); } catch { return null; } })());
+  if (!parsed.success) throw new OcrError("failed", "Не успях да разчета документа. Опитайте с по-ясна снимка.");
+  return parsed.data;
+}

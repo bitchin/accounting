@@ -1,0 +1,66 @@
+"use server";
+// Опростеният екран: бързо записване на разчетена фактура и изпращане към счетоводителя
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { requireRole } from "./access";
+import { activeCompanyId, audit, createInvoice, dataDir, db, listCompanies, vatLocked } from "./db";
+import { ensureAttachments } from "./attachments";
+import { ensureInbox } from "./inbox";
+import { readInvoiceForm } from "./invoice-form";
+import type { Prefill } from "@/app/invoices/new/InvoiceForm";
+
+export type QuickResult = { ok: true; id: number; number: string } | { ok: false; err: string };
+
+/** Записва фактура направо от разчетените данни (без формата). */
+export async function quickSaveInvoice(data: { kind: "out" | "in"; prefill: Prefill; scanFile?: number }): Promise<QuickResult> {
+  const who = await requireRole("accountant");
+  const p = data.prefill;
+  const fd = new FormData();
+  fd.set("kind", data.kind);
+  if (p.partyId) fd.set("party_id", p.partyId);
+  else { fd.set("party_name", p.partyName); fd.set("eik", p.eik); if (p.foreign) fd.set("eu", "on"); }
+  fd.set("number", p.number); fd.set("date", p.date); fd.set("due", p.due || p.date); fd.set("description", p.description); fd.set("category", p.category);
+  const zeroReason = data.kind === "out" && p.foreign ? "vod" : "other0";
+  for (const l of p.lines?.length ? p.lines : [{ description: p.description, unit: "бр.", qty: "1", price: p.price, rate: p.rate, reason: null, category: p.category }]) {
+    fd.append("line_desc", l.description || p.description || "—"); fd.append("line_unit", l.unit || "бр."); fd.append("line_qty", l.qty || "1");
+    fd.append("line_price", l.price); fd.append("line_rate", l.rate); fd.append("line_reason", l.rate === "0" ? l.reason || zeroReason : ""); fd.append("line_cat", l.category || p.category);
+  }
+  if (!p.date) return { ok: false, err: "Не разчетох датата. Отворете „Прегледай“ и я въведете." };
+  const pg = await db();
+  let res: QuickResult = { ok: false, err: "Грешка при записа." };
+  await pg.transaction(async (t) => {
+    if (await vatLocked(t, p.date)) { res = { ok: false, err: "Месецът на фактурата е приключен по ДДС. Обърнете се към счетоводителя." }; return; }
+    const r = await readInvoiceForm(t, fd);
+    if (!r.doc) { res = { ok: false, err: r.err ?? "Грешка в данните." }; return; }
+    const id = await createInvoice(t, r.doc);
+    if (data.scanFile) { await ensureAttachments(t); await t.query("update attachments set entity_id=$2 where id=$1 and entity='invoice' and entity_id=0", [data.scanFile, id]); }
+    await audit(t, "create", "invoice", id, { number: r.doc.number, date: r.doc.date, kind: r.doc.kind, via: "simple", by: who.user.username });
+    res = { ok: true, id, number: r.doc.number };
+  });
+  if (res.ok) revalidatePath("/", "layout");
+  return res;
+}
+
+/** Когато разчитането не е възможно: файлът отива при счетоводителя („Документи за счетоводителя“). */
+export async function sendToAccountant(fd: FormData): Promise<{ ok: boolean; err?: string }> {
+  const r = await requireRole("viewer");
+  const f = fd.get("file");
+  if (!(f instanceof File) || !f.size) return { ok: false, err: "Няма файл." };
+  if (f.size > 10 * 1024 * 1024) return { ok: false, err: `„${f.name}“ е по-голям от 10 MB.` };
+  const cid = await activeCompanyId();
+  const c = listCompanies().find((x) => x.id === cid)!;
+  const dir = path.join(c.legacy ? dataDir() : path.join(dataDir(), "companies", cid), "inbox");
+  fs.mkdirSync(dir, { recursive: true });
+  const pg = await db();
+  await ensureInbox(pg);
+  const ext = (path.extname(f.name) || "").toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 6);
+  const stored = `${randomUUID()}${ext}`;
+  fs.writeFileSync(path.join(dir, stored), Buffer.from(await f.arrayBuffer()));
+  await pg.query("insert into inbox_docs (file_name, stored, mime, size, note, uploaded_by) values ($1,$2,$3,$4,$5,$6)",
+    [f.name.slice(0, 200), stored, f.type || "application/octet-stream", f.size, String(fd.get("note") ?? ""), r.user.name || r.user.username]);
+  await audit(pg, "upload", "inbox", null, { files: 1, via: "simple" });
+  revalidatePath("/inbox");
+  return { ok: true };
+}

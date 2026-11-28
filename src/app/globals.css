@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-inter);
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-ink: #0f172a;
+}
+
+html { -webkit-tap-highlight-color: transparent; }
+body {
+  background:
+    radial-gradient(1200px 500px at 85% -10%, rgba(16, 185, 129, 0.07), transparent 60%),
+    radial-gradient(900px 420px at 10% -5%, rgba(14, 165, 233, 0.06), transparent 60%),
+    #f5f7fa;
+  background-attachment: fixed;
+  color: #0f172a;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+}
+
+/* Печат и PDF: само документът, на лист A4 */
+@page { size: A4; margin: 16mm 15mm; }
+@media print {
+  html, body { background: #fff !important; }
+  main { margin: 0 !important; padding: 0 !important; }
+  main > div { max-width: none !important; }
+  .print-sheet { box-shadow: none !important; border: 0 !important; outline: 0 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; border-radius: 0 !important; --tw-ring-shadow: 0 0 #0000 !important; }
+  a[href]::after { content: none !important; }
+  .print-avoid-break { break-inside: avoid; }
+}
+
+/* Таблици с данни: светла заглавна лента и по-ясни редове */
+@media screen {
+  main table thead tr:last-child { background: linear-gradient(#f8fafc, #f1f5f9); }
+  main table thead th { color: #475569; }
+  main table tbody tr { transition: background-color .12s; }
+  main table tbody tr:hover { background: #f0fdf4; }
+}
+
+/* скритите надписи (sr-only) в широки таблици не бива да разширяват страницата */
+main table { position: relative; }

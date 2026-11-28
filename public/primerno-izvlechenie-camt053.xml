@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>STMT-20261127</MsgId><CreDtTm>2026-11-27T18:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>20261127-1</Id>
+      <Acct><Id><IBAN>BG80UNCR70001523123123</IBAN></Id><Ccy>EUR</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="EUR">1440.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-11-25</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <RltdPties><Dbtr><Nm>Клиент ООД</Nm></Dbtr><DbtrAcct><Id><IBAN>BG11BPBI79401012345678</IBAN></Id></DbtrAcct></RltdPties>
+          <RmtInf><Ustrd>Плащане по фактура 0000000141</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="EUR">120.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2026-11-26</Dt></BookgDt>
+        <NtryDtls><TxDtls>
+          <RltdPties><Cdtr><Nm>Имоти ЕООД</Nm></Cdtr><CdtrAcct><Id><IBAN>BG18RZBB91550123456789</IBAN></Id></CdtrAcct></RltdPties>
+          <RmtInf><Ustrd>Наем офис ноември</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>
