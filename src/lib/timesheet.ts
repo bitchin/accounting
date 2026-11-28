@@ -136,7 +136,7 @@ export async function tsEmployees(pg: Q, y: number, m: number): Promise<TsEmp[]>
 export async function tsData(pg: Q, y: number, m: number) {
   await ensureTimesheet(pg);
   const emps = await tsEmployees(pg, y, m);
-  const leaves = (await pg.query<LeaveIn>("select employee_id, kind, date_from::text, date_to::text from leaves")).rows;
+  const leaves = (await pg.query<LeaveIn>("select employee_id, kind, date_from::text, date_to::text, sick_reason from leaves")).rows;
   const s = (await pg.query<TsSettings>("select night_rate, ot_weekday, ot_weekend, ot_holiday from ts_settings where id=1")).rows[0];
   const yearFrom = `${y}-01-01`, last = monthDays(y, m).at(-1)!;
   const rows = (await pg.query<{ employee_id: number; date: string; hours: number; night: number }>(

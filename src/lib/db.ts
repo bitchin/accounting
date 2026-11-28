@@ -250,6 +250,12 @@ insert into vat_filings (year, month, version, closed_at)
   select v.year, v.month, 1, v.closed_at from vat_periods v where not exists (select 1 from vat_filings f where f.year=v.year and f.month=v.month);
 -- сторно: връзка към сторнирания запис
 alter table journal add column if not exists reverses_id int;
+-- още видове отсъствия: друг платен отпуск (чл. 157, 169 КТ) и отпуск за дете (чл. 164, 163, ал. 8 КТ)
+alter table leaves drop constraint if exists leaves_kind_check;
+alter table leaves add constraint leaves_kind_check check (kind in ('paid','other_paid','unpaid','sick','child'));
+-- неизползван отпуск от години преди програмата
+alter table employees add column if not exists leave_carry int not null default 0;
+alter table employees add column if not exists leave_carry_year int;
 `;
 
 type Tx = Pick<PGlite, "query">;

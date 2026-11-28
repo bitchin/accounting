@@ -75,6 +75,13 @@ export default async function Rates({ searchParams }: { searchParams: Promise<{ 
                   <F name="max" label="Максимален осиг. доход, €" v={e(r.maxInsurable)} />
                   <F name="min" label="Минимална заплата, €" v={e(r.minWage)} />
                 </div>
+                <div>
+                  <p className="mb-1 text-sm font-medium">Минимален осигурителен доход (МОД) за дейността на фирмата, €</p>
+                  <p className="mb-2 text-xs text-slate-500">По Закона за бюджета на ДОО, за основната икономическа дейност (КИД) на фирмата, по квалификационни групи по НКПД (първата цифра на кода на длъжността). Празно = минималната заплата. Осигуровките се правят поне върху МОД за отработените дни.</p>
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-9">
+                    {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((g) => <F key={g} name={`mod_${g}`} label={`Група ${g}`} v={r.mod?.[g] ? e(r.mod[g]) : ""} />)}
+                  </div>
+                </div>
                 <label className="block text-xs font-medium text-slate-600">Бележка<input name="note" defaultValue={r.note ?? ""} disabled={!can} className={input + " mt-1 h-10"} /></label>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="verified" defaultChecked={r.verified} disabled={!can} className="h-5 w-5" />Проверени от счетоводител</label>
                 {can && <div className="flex flex-wrap gap-2"><button className="h-11 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700">Запази {r.year} г.</button></div>}

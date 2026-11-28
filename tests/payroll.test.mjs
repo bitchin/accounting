@@ -113,3 +113,95 @@ test("роден преди 1960 г. в месечното изчисление"
   assert.equal(l.empDzpo, 0);
   assert.equal(l.empDoo, 21160);
 });
+
+// ---- видове отсъствия, МОД, отпуск по години, окончателен разчет ----
+import { leaveBalance, entitledFor } from "../src/lib/leave-balance.ts";
+import { suggestSettlement } from "../src/lib/final-settlement.ts";
+
+test("болничен при трудова злополука: НОИ плаща от първия ден", () => {
+  const [l] = computeMonth([emp], [{ employee_id: 1, kind: "sick", sick_reason: "трудова злополука", date_from: "2026-11-02", date_to: "2026-11-06" }], 2026, 11, [], { rates: Y26 });
+  assert.equal(l.sick, 5);
+  assert.equal(l.sickEmployer, 0);
+  assert.equal(l.sickNoi, 5);
+});
+
+test("болничен от предходния месец: фирмата плаща само първите 3 дни на листа", () => {
+  // лист от 29.10 (чт) до 04.11: 29 и 30.10 са в октомври, в ноември остава 1 ден за сметка на фирмата (02.11)
+  const lv = [{ employee_id: 1, kind: "sick", sick_reason: "общо заболяване", date_from: "2026-10-29", date_to: "2026-11-04" }];
+  const [l] = computeMonth([emp], lv, 2026, 11, [], { rates: Y26 });
+  assert.equal(l.sick, 3);
+  assert.equal(l.sickEmployer, Math.round((200000 / 21) * 0.7 * 1));
+  // два листа в един месец: по 3 дни за всеки
+  const two = [{ employee_id: 1, kind: "sick", date_from: "2026-11-02", date_to: "2026-11-04" }, { employee_id: 1, kind: "sick", date_from: "2026-11-16", date_to: "2026-11-20" }];
+  const [l2] = computeMonth([emp], two, 2026, 11, [], { rates: Y26 });
+  assert.equal(l2.sickNoi, 2);
+  assert.equal(l2.sickEmployer, Math.round((200000 / 21) * 0.7 * 6));
+});
+
+test("отпуск за дете: без заплата за дните, в отделно поле", () => {
+  const [l] = computeMonth([emp], [{ employee_id: 1, kind: "child", date_from: "2026-11-01", date_to: "2026-11-30" }], 2026, 11, [], { rates: Y26 });
+  assert.equal(l.child, 21);
+  assert.equal(l.worked, 0);
+  assert.equal(l.gross, 0);
+  assert.equal(l.base, 0);
+});
+
+test("друг платен отпуск (чл. 157) се плаща като отработено", () => {
+  const [l] = computeMonth([emp], [{ employee_id: 1, kind: "other_paid", date_from: "2026-11-02", date_to: "2026-11-03" }], 2026, 11, [], { rates: Y26 });
+  assert.equal(l.otherPaid, 2);
+  assert.equal(l.gross, 200000);
+  assert.equal(l.worked, 19);
+});
+
+test("неплатен отпуск над 30 дни в годината не се зачита за стаж", () => {
+  const lv = [{ employee_id: 1, kind: "unpaid", date_from: "2026-09-01", date_to: "2026-10-30" }, { employee_id: 1, kind: "unpaid", date_from: "2026-11-02", date_to: "2026-11-06" }];
+  const [l] = computeMonth([emp], lv, 2026, 11, [], { rates: Y26 });
+  assert.equal(l.unpaid, 5);
+  assert.equal(l.unpaidStaj, 0);
+});
+
+test("МОД: осигуровки поне върху минималния доход за групата", () => {
+  const low = { ...emp, gross: 70000, nkpd: "7212" };
+  const Y = { ...Y26, mod: { "7": 90000 } };
+  const [l] = computeMonth([low], [], 2026, 11, [], { rates: Y });
+  assert.equal(l.gross, 70000);
+  assert.equal(l.base, 90000);
+  assert.equal(l.modFloor, 90000);
+  assert.equal(l.empDoo, Math.round(90000 * 0.0838));
+  // данъкът е върху брутото минус реално удържаните осигуровки
+  assert.equal(l.tax, Math.round((70000 - l.empTotal) * 0.1));
+  // половин месец неплатен: МОД пропорционално на дните с вноски
+  const [h] = computeMonth([low], [{ employee_id: 1, kind: "unpaid", date_from: "2026-11-16", date_to: "2026-11-30" }], 2026, 11, [], { rates: Y });
+  assert.equal(h.modFloor, Math.round((90000 * h.worked) / 21));
+  // без МОД за групата: поне минималната заплата
+  const [m] = computeMonth([{ ...low, gross: 60000 }], [], 2026, 11, [], { rates: Y26 });
+  assert.equal(m.base, Y26.minWage);
+  assert.ok(m.warn?.includes("под минималната"));
+  // при 4 часа заплатата може да е половин МРЗ без предупреждение
+  const [p] = computeMonth([{ ...low, gross: 31010, hours: 4 }], [], 2026, 11, [], { rates: Y26 });
+  assert.equal(p.warn, undefined);
+});
+
+test("отпуск по години: пропорционално, първо най-старата година, давност", () => {
+  const e = { start_date: "2024-07-01", leave_per_year: 20 };
+  assert.equal(entitledFor(e, 2024), 10);
+  assert.equal(entitledFor(e, 2025), 20);
+  const taken = [{ date_from: "2025-08-04", date_to: "2025-08-15" }]; // 10 работни дни
+  const b = leaveBalance(e, taken, "2026-11-30");
+  assert.deepEqual(b.years.map((r) => [r.year, r.used, r.left]), [[2024, 10, 0], [2025, 0, 20], [2026, 0, 20]]);
+  assert.equal(b.left, 40);
+  // година 2024 се погасява след 31.12.2026
+  const b2 = leaveBalance({ start_date: "2024-01-01", leave_per_year: 20 }, [], "2027-01-05");
+  assert.equal(b2.expired, 20);
+  assert.equal(b2.left, 60); // 2025, 2026 и полагаемият за 2027 г.
+  // въведен остатък отпреди програмата
+  const b3 = leaveBalance({ start_date: "2026-01-01", leave_per_year: 20, leave_carry: 5, leave_carry_year: 2025 }, [], "2026-06-30");
+  assert.equal(b3.left, 25);
+});
+
+test("окончателен разчет: предложени суми", () => {
+  const s = suggestSettlement({ unusedDays: 7, avgDaily: 10000, gross: 200000, yearsHere: 12, reason: "328" });
+  assert.equal(s["224"], 70000);
+  assert.equal(s["222-1"], 200000);
+  assert.equal(s["222-3"], 1200000);
+});

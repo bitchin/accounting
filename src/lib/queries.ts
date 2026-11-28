@@ -2,8 +2,9 @@ import "server-only";
 import { db } from "./db";
 import { todayIso } from "./format";
 import { improvementsMap, type Improvement } from "./assets";
-import { computeMonth, type EmpIn, type LeaveIn } from "./payroll";
-import { loadPayrollInputs, readSnapshot, snapshotOldApproved } from "./payroll-ext";
+import { computeMonth, workdaysBetween, type EmpIn, type LeaveIn } from "./payroll";
+import { avgDailyBefore, loadPayrollInputs, readSnapshot, snapshotOldApproved } from "./payroll-ext";
+import { leaveBalance } from "./leave-balance";
 
 export const NOW = {
   get date() { return todayIso(); },
@@ -92,11 +93,11 @@ export async function journalEntries(limit = 60) {
   return entries.map((e) => ({ ...e, lines: lines.filter((l) => l.entry_id === e.id) }));
 }
 
-export type EmployeeRow = EmpIn & { prior_months: number; class_pct: number; iban: string | null; egn: string; role: string; hours: number; leave_per_year: number; used: number; end_reason: string | null; notified_at: string | null; end_notified_at: string | null };
+export type EmployeeRow = EmpIn & { prior_months: number; class_pct: number; iban: string | null; egn: string; role: string; hours: number; leave_per_year: number; leave_carry: number; leave_carry_year: number | null; used: number; end_reason: string | null; notified_at: string | null; end_notified_at: string | null };
 export async function listEmployees(): Promise<EmployeeRow[]> {
   const pg = await db();
   return (await pg.query<EmployeeRow>(`
-    select e.id, e.name, e.egn, e.role, e.gross, e.prior_months, e.class_pct::float class_pct, e.iban, e.hours, e.leave_per_year, e.start_date::text, e.end_date::text, e.end_reason, e.notified_at::text, e.end_notified_at::text,
+    select e.id, e.name, e.egn, e.role, e.gross, e.prior_months, e.class_pct::float class_pct, e.iban, e.hours, e.leave_per_year, e.leave_carry, e.leave_carry_year, e.start_date::text, e.end_date::text, e.end_reason, e.notified_at::text, e.end_notified_at::text,
       coalesce((select sum((select count(*) from generate_series(l.date_from, l.date_to, interval '1 day') d where extract(isodow from d) < 6)) from leaves l
         where l.employee_id=e.id and l.kind='paid' and extract(year from l.date_from)=${NOW.year}),0)::int used
     from employees e order by e.start_date`)).rows;
@@ -230,4 +231,19 @@ export async function sickToReport() {
   const pg = await db();
   return (await pg.query<{ id: number; employee_id: number; name: string; date_from: string; date_to: string }>(
     "select l.id, l.employee_id, e.name, l.date_from::text, l.date_to::text from leaves l join employees e on e.id=l.employee_id where l.kind='sick' and l.noi_sent is null and l.date_from <= $1 order by l.date_from", [NOW.date])).rows;
+}
+
+/** Отпуск по години и данни за окончателния разчет на служител. */
+export async function employeeLeaveInfo(e: EmployeeRow) {
+  const pg = await db();
+  const taken = (await pg.query<{ date_from: string; date_to: string }>("select date_from::text, date_to::text from leaves where employee_id=$1 and kind='paid' order by date_from", [e.id])).rows;
+  const asOf = e.end_date && e.end_date < NOW.date ? e.end_date : NOW.date;
+  const bal = leaveBalance(e, taken, e.end_date ?? asOf);
+  let avgDaily = 0;
+  if (e.end_date) {
+    const [y, m] = e.end_date.split("-").map(Number);
+    avgDaily = (await avgDailyBefore(pg, y, m)).get(e.id) ?? 0;
+    if (!avgDaily) { const wd = workdaysBetween(`${e.end_date.slice(0, 7)}-01`, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)); avgDaily = e.gross / Math.max(1, wd); }
+  }
+  return { ...bal, avgDaily };
 }

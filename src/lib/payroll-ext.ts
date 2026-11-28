@@ -6,6 +6,7 @@ import { computeMonth, DEFAULT_YEAR_RATES, RATES, ratesFor, setRateOverrides, ty
 type Q = Pick<PGlite, "query">;
 
 export const PAYROLL_EXT_DDL = `
+alter table employees add column if not exists nkpd text;
 alter table employees add column if not exists contract_type text not null default 'labour';
 alter table employees add column if not exists position_id int;
 create table if not exists pay_item_types (id serial primary key, name text not null, kind text not null default 'earning',
@@ -63,7 +64,7 @@ export async function payItemTypes(pg: Q, all = false): Promise<PayItemType[]> {
 }
 
 const ITEM_COLS = "id, employee_id, year, month, kind, amount, note, payment_id, type_id, taxable, insurable, exempt, in_kind, tax_adj, for_year, for_month";
-const EMP_COLS = "id, name, egn, gross, start_date::text, end_date::text, prior_months, class_pct::float class_pct, contract_type";
+const EMP_COLS = "id, name, egn, gross, start_date::text, end_date::text, prior_months, class_pct::float class_pct, contract_type, nkpd, hours";
 const CONTRIB = ["empDoo", "empDzpo", "empZo", "erDoo", "erTzpb", "erDzpo", "erZo"] as const;
 
 /** Вноските за месец F с дадени начисления (корекциите за F се смятат като обикновени начисления на F). */
@@ -84,7 +85,7 @@ export async function loadPayrollInputs(pg: Q, y: number, m: number) {
   const emps = await withSalaryHistory(pg, (await pg.query<EmpIn>(`select ${EMP_COLS} from employees`)).rows, last);
   const opts: MonthOpts = { rates: ratesFor(y, overrides), tzpb, avgDaily: await avgDailyBefore(pg, y, m) };
   const optsFor = (fy: number): MonthOpts => ({ ...opts, rates: ratesFor(fy, overrides), avgDaily: undefined });
-  const leaves = (await pg.query<LeaveIn>("select employee_id, kind, date_from::text, date_to::text from leaves")).rows;
+  const leaves = (await pg.query<LeaveIn>("select employee_id, kind, date_from::text, date_to::text, sick_reason from leaves")).rows;
   const items = (await pg.query<PayItem>(`select ${ITEM_COLS} from pay_items where year=$1 and month=$2 order by id`, [y, m])).rows;
   const corr = items.filter((i) => i.kind === "bonus" && i.for_year && i.for_month && (i.for_year !== y || i.for_month !== m));
   const groups = new Map<string, PayItem[]>();
