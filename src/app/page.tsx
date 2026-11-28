@@ -1,4 +1,6 @@
 import ProcessMap from "@/components/ProcessMap";
+import Onboarding from "@/components/Onboarding";
+import { isAccountantMode } from "@/lib/access";
 import Link from "next/link";
 import { Sparkles, ListChecks } from "lucide-react";
 import { AlertTriangle, ArrowRight, Camera, CalendarClock, CheckCircle2, Landmark, TrendingDown, TrendingUp, Upload } from "lucide-react";
@@ -17,10 +19,11 @@ const toneStyle = {
   ok: { bar: "bg-sky-400", badge: "sky" as const, icon: CheckCircle2, iconCls: "text-sky-700 bg-sky-50" },
 };
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ welcome?: string; steps?: string }> }) {
+  const sp = await searchParams;
   const company = await getCompany();
   const [bank, owed, owe, vat, invs, emps, pay, depr, sick] = await Promise.all([saldo("503"), saldo("411"), saldo("401"), vatForMonth(NOW.year, NOW.month), listInvoices(), listEmployees(), payrollMonth(NOW.year, NOW.month), nextDeprMonth(), sickToReport()]);
-  const balances = { bank, owedToUs: owed, weOwe: -owe };
+  const balances = { bank, owedToUs: owed, weOwe: owe ? -owe : 0 };
   const overdue = invs.filter((i) => i.kind === "out" && i.status === "overdue");
   const tasks0: Task[] = [];
   const toPay = invs.filter((i) => i.kind === "in" && i.status !== "paid");
@@ -39,7 +42,7 @@ export default async function Home() {
   if (company.vat_registered && vat.due > 0) tasks.push({ id: "vat", title: `Платете ДДС за ${monthName(NOW.month - 1)}`, due: `${NOW.month === 12 ? NOW.year + 1 : NOW.year}-${String(NOW.month === 12 ? 1 : NOW.month + 1).padStart(2, "0")}-14`, tone: "soon", amount: vat.due,
     why: `Начислили сте ${money(vat.sales)} ДДС по продажбите, а сте платили ${money(vat.purchases)} по покупките. Разликата се внася.`,
     ifNot: "Лихва за всеки просрочен ден, а рискът от проверка расте.", action: "Към ДДС", href: "/vat" });
-  if (!pay.approved) tasks.push({ id: "pay", title: `Одобрете заплатите за ${monthName(NOW.month - 1)}`, due: new Date(Date.UTC(NOW.year, NOW.month, 0)).toISOString().slice(0, 10), tone: "soon", amount: pay.lines.reduce((s, l) => s + l.net, 0),
+  if (!pay.approved && pay.lines.length) tasks.push({ id: "pay", title: `Одобрете заплатите за ${monthName(NOW.month - 1)}`, due: new Date(Date.UTC(NOW.year, NOW.month, 0)).toISOString().slice(0, 10), tone: "soon", amount: pay.lines.reduce((s, l) => s + l.net, 0),
     why: "Заплатите са изчислени с отпуските и болничните. Остава да ги одобрите, за да ги преведете и да подготвим декларациите.",
     ifNot: "Служителите не получават заплата навреме, а данъците и осигуровките до 25-о закъсняват.", action: "Прегледай заплатите", href: "/payroll" });
   if (toPay.length) tasks.push({ id: "pay-in", title: `${toPay.length} фактури от доставчици чакат плащане`, due: toPay.map((i) => i.due).sort()[0], tone: "ok", amount: toPay.reduce((s, i) => s + i.net + i.vat - i.paid, 0),
@@ -68,6 +71,8 @@ export default async function Home() {
         </p>
         <Link href="/assistant" className="mt-3 inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-emerald-50 hover:ring-emerald-200"><Sparkles size={16} className="text-emerald-600" />Попитайте асистента</Link>
       </div>
+
+      <Onboarding welcome={sp.welcome === "1"} force={sp.steps === "1"} />
 
       <div className="-mx-4 mb-8 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
         <Stat icon={Landmark} label="В банката" value={money(balances.bank)} hint="по счетоводните записи" tone="emerald" />
@@ -110,7 +115,7 @@ export default async function Home() {
                       <h3 className="font-semibold text-slate-900">{t.title}</h3>
                       <Badge tone={s.badge}>{daysLabel(d)}</Badge>
                     </div>
-                    {t.amount && <p className="mt-1 text-lg font-semibold tabular-nums">{money(t.amount)}</p>}
+                    {!!t.amount && <p className="mt-1 text-lg font-semibold tabular-nums">{money(t.amount)}</p>}
                     <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{t.why}</p>
                     <details className="group mt-2">
                       <summary className="cursor-pointer list-none text-sm font-medium text-slate-500 hover:text-slate-800">
@@ -131,7 +136,7 @@ export default async function Home() {
           );
         })}
       </div>
-      <ProcessMap />
+      <ProcessMap mode={{ acc: await isAccountantMode().catch(() => true), vat: company.vat_registered }} />
     </>
   );
 }

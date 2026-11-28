@@ -93,3 +93,13 @@ export async function saveNapCodes(fd: FormData) {
   revalidatePath("/", "layout");
   redirect("/settings?saved=1");
 }
+
+/** Скрива или показва картата „Първи стъпки“ на началната страница. */
+export async function setOnboardingHidden(fd: FormData) {
+  await requireRole("accountant");
+  const pg = await db();
+  await pg.query("alter table settings add column if not exists onboarding_hidden boolean not null default false");
+  await pg.query("update settings set onboarding_hidden=$1 where id=1", [fd.get("hidden") === "1"]);
+  revalidatePath("/", "layout");
+  redirect(fd.get("hidden") === "1" ? "/" : "/?steps=1");
+}

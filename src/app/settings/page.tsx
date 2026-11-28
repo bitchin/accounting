@@ -4,7 +4,7 @@ import { Card, Explain, PageHeader } from "@/components/ui";
 import Notice from "@/components/Notice";
 import CompanyFields from "@/components/CompanyFields";
 import { getCompany } from "@/lib/queries";
-import { saveNapCodes, saveSettings } from "@/lib/company-actions";
+import { saveNapCodes, saveSettings, setOnboardingHidden } from "@/lib/company-actions";
 import { napCodes } from "@/lib/nap-codes";
 import { saveNextInvoiceNo } from "@/lib/invoice-actions";
 import { nextInvoiceNumber } from "@/lib/invoice-queries";
@@ -55,6 +55,11 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <input name="next_invoice_no" inputMode="numeric" defaultValue={next} aria-label="Следващ номер" className={input + " min-w-0 flex-1 font-mono"} />
             <button className="h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Запази</button>
           </form>
+        </Card>
+        <Card className="p-5">
+          <h2 className="font-semibold">Първи стъпки</h2>
+          <p className="mt-1 text-sm text-slate-600">Списъкът на началната страница с това, което трябва да въведете, за да заработи програмата.</p>
+          <form action={setOnboardingHidden} className="mt-3"><input type="hidden" name="hidden" value="0" /><button className="h-11 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Покажи първите стъпки</button></form>
         </Card>
         <Card className="scroll-mt-20 p-5" id="lock">
           <h2 className="font-semibold">Заключен период</h2>
