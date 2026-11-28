@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCompany, getEmployee } from "@/lib/queries";
 import { longDate, money } from "@/lib/format";
-import PrintButton from "./PrintButton";
+import PrintButton from "@/components/PrintButton";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +15,7 @@ export default async function Contract({ params }: { params: Promise<{ id: strin
     <>
       <div className="mb-4 flex items-center justify-between print:hidden">
         <Link href={`/employees/${e.id}`} className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />{e.name}</Link>
-        <PrintButton />
+        <PrintButton name={`Трудов договор ${e.name}`} />
       </div>
       <article className="mx-auto max-w-2xl rounded-2xl bg-white p-6 text-[15px] leading-relaxed shadow-sm ring-1 ring-slate-200 md:p-10 print:shadow-none print:ring-0">
         <p className="text-center text-lg font-semibold">ТРУДОВ ДОГОВОР</p>

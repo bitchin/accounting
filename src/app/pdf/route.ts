@@ -5,6 +5,9 @@ import { renderPdf } from "@/lib/pdf";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// латиница за стари програми, които не четат filename* (по Закона за транслитерацията)
+const TR: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sht", ъ: "a", ь: "y", ю: "yu", я: "ya" };
+const latin = (s: string) => s.replace(/[а-яА-Я]/g, (c) => { const l = TR[c.toLowerCase()] ?? ""; return c === c.toLowerCase() ? l : l.charAt(0).toUpperCase() + l.slice(1); }).replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "");
 const safeName = (s: string) => (s.replace(/[\\/:*?"<>|\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100) || "dokument") + ".pdf";
 
 /** /pdf?p=/invoices/5/print&name=Фактура 0000000123 — сваля страницата като PDF файл. */
@@ -21,7 +24,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(new Uint8Array(pdf), {
       headers: {
         "content-type": "application/pdf",
-        "content-disposition": `attachment; filename="${encodeURIComponent(name).replace(/%20/g, " ").replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+        "content-disposition": `attachment; filename="${latin(name)}"; filename*=UTF-8''${encodeURIComponent(name)}`,
         "cache-control": "no-store",
       },
     });

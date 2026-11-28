@@ -33,7 +33,7 @@ print "2/4 Качване…"
 ssh "$ssh_host" "mkdir -p $remote_root/data $remote_root/logs $remote_root/public_html" 2>&1 | grep -v '^\*\*' || true
 (( go )) && ssh "$ssh_host" "rm -f $remote_root/next.config.ts" 2>&1 | grep -v '^\*\*' || true
 rsync "${opts[@]}" --delete --exclude=cache ./.next/ "$ssh_host:$remote_root/.next/" 2>&1 | grep -v '^\*\*' | tail -5 || true
-rsync "${opts[@]}" -R -- ./public ./package.json ./package-lock.json ./next.config.mjs ./ecosystem.config.cjs "$ssh_host:$remote_root/" 2>&1 | grep -v '^\*\*' || true
+rsync "${opts[@]}" -R -- ./public ./package.json ./package-lock.json ./next.config.mjs ./ecosystem.config.cjs ./tools/pdf-setup.sh "$ssh_host:$remote_root/" 2>&1 | grep -v '^\*\*' || true
 
 if (( ! go )); then print "\nDRY-RUN. Нищо не е качено. Добавете -y за реално качване."; exit 0; fi
 
@@ -69,9 +69,9 @@ grep -q 'DirectoryIndex disabled' "$ht" || sed -i '1i DirectoryIndex disabled' "
 REMOTE
 } 2>&1 | grep -v '^\*\*' || true
 
-print "4/4 npm ci и рестарт…"
+print "4/4 npm ci, браузър за PDF (tools/pdf-setup.sh) и рестарт…"
 # копие на данните, докато програмата е спряна (базите не се променят по време на копирането); пазят се последните 10
-ssh "$ssh_host" "cd $remote_root && npm ci --omit=dev --no-audit --no-fund && (pm2 stop accounting >/dev/null 2>&1; true) && mkdir -p predeploy && tar czf predeploy/data-\$(date +%Y%m%d-%H%M%S).tgz --exclude=data/backups data && ls -1t predeploy/data-*.tgz | tail -n +11 | xargs -r rm -f && (pm2 delete accounting >/dev/null 2>&1; true) && pm2 start ecosystem.config.cjs && pm2 save" 2>&1 | grep -v '^\*\*' || true
+ssh "$ssh_host" "cd $remote_root && npm ci --omit=dev --no-audit --no-fund && (bash tools/pdf-setup.sh || echo 'ВНИМАНИЕ: „Изтегли PDF“ още няма да работи на сървъра (виж съобщението отгоре). Печатът от браузъра работи.') && (pm2 stop accounting >/dev/null 2>&1; true) && mkdir -p predeploy && tar czf predeploy/data-\$(date +%Y%m%d-%H%M%S).tgz --exclude=data/backups data && ls -1t predeploy/data-*.tgz | tail -n +11 | xargs -r rm -f && (pm2 delete accounting >/dev/null 2>&1; true) && pm2 start ecosystem.config.cjs && pm2 save" 2>&1 | grep -v '^\*\*' || true
 print "Копие на данните отпреди качването: $remote_root/predeploy/ (връщане: pm2 stop accounting, разархивиране в папката, pm2 start accounting)"
 sleep 4
 code=$(ssh "$ssh_host" "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$port/api/health" || true)
