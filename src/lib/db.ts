@@ -78,7 +78,31 @@ export function dbFor(id: string): Promise<PGlite> {
   return p;
 }
 
+/**
+ * Вградената база (PGlite) се поврежда, ако два процеса я отворят едновременно (напр. два pm2 процеса или
+ * „npm run dev“ и „npm start“ върху едни и същи данни). Затова първият процес взема data/app.lock с номера си.
+ */
+let lockTaken = false;
+function takeLock() {
+  if (lockTaken) return;
+  const file = path.join(dataDir(), "app.lock");
+  fs.mkdirSync(dataDir(), { recursive: true });
+  try {
+    const pid = Number(fs.readFileSync(file, "utf8").trim());
+    if (pid && pid !== process.pid) {
+      let alive = true;
+      try { process.kill(pid, 0); } catch (e) { alive = (e as NodeJS.ErrnoException).code === "EPERM"; }
+      if (alive) throw userError(`Програмата вече работи в друг процес (№ ${pid}) върху същите данни. Две копия едновременно повреждат базата. Спрете другото копие. Ако сте сигурни, че няма такова, изтрийте файла ${file}.`);
+    }
+  } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
+  fs.writeFileSync(file, String(process.pid));
+  lockTaken = true;
+  const release = () => { try { if (fs.readFileSync(file, "utf8").trim() === String(process.pid)) fs.unlinkSync(file); } catch { /* вече го няма */ } };
+  process.once("exit", release);
+}
+
 async function init(id: string) {
+  takeLock();
   const c = listCompanies().find((x) => x.id === id);
   if (!c) throw new Error(`Няма фирма ${id}`);
   const dir = c.legacy ? dataDir() : path.join(dataDir(), "companies", id);

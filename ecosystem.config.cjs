@@ -6,6 +6,10 @@ module.exports = {
     cwd: root,
     script: 'node_modules/next/dist/bin/next',
     args: 'start -H 127.0.0.1 -p 3040',
+    // винаги един процес: вградената база не понася два едновременно
+    instances: 1,
+    exec_mode: 'fork',
+    kill_timeout: 10000,
     env: {
       NODE_ENV: 'production',
       PORT: 3040,
