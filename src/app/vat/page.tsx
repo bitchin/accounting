@@ -72,7 +72,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
   const steps = [
     { done: v.monthEnded, label: "Край на месеца", hint: v.monthEnded ? "" : `на ${shortDate(lastDay)}` },
     { done: v.closed, label: "Приключи", hint: "суми по сметки" },
-    { done: v.closed, label: "Декларация", hint: `до ${shortDate(v.dueDate)}` },
+    { done: false, label: "Подаване в НАП", hint: "проверете отделно" },
     { done: v.payable === 0 || left === 0, label: "Плащане", hint: `до ${shortDate(v.dueDate)}` },
   ];
 
@@ -187,13 +187,13 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
       </div>
       <Card className="mb-4 p-4 md:p-5">
         <p className="font-semibold">Файлове за НАП</p>
-        <p className="mt-1 text-sm text-slate-600">Справка-декларацията и дневниците във формата на НАП (Приложение № 12 ППЗДДС). Качват се в портала на НАП: „Подаване на справка-декларация по ЗДДС“, с електронен подпис или ПИК.{v.vies.length > 0 && " Има вътреобщностни доставки, затова е включена и VIES декларация."}</p>
+        <p className="mt-1 text-sm text-slate-600">Подготвени файлове за справка-декларация и дневници. Проверете ги с актуалната програма на НАП и със счетоводител преди подаване.{v.vies.length > 0 && " Включена е справка за отчетените вътреобщностни доставки на стоки."}</p>
         <div className="mt-3 flex flex-wrap gap-2 text-sm">
           <a href={`/vat/files?y=${y}&m=${m}&f=zip`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700"><Download size={16} />Всички файлове (ZIP)</a>
           {(["deklar", "prodagbi", "pokupki", ...(v.vies.length ? ["vies"] : [])] as const).map((f) => <a key={f} href={`/vat/files?y=${y}&m=${m}&f=${f}`} className="inline-flex h-10 items-center rounded-xl bg-white px-3.5 font-medium ring-1 ring-slate-200 hover:bg-slate-50">{f.toUpperCase()}.TXT</a>)}
         </div>
         {check && <FileCheck issues={check} what="файловете за месеца" />}
-        <p className="mt-2 text-xs text-amber-800">Преди първото подаване проверете файловете и с безплатната програма на НАП „Дневници по ЗДДС“. Форматът е сверен с публични описания, не с официалния текст.</p>
+        <p className="mt-2 text-xs text-amber-800">Вътрешната проверка не замества проверката с програмата на НАП. Някои клетки на декларацията са попълнени по допускания; преглеждайте ги за всеки период.</p>
       </Card>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl bg-slate-200/60 p-1">
@@ -230,11 +230,11 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
             </div>
           ))}
         </Card>
-      ) : <Card className="p-5 text-sm text-slate-600">Няма продажби към фирми от ЕС този месец, затова VIES декларация не се подава.</Card>)}
+      ) : <Card className="p-5 text-sm text-slate-600">Няма отчетени вътреобщностни доставки на стоки за този месец. Проверете отделно дали други сделки изискват VIES декларация.</Card>)}
 
       <div className="mt-6 flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-100">
         <FileWarning size={18} className="mt-0.5 shrink-0" />
-        <p>Засега давате таблиците на счетоводителя, а той ги подава в НАП. Файловете за директно качване в портала на НАП (<span className="font-mono">DEKLAR.TXT</span>, <span className="font-mono">PRODAGBI.TXT</span>, <span className="font-mono">POKUPKI.TXT</span>, <span className="font-mono">VIES.TXT</span>) са следващата стъпка.</p>
+        <p>Файловете и отчетите са помощни и не се подават автоматично. Проверете съдържанието, включително VIES и пренасянето на данъчен кредит, преди подаване.</p>
       </div>
     </>
   );

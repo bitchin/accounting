@@ -1,6 +1,6 @@
 // Редове на фактура: изчисления, обобщение и осчетоводяване.
 // Чист модул без база, за да се ползва и от сървъра, и от формата.
-import { EXPENSE_CATS, INCOME_CATS } from "./accounts";
+import { EXPENSE_CATS, INCOME_CATS } from "./accounts.ts";
 
 /** Основание за 0% или без ДДС. */
 export type VatReason = "vod" | "export" | "other0" | "exempt" | "nonreg";
@@ -32,7 +32,7 @@ export const lineNet = (qty: number, price: number) => Math.round(qty * price);
 export function calcLines(lines: LineIn[], sign: 1 | -1 = 1): Line[] {
   return lines.map((l) => {
     const net = sign * Math.abs(lineNet(l.qty, l.price));
-    const vat = Math.round((net * l.vat_rate) / 100);
+    const vat = sign * Math.round((Math.abs(net) * l.vat_rate) / 100);
     return { ...l, vat_reason: l.vat_rate === 0 ? l.vat_reason ?? "other0" : null, net, vat };
   });
 }

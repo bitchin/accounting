@@ -68,7 +68,8 @@ function parseFixed(file: string, line: number, rec: string, layout: F[], out: I
       n[code] = Number(t || 0);
     } else if (type === "D") {
       const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);
-      const ok = m && !Number.isNaN(Date.UTC(+m[3], +m[2] - 1, +m[1])) && new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])).getUTCDate() === +m[1];
+      const date = m ? new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])) : null;
+      const ok = m && date && date.getUTCFullYear() === +m[3] && date.getUTCMonth() === +m[2] - 1 && date.getUTCDate() === +m[1];
       if (!ok) out.push({ file, line, field: code, level: "error", msg: `Датата „${t}“ не е във вида дд/мм/гггг.` });
       else v[code] = `${m![3]}-${m![2]}-${m![1]}`;
     } else {

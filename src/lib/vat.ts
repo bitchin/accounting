@@ -1,6 +1,7 @@
 import "server-only";
 import type { PGlite } from "@electric-sql/pglite";
 import { db } from "./db";
+import { cashInvoicesQuery } from "./vat-cash-query";
 
 type Q = Pick<PGlite, "query">;
 
@@ -56,11 +57,7 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
   // Касова отчетност: документите, по които има плащане през месеца, с натрупаното платено преди и до края на месеца.
   const cashParts = new Map<number, { before: number; after: number; total: number }>();
   if (cashRegime) {
-    const { rows: cr } = await pg.query<Inv & { before: number; upto: number }>(`${SEL.replace("i.partial_credit", `i.partial_credit,
-      coalesce((select sum(amount) from payments x where x.invoice_id=i.id and x.date < $1 and x.money_account not in ('624','724')),0)::int before,
-      coalesce((select sum(amount) from payments x where x.invoice_id=i.id and x.date <= $2 and x.money_account not in ('624','724')),0)::int upto`)}
-      where ${DEFERRABLE} and exists (select 1 from payments x where x.invoice_id=i.id and x.date between $1 and $2 and x.money_account not in ('624','724'))
-      order by i.date, i.id`, [first, lastD]);
+    const { rows: cr } = await pg.query<Inv & { before: number; upto: number }>(cashInvoicesQuery(SEL, DEFERRABLE), [first, lastD]);
     for (const r of cr) {
       const total = r.net + r.vat;
       if (total <= 0) continue;

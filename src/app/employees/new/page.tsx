@@ -23,7 +23,6 @@ export default function Hire() {
   const [gross, setGross] = useState("");
   const g = Math.round((parseFloat(gross.replace(",", ".")) || 0) * 100);
   const p = calcPay(g);
-  const notifyBy = new Date(new Date(start).getTime() - 864e5).toISOString();
   const tooLow = g > 0 && g < Math.round((MIN_WAGE * Number(hours)) / 8);
 
   return (
@@ -31,7 +30,7 @@ export default function Hire() {
       {[["name", name], ["egn", egn], ["role", role], ["start", start], ["hours", hours], ["gross", gross]].map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <Link href="/employees" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Служители</Link>
       <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Назначаване на служител</h1>
-      <p className="mt-1 mb-6 text-slate-600">4 кратки стъпки. Ние подготвяме договора и документите за НАП.</p>
+      <p className="mt-1 mb-6 text-slate-600">4 стъпки за въвеждане на служител. След записа можете да подготвите документите.</p>
 
       <ol className="mb-6 flex items-center gap-2">
         {steps.map((s, i) => (
@@ -48,12 +47,12 @@ export default function Hire() {
           {step === 0 && (
             <div className="space-y-5">
               <F label="Име и фамилия"><input className={input} value={name} placeholder="напр. Иван Петров" onChange={(e) => setName(e.target.value)} /></F>
-              <F label="ЕГН" hint="Нужно е за декларацията до НАП. Пази се криптирано."><input className={input} inputMode="numeric" value={egn} onChange={(e) => setEgn(e.target.value)} />{/^\d{10}$/.test(egn) && checkEgn(egn) && <span className="mt-1 block text-sm text-rose-600">{checkEgn(egn)}</span>}</F>
+              <F label="ЕГН" hint="Нужно е за данните към НАП."><input className={input} inputMode="numeric" value={egn} onChange={(e) => setEgn(e.target.value)} />{/^\d{10}$/.test(egn) && checkEgn(egn) && <span className="mt-1 block text-sm text-rose-600">{checkEgn(egn)}</span>}</F>
             </div>
           )}
           {step === 1 && (
             <div className="space-y-5">
-              <F label="Длъжност" hint="Ние ще намерим кода по НКПД (класификатора на професиите)."><input className={input} value={role} onChange={(e) => setRole(e.target.value)} /></F>
+              <F label="Длъжност" hint="След записа проверете и попълнете кода по НКПД."><input className={input} value={role} onChange={(e) => setRole(e.target.value)} /></F>
               <F label="Първи работен ден"><DateInput className={input} value={start} onChange={(e) => setStart(e.target.value)} /></F>
               <F label="Работно време">
                 <div className="grid grid-cols-2 gap-3">
@@ -77,12 +76,12 @@ export default function Hire() {
           )}
           {step === 3 && (
             <div>
-              <p className="font-semibold">Готово за изпращане</p>
+              <p className="font-semibold">Преглед преди запис</p>
               <p className="mt-1 text-sm text-slate-600">{name}, {role.toLowerCase()}, от {longDate(start)}, {money(g)} бруто.</p>
               <ul className="mt-5 space-y-3">
-                <Todo icon={FileSignature} title="Трудов договор" text="Готов за подпис от двете страни. Можете да го подпишете и електронно." />
-                <Todo icon={Send} title="Уведомление до НАП" text={`Изпращаме го веднага. Крайният срок е ${longDate(notifyBy)}, денят преди първия работен ден.`} />
-                <Todo icon={Wallet} title="Заплати" text="Служителят влиза в заплатите за декември. Първото плащане е до края на януари." />
+                <Todo icon={FileSignature} title="Трудов договор" text="След записа подгответе договора и проверете условията му преди подписване." />
+                <Todo icon={Send} title="Електронен трудов запис" text="Подгответе и проверете данните за НАП. Системата не ги подава автоматично; XML файлът е чернова." />
+                <Todo icon={Wallet} title="Заплати" text="Проверете изчисленията за периода на работа и уговорената дата на плащане." />
               </ul>
             </div>
           )}
@@ -97,7 +96,7 @@ export default function Hire() {
 
         <div className="lg:sticky lg:top-8 lg:self-start">
           <Explain title="Защо е важно">
-            Държавата трябва да получи уведомление за договора <b>преди</b> служителят да започне работа. Ако това не стане, фирмата и служителят рискуват глоба за „работа без договор“. Ще ви напомним, ако не изпратите навреме.
+            Преди започване на работа проверете договора, необходимите действия към НАП и приложимите срокове. Записът на служителя в тази система не изпраща данни към НАП.
           </Explain>
         </div>
       </div>

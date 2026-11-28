@@ -52,6 +52,12 @@ test("ДДС: грешна дължина на запис", () => {
   assert.ok(checkVatFiles(f, 2026, 11).some((i) => i.file === "PRODAGBI.TXT" && /425 знака/.test(i.msg)));
 });
 
+test("ДДС: невалиден месец в дата се отхвърля", () => {
+  const f = goodSet();
+  f.prodagbi = crlf([sale(1, { "11": 100000, "21": 20000 }, { date: "10/13/2026" }), f.sales[1]]);
+  assert.ok(checkVatFiles(f, 2026, 11).some((i) => i.field === "02-06" && i.level === "error"));
+});
+
 test("ДДС: декларацията не съвпада с дневника", () => {
   const f = goodSet();
   f.deklar = crlf([deklar(f.d, null, { "01-21": 19999 })]);
