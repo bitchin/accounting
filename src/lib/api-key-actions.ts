@@ -4,6 +4,7 @@ import { requireRole } from "./access";
 import { audit, db } from "./db";
 import { createApiKey } from "./api-keys";
 import { ensureEinvoice } from "./einvoice-db";
+import { deleteRevokedApiKey } from "./api-key-cleanup";
 
 export type NewKeyState = { key?: string; name?: string; err?: string } | undefined;
 
@@ -35,8 +36,6 @@ export async function deleteKeyAction(fd: FormData) {
   const id = Number(fd.get("id"));
   const pg = await db();
   await ensureEinvoice(pg);
-  await pg.query("delete from api_keys where id=$1 and revoked_at is not null", [id]);
-  await pg.query("delete from api_idem where key_id=$1", [id]);
-  await audit(pg, "delete", "api_key", id);
+  if (await deleteRevokedApiKey(pg, id)) await audit(pg, "delete", "api_key", id);
   revalidatePath("/settings/api");
 }

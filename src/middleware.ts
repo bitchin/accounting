@@ -23,5 +23,5 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // всичко без /_next и статичните файлове (с разширение)
-  matcher: ["/((?!_next/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)"],
+  matcher: ["/((?!_next/|favicon.ico|.*\\.[a-zA-Z0-9]+$).*)", "/firm/calendar.ics"],
 };

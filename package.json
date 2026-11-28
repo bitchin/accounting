@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"tests/*.test.mjs\""
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"tests/*.test.mjs\"",
+    "test:workflow": "node tests/workflow-browser.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

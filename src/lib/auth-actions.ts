@@ -2,16 +2,17 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { checkPassword, createFirstUser, getUser, hasUsers, PENDING_COOKIE, pendingToken, readPending, hashPassword, listUsers, normUser, passwordProblem, roleIn, saveUsers, sessionCookie, sessionToken, ROLES, type Role, type UserRec } from "./auth";
+import { checkPassword, createFirstUser, getUser, hasUsers, PENDING_COOKIE, pendingToken, readPending, hashPassword, listUsers, normUser, passwordProblem, saveUsers, sessionCookie, sessionToken, ROLES, type Role, type UserRec } from "./auth";
 import { listCompanies } from "./db";
 import { ACC_MODE_COOKIE, currentRole, requireRole } from "./access";
 import { clearFails, clientIp, lockedFor, noteFail } from "./rate-limit";
 import { logError } from "./errlog";
 import { newTotpSecret, verifyTotp } from "./totp";
+import { canResetUserPassword, safeLocalPath } from "./security-policy";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const back = (url: string, err: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
-const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "/");
+const safeNext = safeLocalPath;
 const validName = (u: string) => /^[a-z0-9._@-]{3,40}$/.test(u);
 
 async function startSession(u: UserRec) {
@@ -155,13 +156,13 @@ export async function setUserRole(fd: FormData) {
 }
 
 export async function resetPassword(fd: FormData) {
-  const { user, companyId } = await requireRole("owner");
+  const { user } = await requireRole("owner");
   const username = str(fd.get("username")), pw = String(fd.get("password") ?? "");
   const p = passwordProblem(pw); if (p) back("/users", p);
   const list = listUsers(), u = list.find((x) => x.username === username);
   if (!u) back("/users", "Няма такъв потребител.");
-  // чужда парола: само главният собственик или собственик на фирма, в която потребителят работи
-  if (u!.username !== user.username && !user.admin && (u!.admin || !roleIn(u!, companyId))) back("/users", "Можете да сменяте паролите само на хората във вашата фирма.");
+  // Паролата и двуфакторният вход дават достъп до всички фирми на потребителя.
+  if (!canResetUserPassword(user)) back("/users", "Само главният собственик може да задава пароли. Потребителят може сам да смени своята парола.");
   Object.assign(u!, hashPassword(pw), { v: u!.v + 1 }); // старите сесии спират да важат
   // чужда парола: изключва и двуфакторния вход (най-честата причина е изгубен телефон); човекът го включва наново
   if (u!.username !== user.username) { delete u!.totp; delete u!.totpPending; delete u!.totpLast; }

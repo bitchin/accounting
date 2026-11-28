@@ -11,6 +11,7 @@ import { companyDeadlines } from "./deadlines";
 import { mailConfigured, sendMail } from "./mail";
 import { NOW } from "./queries";
 import { ensureInbox } from "./inbox";
+import { hasCompanyRole, safeLocalPath } from "./security-policy";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const back = (url: string, err: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
@@ -21,15 +22,15 @@ export async function openInCompany(fd: FormData) {
   if (!(await allowedCompanies()).some((c) => c.id === id)) back("/firm", "Нямате достъп до тази фирма.");
   (await cookies()).set("company", id, { path: "/", maxAge: 365 * 86400, sameSite: "lax" });
   revalidatePath("/", "layout");
-  redirect(href.startsWith("/") ? href : "/");
+  redirect(safeLocalPath(href));
 }
 
 /** Напомняне по имейл до фирмата за предстоящите срокове. */
 export async function remindCompany(fd: FormData) {
-  await requireRole("accountant");
+  const { user } = await requireRole("accountant");
   const id = str(fd.get("id"));
   const c = (await allowedCompanies()).find((x) => x.id === id);
-  if (!c) return back("/firm", "Нямате достъп до тази фирма.");
+  if (!c || !hasCompanyRole(user, id, "accountant")) return back("/firm", "Нямате счетоводни права за тази фирма.");
   if (!mailConfigured()) back("/firm", "Изпращането на имейли не е настроено. Използвайте „Отвори в пощата“.");
   const pg = await dbFor(c.id);
   const email = (await pg.query<{ email: string }>("select email from settings limit 1")).rows[0]?.email;

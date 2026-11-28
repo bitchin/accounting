@@ -57,7 +57,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
                         {user.admin && <ConfirmDelete small action={removeUser} fields={{ username: u.username }} label="Изтрий потребителя" warning="Изтриване на потребителя?" />}
                       </div>
                     )}
-                    {!me && (user.admin || (!u.admin && r)) && (
+                    {!me && user.admin && (
                       <details>
                         <summary className="cursor-pointer text-sm font-medium text-slate-600">Нова парола…</summary>
                         <form action={resetPassword} className="mt-2 flex gap-2">
