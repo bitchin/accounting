@@ -3,6 +3,23 @@ import { db } from "./db";
 import { disposalTaxAdjustments } from "./assets";
 
 type Bal = Map<string, number>; // дебит - кредит
+
+/** Видове данъчни преобразувания по ЗКПО за ръчно въвеждане (увеличения и намаления на счетоводния резултат). */
+export const ZKPO_ARTICLES: { key: string; side: "inc" | "dec"; label: string }[] = [
+  { key: "26-2", side: "inc", label: "Разходи, които не са документално обосновани (чл. 26, т. 2)" },
+  { key: "26-6", side: "inc", label: "Глоби и други административни наказания (чл. 26, т. 6)" },
+  { key: "26-7", side: "inc", label: "Неустойки и обезщетения, които не са с характер на разходи по дейността (чл. 26, т. 7)" },
+  { key: "26-11", side: "inc", label: "Разходи, несвързани с дейността (чл. 26, т. 11)" },
+  { key: "34-inc", side: "inc", label: "Обезценка на вземания (чл. 34)" },
+  { key: "38-inc", side: "inc", label: "Провизии и начисления за неизползвани отпуски (чл. 38)" },
+  { key: "31", side: "inc", label: "Дарения над признатия размер (чл. 31)" },
+  { key: "other-inc", side: "inc", label: "Друго увеличение" },
+  { key: "34-dec", side: "dec", label: "Възстановена или отписана обезценка на вземания (чл. 34)" },
+  { key: "38-dec", side: "dec", label: "Използвани или отписани провизии (чл. 38)" },
+  { key: "27", side: "dec", label: "Необлагаеми приходи от дивиденти (чл. 27)" },
+  { key: "other-dec", side: "dec", label: "Друго намаление" },
+];
+export const ZKPO_DDL = "create table if not exists zkpo_adjust (id serial primary key, year int not null, article text not null, label text not null, amount int not null, note text, created_at timestamptz default now())";
 const sumStart = (b: Bal, ...prefixes: string[]) => [...b.entries()].filter(([a]) => prefixes.some((p) => a.startsWith(p))).reduce((t, [, v]) => t + v, 0);
 
 /** Салда по сметки: баланс към 31.12 и обороти по приходи/разходи за годината (без приключвателните записи). */
@@ -31,12 +48,28 @@ export async function yearEnd(y: number) {
   // ---- ЗКПО: данъчни преобразувания ----
   const dep = (await pg.query<{ a: number; x: number }>("select coalesce(sum(amount),0)::int a, coalesce(sum(tax_amount),0)::int x from depr_lines where year=$1", [y])).rows[0];
   const expTax = (await pg.query<{ s: number }>("select coalesce(sum(l.credit-l.debit),0)::int s from journal j join journal_lines l on l.entry_id=j.id where l.account='4543' and j.doc_type='exptax' and j.date between $1 and $2", [`${y}-01-01`, `${y}-12-31`])).rows[0].s;
-  const increases = [{ label: "Счетоводна амортизация (чл. 54 ЗКПО)", amount: Number(dep.a) }, ...(expTax ? [{ label: "Данък върху разходите (чл. 26, т. 1 ЗКПО)", amount: Number(expTax) }] : [])];
-  const decreases = [{ label: "Данъчна амортизация (чл. 55 ЗКПО)", amount: Number(dep.x) }];
+  type Adj = { label: string; amount: number; manualId?: number };
+  const increases: Adj[] = [{ label: "Счетоводна амортизация (чл. 54 ЗКПО)", amount: Number(dep.a) }, ...(expTax ? [{ label: "Данък върху разходите (чл. 26, т. 1 ЗКПО)", amount: Number(expTax) }] : [])];
+  const decreases: Adj[] = [{ label: "Данъчна амортизация (чл. 55 ЗКПО)", amount: Number(dep.x) }];
   // отписани активи: обратно счетоводната балансова стойност, приспада се данъчната (чл. 66 ЗКПО)
   const disp = await disposalTaxAdjustments(pg, y);
   if (disp.accBook) increases.push({ label: "Счетоводна стойност на отписани активи (чл. 66 ЗКПО)", amount: disp.accBook });
   if (disp.taxBook) decreases.push({ label: "Данъчна стойност на отписани активи (чл. 66 ЗКПО)", amount: disp.taxBook });
+  // неизплатени доходи на физически лица към 31.12 (заплати и хонорари, сметки 421 и 422): признават се в годината на изплащане (чл. 43)
+  const unpaid = (b: Bal) => Math.max(0, -sumStart(b, "421", "422"));
+  const unpaidNow = unpaid(bs);
+  if (unpaidNow) increases.push({ label: "Неизплатени до 31.12 доходи на физически лица (чл. 43 ЗКПО)", amount: unpaidNow });
+  const prev = await pg.query<{ account: string; s: number }>(
+    "select l.account, sum(l.debit-l.credit)::int s from journal j join journal_lines l on l.entry_id=j.id where j.date <= $1 and j.doc_type <> 'yearclose' and (l.account like '421%' or l.account like '422%') group by l.account", [`${y - 1}-12-31`]);
+  const unpaidPrev = unpaid(new Map(prev.rows.map((r) => [r.account, r.s])));
+  if (unpaidPrev) decreases.push({ label: `Изплатени през годината доходи на физически лица, неизплатени към 31.12.${y - 1} (чл. 43 ЗКПО)`, amount: unpaidPrev });
+  // ръчно въведени преобразувания
+  await pg.exec(ZKPO_DDL);
+  const manual = (await pg.query<{ id: number; article: string; label: string; amount: number; note: string | null }>("select id, article, label, amount, note from zkpo_adjust where year=$1 order by id", [y])).rows;
+  for (const a of manual) {
+    const side = ZKPO_ARTICLES.find((x) => x.key === a.article)?.side ?? "inc";
+    (side === "inc" ? increases : decreases).push({ label: a.label + (a.note ? ` – ${a.note}` : ""), amount: a.amount, manualId: a.id });
+  }
   const taxProfit = profit + increases.reduce((t, i) => t + i.amount, 0) - decreases.reduce((t, i) => t + i.amount, 0);
   const tax = taxProfit > 0 ? Math.round(taxProfit * 0.1) : 0;
   const net = profit - tax;

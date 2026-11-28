@@ -3,7 +3,10 @@ import Link from "next/link";
 import PrintSheet from "@/components/PrintSheet";
 import { db } from "@/lib/db";
 import { getCompany, NOW } from "@/lib/queries";
-import { yearEnd } from "@/lib/yearend";
+import { yearEnd, ZKPO_ARTICLES } from "@/lib/yearend";
+import { addZkpoAdjust, deleteZkpoAdjust } from "@/lib/yearend-actions";
+import Notice from "@/components/Notice";
+import { input } from "@/lib/styles";
 import { ADVANCE_MONTHLY_OVER, ADVANCE_NONE_UNDER, EXP_TAX_KINDS, EXP_TAX_RATE, taxesData } from "@/lib/taxes";
 import { money } from "@/lib/format";
 import { cx } from "@/components/ui";
@@ -27,7 +30,7 @@ async function carriedLoss(y: number) {
   return pool.filter((l) => l.left > 0);
 }
 
-export default async function ZkpoDecl({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
+export default async function ZkpoDecl({ searchParams }: { searchParams: Promise<{ y?: string; err?: string }> }) {
   const sp = await searchParams;
   const y = Number(sp.y) || NOW.year - 1;
   const pg = await db();
@@ -83,6 +86,29 @@ export default async function ZkpoDecl({ searchParams }: { searchParams: Promise
           {row("5", "Пренесени данъчни загуби от предходни години, приспаднати сега (чл. 70 ЗКПО)", lossUsed)}
           {row("6", r.taxProfit < 0 ? "Данъчна загуба за пренасяне в следващите 5 години" : "Данъчна печалба (данъчна основа)", r.taxProfit < 0 ? -r.taxProfit : base, true)}
         </tbody></table>
+        <div className="mt-3 rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200 print:hidden">
+          <Notice err={sp.err} />
+          <p className="font-semibold">Други данъчни преобразувания</p>
+          <p className="mt-1 text-xs text-slate-500">Амортизациите, данъкът върху разходите, отписаните активи и неизплатените заплати и хонорари към 31.12 се смятат сами. Тук добавете останалите, например глоби, разходи без документ, обезценки и провизии.</p>
+          {[...r.increases, ...r.decreases].filter((a) => a.manualId).map((a) => (
+            <form key={a.manualId} action={deleteZkpoAdjust} className="mt-2 flex items-center justify-between gap-2 text-sm">
+              <input type="hidden" name="id" value={a.manualId} /><input type="hidden" name="year" value={y} />
+              <span>{a.label}: <b>{money(a.amount)}</b></span>
+              {!r.closed && <button className="text-xs font-medium text-rose-700 underline">Махни</button>}
+            </form>
+          ))}
+          {!r.closed && <form action={addZkpoAdjust} className="mt-3 grid gap-2 sm:grid-cols-[1fr_9rem_1fr_auto]">
+            <input type="hidden" name="year" value={y} />
+            <select name="article" className={input + " h-10"} aria-label="Вид">
+              <optgroup label="Увеличения">{ZKPO_ARTICLES.filter((a) => a.side === "inc").map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}</optgroup>
+              <optgroup label="Намаления">{ZKPO_ARTICLES.filter((a) => a.side === "dec").map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}</optgroup>
+            </select>
+            <input name="amount" inputMode="decimal" placeholder="Сума, €" className={input + " h-10"} aria-label="Сума" />
+            <input name="note" placeholder="Бележка (по желание)" className={input + " h-10"} aria-label="Бележка" />
+            <button className="h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">Добави</button>
+          </form>}
+          {r.closed && <p className="mt-2 text-xs text-amber-800">Годината е приключена. За промяна отменете приключването от „Годишно приключване“.</p>}
+        </div>
         {losses.length > 0 && <p className="mt-1 text-xs text-slate-500">Неприспаднати загуби: {losses.map((l) => `${l.y} г. ${money(l.left)}`).join(", ")}.</p>}
 
         <p className={h2}>Част III. Корпоративен данък</p>
