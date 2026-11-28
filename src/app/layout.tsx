@@ -9,6 +9,7 @@ import { getCompany } from "@/lib/queries";
 import { getUser } from "@/lib/auth";
 import { activeCompanyId, allowedCompanies, db } from "@/lib/db";
 import { autoBackup } from "@/lib/backup";
+import { isAccountantMode } from "@/lib/access";
 
 const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter" });
 
@@ -31,7 +32,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   autoBackup(await activeCompanyId()); // дневен архив, без да чакаме
   // известията за камбанката: при грешка просто без тях
   const bell = await db().then((pg) => notices(pg)).then((l) => l.map(({ key, title, detail, due, href, level }) => ({ key, title, detail, due, href, level }))).catch(() => []);
-  return <Html><AppShell company={{ name: c.name, eik: c.eik }} user={{ name: user.name, username: user.username }} bell={bell}>{children}</AppShell></Html>;
+  const mode = { acc: await isAccountantMode().catch(() => true), vat: c.vat_registered };
+  return <Html><AppShell company={{ name: c.name, eik: c.eik }} user={{ name: user.name, username: user.username }} bell={bell} mode={mode}>{children}</AppShell></Html>;
 }
 
 function Html({ children }: { children: React.ReactNode }) {

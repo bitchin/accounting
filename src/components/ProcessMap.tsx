@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
-import { NAV, TONE } from "@/lib/nav";
+import { NAV, TONE, navFor, type NavMode } from "@/lib/nav";
 
 /** Поредицата на работата: от документа до годишното приключване. */
-export default function ProcessMap() {
-  const steps = NAV.filter((g) => g.step);
+export default function ProcessMap({ mode }: { mode?: NavMode }) {
+  const steps = (mode ? navFor(mode) : NAV).filter((g) => g.step);
   return (
     <section className="mt-10">
       <h2 className="text-lg font-semibold">Как протича работата</h2>

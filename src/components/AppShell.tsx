@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { Home, FileText, Users, ListChecks, Building2, Menu, ChevronsUpDown, LogOut, UserCircle2, LayoutGrid } from "lucide-react";
 import { cx } from "./ui";
 import NotificationBell, { type BellItem } from "./NotificationBell";
-import { NAV, TONE, activeHref, groupOf } from "@/lib/nav";
+import { NAV, TONE, activeHref, groupOf, type NavMode } from "@/lib/nav";
 
 const mobileNav = [
   { href: "/", label: "Начало", icon: Home },
@@ -14,7 +14,7 @@ const mobileNav = [
   { href: "/more", label: "Още", icon: Menu },
 ];
 
-export default function AppShell({ children, company, user, bell = [] }: { children: React.ReactNode; company: { name: string; eik: string }; user?: { name: string; username: string }; bell?: BellItem[] }) {
+export default function AppShell({ children, company, user, bell = [], mode = { acc: true, vat: true } }: { children: React.ReactNode; company: { name: string; eik: string }; user?: { name: string; username: string }; bell?: BellItem[]; mode?: NavMode }) {
   const path = usePathname();
   const cur = activeHref(path);
   const active = (href: string) => href.split("#")[0] === cur;
@@ -35,7 +35,9 @@ export default function AppShell({ children, company, user, bell = [] }: { child
         </div>
         <nav className="-mx-2 mt-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pb-4">
           {NAV.map((g) => {
-            const items = g.items.filter((i) => i.main || active(i.href));
+            // в опростения режим функциите за счетоводителя не са в менюто, освен ако сте на тази страница
+            const items = g.items.filter((i) => active(i.href) || (i.main && (mode.acc || !i.acc) && (mode.vat || !i.vat)));
+            if (!items.length) return null;
             const t = TONE[g.key];
             return (
               <div key={g.key}>

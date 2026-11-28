@@ -5,7 +5,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavItem = { href: string; label: string; text: string; icon: LucideIcon; main?: boolean };
+/** acc: функция за счетоводителя (скрита в опростения режим); vat: само за регистрирани по ДДС. */
+export type NavItem = { href: string; label: string; text: string; icon: LucideIcon; main?: boolean; acc?: boolean; vat?: boolean };
 export type NavGroup = { key: string; step?: number; title: string; text: string; items: NavItem[] };
 
 export const NAV: NavGroup[] = [
@@ -33,8 +34,8 @@ export const NAV: NavGroup[] = [
       { href: "/bank/accounts", label: "Банкови сметки", text: "Няколко сметки, валутни сметки, преводи между тях", icon: Landmark },
       { href: "/cash", label: "Каса", text: "Пари в брой, ПКО, РКО и касова книга", icon: Coins, main: true },
       { href: "/debtors", label: "Длъжници и лихви", text: "Просрочени фактури, лихва за забава, покани за плащане", icon: AlarmClock },
-      { href: "/offset", label: "Прихващане", text: "Насрещни задължения с клиент и доставчик, протокол", icon: ArrowLeftRight },
-      { href: "/fx", label: "Валути", text: "Курсове, фактури във валута, преоценка", icon: Coins },
+      { href: "/offset", label: "Прихващане", text: "Насрещни задължения с клиент и доставчик, протокол", icon: ArrowLeftRight, acc: true },
+      { href: "/fx", label: "Валути", text: "Курсове, фактури във валута, преоценка", icon: Coins, acc: true },
     ],
   },
   {
@@ -44,10 +45,10 @@ export const NAV: NavGroup[] = [
       { href: "/payroll", label: "Заплати", text: "Изчисляване, одобряване и плащане за месеца", icon: Wallet, main: true },
       { href: "/payroll/payslips", label: "Фишове", text: "Фишове за заплатата по имейл или за печат", icon: Receipt },
       { href: "/civil", label: "Граждански договори", text: "Хонорари за конкретна работа", icon: FileSignature },
-      { href: "/payroll/items", label: "Видове начисления", text: "Свои начисления и удръжки, ваучери за храна, групово въвеждане", icon: Wallet },
-      { href: "/payroll/rates", label: "Ставки по години", text: "Осигуровки, таван и минимална заплата за всяка година, ТЗПБ", icon: Wallet },
-      { href: "/payroll/staff", label: "Щатно разписание", text: "Длъжности, бройки, НКПД и заплати", icon: Users },
-      { href: "/payroll/self", label: "Самоосигуряващи се", text: "Осигуровки на собственика, Декларация 1 с вид 12", icon: UserCog },
+      { href: "/payroll/items", label: "Видове начисления", text: "Свои начисления и удръжки, ваучери за храна, групово въвеждане", icon: Wallet, acc: true },
+      { href: "/payroll/rates", label: "Ставки по години", text: "Осигуровки, таван и минимална заплата за всяка година, ТЗПБ", icon: Wallet, acc: true },
+      { href: "/payroll/staff", label: "Щатно разписание", text: "Длъжности, бройки, НКПД и заплати", icon: Users, acc: true },
+      { href: "/payroll/self", label: "Самоосигуряващи се", text: "Осигуровки на собственика, Декларация 1 с вид 12", icon: UserCog, acc: true },
       { href: "/payroll/reports", label: "Справки за заплати", text: "Ведомост, УП-2, УП-3, служебна бележка, болнични", icon: BarChart3 },
       { href: "/documents", label: "Документи по шаблон", text: "Договори, заповеди, характеристики, печат и PDF", icon: FileSignature },
     ],
@@ -59,49 +60,58 @@ export const NAV: NavGroup[] = [
   },
   {
     key: "month", step: 5, title: "Месечно приключване", text: "До 14-о ДДС, до 25-о заплатите; после заключвате месеца", items: [
-      { href: "/vat", label: "ДДС", text: "Дневници, декларация, VIES и плащане до 14-о", icon: Percent, main: true },
-      { href: "/vat/import", label: "Внос извън ЕС", text: "ДДС по митнически декларации", icon: Percent },
-      { href: "/vat/settings", label: "Особени режими по ДДС", text: "Касова отчетност, частичен кредит, коефициент по чл. 73", icon: Percent },
+      { href: "/vat", label: "ДДС", text: "Дневници, декларация, VIES и плащане до 14-о", icon: Percent, main: true, vat: true },
+      { href: "/vat/import", label: "Внос извън ЕС", text: "ДДС по митнически декларации", icon: Percent, acc: true, vat: true },
+      { href: "/vat/settings", label: "Особени режими по ДДС", text: "Касова отчетност, частичен кредит, коефициент по чл. 73", icon: Percent, acc: true, vat: true },
       { href: "/payroll/declarations", label: "Декларации 1 и 6", text: "Осигуровки и данъци за заплатите до 25-о", icon: Wallet, main: true },
       { href: "/taxes/payment-order", label: "Платежни към бюджета", text: "Платежно нареждане и файл за банката: ДДС, осигуровки, данъци", icon: Landmark },
-      { href: "/saft", label: "SAF-T за НАП", text: "Одиторски файл с цялото счетоводство за месеца", icon: BarChart3 },
-      { href: "/settings#lock", label: "Заключване на периода", text: "След подаване в НАП месецът не може да се променя", icon: Lock },
+      { href: "/saft", label: "SAF-T за НАП", text: "Одиторски файл с цялото счетоводство за месеца", icon: BarChart3, acc: true },
+      { href: "/settings#lock", label: "Заключване на периода", text: "След подаване в НАП месецът не може да се променя", icon: Lock, acc: true },
     ],
   },
   {
     key: "year", step: 6, title: "Годишно приключване", text: "Данъци на фирмата, ГФО, ЗКПО, разпределяне на печалбата", items: [
       { href: "/taxes", label: "Данъци на фирмата", text: "Данък върху разходите, авансови вноски, дивиденти", icon: Scale, main: true },
-      { href: "/payroll/annual-tax", label: "Годишен данък на служителите", text: "Преизчисляване по чл. 49 ЗДДФЛ и служебни бележки", icon: Wallet },
-      { href: "/yearend", label: "Годишно приключване", text: "Баланс, отчет за приходите и разходите, ЗКПО", icon: BarChart3, main: true },
-      { href: "/yearend/zkpo", label: "Годишна декларация по ЗКПО", text: "Декларация по чл. 92: данъчна печалба, данък, авансови вноски", icon: Scale },
+      { href: "/payroll/annual-tax", label: "Годишен данък на служителите", text: "Преизчисляване по чл. 49 ЗДДФЛ и служебни бележки", icon: Wallet, acc: true },
+      { href: "/yearend", label: "Годишно приключване", text: "Баланс, отчет за приходите и разходите, ЗКПО", icon: BarChart3, main: true, acc: true },
+      { href: "/yearend/zkpo", label: "Годишна декларация по ЗКПО", text: "Декларация по чл. 92: данъчна печалба, данък, авансови вноски", icon: Scale, acc: true },
     ],
   },
   {
     key: "reports", step: 7, title: "Отчети и счетоводство", text: "Справки за собственика и регистри за счетоводителя", items: [
       { href: "/reports", label: "Отчети и справки", text: "Приходи и разходи, паричен поток, капитал, обекти, бюджет, НСИ, чл. 73", icon: BarChart3, main: true },
-      { href: "/ledger", label: "Счетоводство", text: "Оборотна ведомост, хронологичен регистър, сметкоплан с обяснения", icon: BookOpen, main: true },
-      { href: "/ledger/new", label: "Ръчно контиране", text: "Запис без документ, шаблони", icon: BookOpen },
-      { href: "/ledger/recurring", label: "Повтарящи се записи", text: "Наем, абонаменти и други всеки месец", icon: BookOpen },
-      { href: "/ledger/accounts", label: "Подсметки", text: "Аналитични сметки, напр. 6021 Наем офис или 411/1", icon: BookOpen },
+      { href: "/ledger", label: "Счетоводство", text: "Оборотна ведомост, хронологичен регистър, сметкоплан с обяснения", icon: BookOpen, main: true, acc: true },
+      { href: "/ledger/new", label: "Ръчно контиране", text: "Запис без документ, шаблони", icon: BookOpen, acc: true },
+      { href: "/ledger/recurring", label: "Повтарящи се записи", text: "Наем, абонаменти и други всеки месец", icon: BookOpen, acc: true },
+      { href: "/ledger/accounts", label: "Подсметки", text: "Аналитични сметки, напр. 6021 Наем офис или 411/1", icon: BookOpen, acc: true },
     ],
   },
   {
     key: "setup", title: "Настройки и администрация", text: "Фирми, потребители, архив, сигурност", items: [
       { href: "/settings", label: "Данни за фирмата", text: "Име, ЕИК, ДДС, адрес, управител, IBAN, кодове за НАП", icon: Settings, main: true },
       { href: "/companies", label: "Фирми", text: "Смяна на фирмата или добавяне на нова", icon: Building2, main: true },
-      { href: "/firm", label: "Счетоводна кантора", text: "Срокове на всички фирми, напомняния, общ календар", icon: Building2 },
-      { href: "/ledger/opening", label: "Начални салда", text: "Салдата при започване или преминаване от друга програма", icon: Scale },
+      { href: "/firm", label: "Счетоводна кантора", text: "Срокове на всички фирми, напомняния, общ календар", icon: Building2, acc: true },
+      { href: "/ledger/opening", label: "Начални салда", text: "Салдата при започване или преминаване от друга програма", icon: Scale, acc: true },
       { href: "/import", label: "Прехвърляне от друга програма", text: "Контрагенти, фактури и стоки от Microinvest, Ажур и др.", icon: Upload },
       { href: "/users", label: "Потребители", text: "Кой има достъп и с каква роля, смяна на парола", icon: UserCog },
       { href: "/backup", label: "Архив и възстановяване", text: "Копие на данните, автоматичен архив всеки ден", icon: Archive },
       { href: "/privacy", label: "Сигурност и лични данни", text: "Криптиране, GDPR, данни на напуснали", icon: ShieldCheck },
-      { href: "/audit", label: "Дневник на действията", text: "Кой какво е въвел, променил или изтрил", icon: History },
-      { href: "/errors", label: "Грешки", text: "Дневник на грешките в програмата", icon: Bug },
+      { href: "/audit", label: "Дневник на действията", text: "Кой какво е въвел, променил или изтрил", icon: History, acc: true },
+      { href: "/errors", label: "Грешки", text: "Дневник на грешките в програмата", icon: Bug, acc: true },
     ],
   },
 ];
 
 export const ALL_NAV = NAV.flatMap((g) => g.items);
+
+export type NavMode = { acc: boolean; vat: boolean };
+/** Менюто според режима: собственикът вижда само това, което му трябва. Пълното меню е в режим за счетоводител. */
+export function navFor(mode: NavMode): NavGroup[] {
+  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (mode.acc || !i.acc) && (mode.vat || !i.vat)) })).filter((g) => g.items.length);
+}
+export function hiddenCount(mode: NavMode) {
+  return ALL_NAV.length - navFor(mode).reduce((n, g) => n + g.items.length, 0);
+}
 
 /** Най-точното съвпадение на текущия адрес с пункт от менюто. */
 export function activeHref(path: string) {
