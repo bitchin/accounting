@@ -2,7 +2,7 @@
 import {
   AlarmClock, Archive, ArrowLeftRight, BarChart3, BookOpen, Boxes, Bug, Building2, CalendarClock, Camera, Coins, FileSignature, FileText,
   BellRing, History, Home, ListChecks, Inbox, Landmark, Lock, Package, Percent, Receipt, Scale, Settings, ShieldCheck, Sparkles, Upload, UserCog, Users, Wallet,
-  type LucideIcon,
+  ClipboardCheck, Wrench, type LucideIcon,
 } from "lucide-react";
 
 /** acc: функция за счетоводителя (скрита в опростения режим); vat: само за регистрирани по ДДС. */
@@ -81,6 +81,10 @@ export const NAV: NavGroup[] = [
     key: "reports", step: 7, title: "Отчети и счетоводство", text: "Справки за собственика и регистри за счетоводителя", items: [
       { href: "/reports", label: "Отчети и справки", text: "Приходи и разходи, паричен поток, капитал, обекти, бюджет, НСИ, чл. 73", icon: BarChart3, main: true },
       { href: "/ledger", label: "Счетоводство", text: "Оборотна ведомост, хронологичен регистър, сметкоплан с обяснения", icon: BookOpen, main: true, acc: true },
+      { href: "/ledger/tools", label: "Инструменти за счетоводителя", text: "Сторно, сверки с контрагенти и банка, проверки, масови корекции", icon: Wrench, acc: true },
+      { href: "/ledger/checks", label: "Проверки на счетоводството", text: "Неравни записи, каса на минус, ДДС срещу дневниците, документи без записи", icon: ClipboardCheck, acc: true },
+      { href: "/ledger/recon", label: "Сверки", text: "Клиенти и доставчици срещу 411/401, банка и каса срещу извлечението", icon: Scale, acc: true },
+      { href: "/ledger/bulk", label: "Масови корекции", text: "Прехвърляне, смяна на сметка и сторно на много записи наведнъж", icon: Wrench, acc: true },
       { href: "/ledger/new", label: "Ръчно контиране", text: "Запис без документ, шаблони", icon: BookOpen, acc: true },
       { href: "/ledger/recurring", label: "Повтарящи се записи", text: "Наем, абонаменти и други всеки месец", icon: BookOpen, acc: true },
       { href: "/ledger/accounts", label: "Подсметки", text: "Аналитични сметки, напр. 6021 Наем офис или 411/1", icon: BookOpen, acc: true },
