@@ -2,7 +2,7 @@
 import { requireRole } from "./access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { assertOpen, audit, db, post, vatLocked } from "./db";
+import { assertNotReversed, assertOpen, audit, db, post, vatLocked } from "./db";
 import { setEntryCostCenter } from "./costcenters";
 import { moveAttachments } from "./attachments";
 
@@ -59,7 +59,7 @@ export async function saveManual(_prev: FormState, fd: FormData): Promise<FormSt
     err = await lockErr(t, date, id ? (await t.query<{ date: string }>("select date::text from journal where id=$1", [id])).rows[0]?.date : null);
     if (err) return;
     if (touchesVat && await vatLocked(t, date)) { err = "Месецът е приключен по ДДС, а записът засяга сметки 453. Първо отворете месеца в раздел ДДС."; return; }
-    if (id) { await t.query("delete from journal where id=$1", [id]); await audit(t, "unpost", "manual", id); }
+    if (id) { await assertNotReversed(t, [id]); await t.query("delete from journal where id=$1", [id]); await audit(t, "unpost", "manual", id); }
     await post(t, date, "manual", null, description, lines);
     newId = (await t.query<{ id: number }>("select max(id) id from journal where doc_type='manual'")).rows[0].id;
     await t.query("update journal set doc_id=id, doc_no=$2, party_id=$3 where id=$1", [newId, docNo || null, partyId]);
@@ -86,6 +86,8 @@ export async function deleteManual(fd: FormData) {
   if (vat && await vatLocked(pg, e.date)) redirect(`/ledger/entry/${id}?err=${encodeURIComponent("Записът засяга ДДС в приключен месец. Първо отворете месеца в раздел ДДС.")}`);
   const le = await lockErr(pg, e.date);
   if (le) redirect(`/ledger/entry/${id}?err=${encodeURIComponent(le)}`);
+  const rev = (await pg.query<{ id: number }>("select id from journal where reverses_id=$1", [id])).rows[0];
+  if (rev) redirect(`/ledger/entry/${id}?err=${encodeURIComponent(`Записът е сторниран със запис № ${rev.id}. Изтрийте първо сторното.`)}`);
   await pg.query("delete from journal where id=$1", [id]);
   await audit(pg, "delete", "manual", id, { date: e.date });
   revalidatePath("/", "layout");
@@ -116,6 +118,7 @@ export async function saveOpening(_prev: FormState, fd: FormData): Promise<FormS
   const le = await lockErr(pg, date, prevOpening);
   if (le) return { error: le };
   await pg.transaction(async (t) => {
+    await assertNotReversed(t, (await t.query<{ id: number }>("select id from journal where doc_type='opening'")).rows.map((r) => r.id));
     await t.query("delete from journal where doc_type='opening'");
     if (lines.length) await post(t, date, "opening", null, "Начални салда", lines);
   });

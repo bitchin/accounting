@@ -1,6 +1,6 @@
 import Link from "next/link";
 import ExcelLink from "@/components/ExcelLink";
-import { BookOpen, FilePlus2, Scale } from "lucide-react";
+import { BookOpen, FilePlus2, Scale, Wrench } from "lucide-react";
 import { Card, Explain, PageHeader, cx } from "@/components/ui";
 import Notice from "@/components/Notice";
 import { NOW } from "@/lib/queries";
@@ -30,6 +30,7 @@ export default async function Ledger({ searchParams }: { searchParams: Promise<S
       <PageHeader title="Счетоводство" subtitle="Режим за счетоводителя: сметки, двустранни записи и обороти"
         action={<div className="flex flex-wrap gap-2">
           {tab !== "chart" && <ExcelLink r={tab === "journal" ? "journal" : "trial"} params={{ from, to, doc: tab === "journal" ? sp.type : undefined }} />}
+          <Link href="/ledger/tools" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Wrench size={18} />Инструменти</Link>
           <Link href="/ledger/opening" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Scale size={18} />Начални салда</Link>
           <Link href="/ledger/new" className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><FilePlus2 size={18} />Ръчно контиране</Link>
         </div>} />
@@ -116,10 +117,10 @@ async function Journal({ from, to, type }: { from: string; to: string; type?: st
                   <td className="px-3 py-2 align-top" rowSpan={e.lines.length}><Link href={`/ledger/entry/${e.id}`} className="font-medium text-emerald-700 hover:underline">{e.id}</Link></td>
                   <td className="px-3 py-2 align-top" rowSpan={e.lines.length}>{dmy(e.date)}</td>
                   <td className="px-3 py-2 align-top" rowSpan={e.lines.length}><Link href={sourceHref(e.doc_type, e.doc_id, e.id)} className="hover:underline">{docLabel(e.doc_type)}</Link>{e.doc_no ? ` № ${e.doc_no}` : ""}</td>
-                  <td className="max-w-[260px] truncate px-3 py-2 align-top" rowSpan={e.lines.length} title={e.description}>{e.description}{e.party ? ` · ${e.party}` : ""}</td>
+                  <td className="max-w-[260px] truncate px-3 py-2 align-top" rowSpan={e.lines.length} title={e.description}>{e.reversed_by ? <span className="mr-1 rounded bg-rose-50 px-1.5 text-xs font-medium text-rose-700">сторниран</span> : null}{e.description}{e.party ? ` · ${e.party}` : ""}</td>
                 </> : null}
                 <td className={cx("px-3 py-2 font-mono", l.credit && "pl-8")} title={l.name}>{l.debit ? "Дт" : "Кт"} {l.account}</td>
-                <td className="px-3 py-2 text-right">{n(l.debit)}</td><td className="px-3 py-2 text-right">{n(l.credit)}</td>
+                <td className={cx("px-3 py-2 text-right", l.debit < 0 && "text-rose-600")}>{n(l.debit)}</td><td className={cx("px-3 py-2 text-right", l.credit < 0 && "text-rose-600")}>{n(l.credit)}</td>
                 {i === 0 ? <td className="px-2 py-1.5 align-top" rowSpan={e.lines.length}><RowMenu label={`Действия за запис ${e.id}`} actions={entryActions(e)} /></td> : null}
               </tr>
             )))}
@@ -160,9 +161,11 @@ async function Chart() {
   );
 }
 
-function entryActions(e: { id: number; doc_type: string; doc_id: number | null }): RowAction[] {
+function entryActions(e: { id: number; doc_type: string; doc_id: number | null; reversed_by: number | null }): RowAction[] {
   const a: RowAction[] = [{ label: "Отвори записа", href: `/ledger/entry/${e.id}`, icon: "view" }];
-  if (e.doc_type === "manual") {
+  if (e.doc_type !== "storno" && e.doc_type !== "opening" && !e.reversed_by) a.push({ label: "Сторно", href: `/ledger/entry/${e.id}#storno`, icon: "undo" });
+  if (e.doc_type !== "storno") a.push({ label: "Копирай като нов", href: `/ledger/new?copy=${e.id}`, icon: "copy" });
+  if (e.doc_type === "manual" && !e.reversed_by) {
     a.push({ label: "Редактирай", href: `/ledger/entry/${e.id}?edit=1`, icon: "edit" });
     a.push({ label: "Изтрий", action: deleteManual, fields: { id: e.id }, danger: true, confirm: `Запис № ${e.id} ще се изтрие.` });
   } else a.push({ label: "Към документа", href: sourceHref(e.doc_type, e.doc_id, e.id), icon: "doc" });

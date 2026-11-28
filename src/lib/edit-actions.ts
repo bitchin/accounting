@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ensureTimesheet } from "./timesheet";
 import { ensureNapCodes } from "./nap-codes";
-import { assertOpen, audit, db, postPayment, repostInvoice, unpost, vatLocked, writeInvoice } from "./db";
+import { assertNotReversed, assertOpen, audit, db, postPayment, repostInvoice, unpost, vatLocked, writeInvoice } from "./db";
 import { readInvoiceForm } from "./invoice-form";
 import { setInvoiceCostCenter } from "./costcenters";
 import { calcLines, summarize, type DocType } from "./invoice-lines";
@@ -296,6 +296,7 @@ export async function unapprovePayroll(fd: FormData) {
   const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   await pg.transaction(async (t) => {
     await assertOpen(t, last);
+    await assertNotReversed(t, (await t.query<{ id: number }>("select id from journal where doc_type='payroll' and (doc_id=$1 or (doc_id is null and date=$2))", [y * 100 + m, last])).rows.map((r) => r.id));
     await t.query("delete from journal where doc_type='payroll' and (doc_id=$1 or (doc_id is null and date=$2))", [y * 100 + m, last]);
     await t.query("delete from payroll_runs where year=$1 and month=$2", [y, m]);
     await deleteSnapshot(t, y, m);

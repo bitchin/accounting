@@ -91,8 +91,11 @@ export async function buildSaft(pg: Q, { from, to, now }: SaftOpts) {
     const inv = e.doc_type === "invoice" && e.doc_id ? invParty.get(e.doc_id) : undefined;
     const pid = e.party_id ?? inv?.party_id;
     const tl = (byEntry.get(e.id) ?? []).map((l) => {
-      totalDr += l.debit; totalCr += l.credit;
-      return `          <nsSAFT:TransactionLine>${E("RecordID", l.id)}${E("AccountID", l.account)}${E("TaxpayerAccountID", l.account)}${pid ? (inv?.kind === "in" || l.account === "401" ? E("SupplierID", pid) : E("CustomerID", pid)) : ""}${E("Description", e.description)}${l.debit ? A("DebitAmount", l.debit) : A("CreditAmount", l.credit)}</nsSAFT:TransactionLine>`;
+      // червено сторно (отрицателна сума): в SAF-T сумите са положителни, затова минус по дебит става кредит и обратно
+      const dr = l.debit < 0 || l.credit < 0 ? Math.max(l.debit, 0) + Math.max(-l.credit, 0) : l.debit;
+      const cr = l.debit < 0 || l.credit < 0 ? Math.max(l.credit, 0) + Math.max(-l.debit, 0) : l.credit;
+      totalDr += dr; totalCr += cr;
+      return `          <nsSAFT:TransactionLine>${E("RecordID", l.id)}${E("AccountID", l.account)}${E("TaxpayerAccountID", l.account)}${pid ? (inv?.kind === "in" || l.account === "401" ? E("SupplierID", pid) : E("CustomerID", pid)) : ""}${E("Description", e.description)}${dr ? A("DebitAmount", dr) : A("CreditAmount", cr)}</nsSAFT:TransactionLine>`;
     }).join("\n");
     const [y, m] = e.date.split("-").map(Number);
     const tx = `        <nsSAFT:Transaction>

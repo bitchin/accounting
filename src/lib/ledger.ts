@@ -3,13 +3,15 @@ import { db } from "./db";
 import { ensureChart } from "./chart";
 
 export const DOC_TYPES: Record<string, string> = {
-  manual: "Ръчно контиране", opening: "Начални салда", invoice: "Фактура", payment: "Плащане", payroll: "Заплати",
-  vat_close: "Приключване на ДДС", depr: "Амортизация", asset: "Заведен актив", asset_out: "Отписан актив",
+  manual: "Ръчно контиране", storno: "Сторно", opening: "Начални салда", invoice: "Фактура", payment: "Плащане", payroll: "Заплати",
+  vat_close: "Приключване на ДДС", depr: "Амортизация", asset: "Заведен актив", asset_out: "Отписан актив", asset_imp: "Подобрение на актив",
+  civil: "Граждански договор", offset: "Прихващане", interest: "Лихва за забава", fxreval: "Валутна преоценка", stock: "Склад",
+  allocate: "Разпределяне", exptax: "Данък върху разходите", dividend: "Дивидент", yearclose: "Годишно приключване",
 };
 export const docLabel = (t: string) => DOC_TYPES[t] ?? t;
 
 export type Line = { account: string; debit: number; credit: number };
-export type EntryRow = { id: number; date: string; doc_type: string; doc_id: number | null; doc_no: string | null; party_id: number | null; party: string | null; description: string; lines: (Line & { name: string })[] };
+export type EntryRow = { id: number; date: string; doc_type: string; doc_id: number | null; doc_no: string | null; party_id: number | null; party: string | null; description: string; reverses_id: number | null; reversed_by: number | null; lines: (Line & { name: string })[] };
 
 /** Сметките за избор във формите (без скритите подсметки). all = и скритите. */
 export async function accounts(all = false) {
@@ -26,7 +28,8 @@ export async function chronological(from: string, to: string, docType?: string, 
   if (docType) { args.push(docType); where += ` and j.doc_type=$${args.length}`; }
   args.push(limit);
   const { rows: entries } = await pg.query<Omit<EntryRow, "lines">>(`
-    select j.id, j.date::text, j.doc_type, j.doc_id, j.doc_no, j.party_id, p.name party, j.description
+    select j.id, j.date::text, j.doc_type, j.doc_id, j.doc_no, j.party_id, p.name party, j.description, j.reverses_id,
+      (select min(r.id) from journal r where r.reverses_id=j.id) reversed_by
     from journal j left join parties p on p.id=j.party_id where ${where} order by j.date, j.id limit $${args.length}`, args);
   return withLines(entries);
 }
@@ -35,14 +38,15 @@ async function withLines(entries: Omit<EntryRow, "lines">[]): Promise<EntryRow[]
   if (!entries.length) return [];
   const pg = await db();
   const { rows: lines } = await pg.query<Line & { entry_id: number; name: string }>(
-    "select l.entry_id, l.account, a.name, l.debit, l.credit from journal_lines l join accounts a on a.code=l.account where l.entry_id = any($1::int[]) order by l.debit desc, l.id", [entries.map((e) => e.id)]);
+    "select l.entry_id, l.account, a.name, l.debit, l.credit from journal_lines l join accounts a on a.code=l.account where l.entry_id = any($1::int[]) order by (l.debit <> 0) desc, l.id", [entries.map((e) => e.id)]);
   return entries.map((e) => ({ ...e, lines: lines.filter((l) => l.entry_id === e.id) }));
 }
 
 export async function getEntry(id: number): Promise<EntryRow | null> {
   const pg = await db();
   const { rows } = await pg.query<Omit<EntryRow, "lines">>(`
-    select j.id, j.date::text, j.doc_type, j.doc_id, j.doc_no, j.party_id, p.name party, j.description
+    select j.id, j.date::text, j.doc_type, j.doc_id, j.doc_no, j.party_id, p.name party, j.description, j.reverses_id,
+      (select min(r.id) from journal r where r.reverses_id=j.id) reversed_by
     from journal j left join parties p on p.id=j.party_id where j.id=$1`, [id]);
   return rows[0] ? (await withLines(rows))[0] : null;
 }
@@ -82,7 +86,8 @@ export async function partyStatement(partyId: number, asOf: string) {
   if (!party) return null;
   const { rows: invoices } = await pg.query<{ id: number; kind: "out" | "in"; number: string; date: string; due: string; description: string; total: number; paid: number }>(`
     select i.id, i.kind, i.number, i.date::text, i.due::text, i.description, (i.net+i.vat)::int total,
-      coalesce((select sum(amount) from payments pm where pm.invoice_id=i.id and pm.date <= $2),0)::int paid
+      (coalesce((select sum(amount) from payments pm where pm.invoice_id=i.id and pm.date <= $2),0)
+        + coalesce((select sum(o.amount) from offsets o where (o.out_invoice_id=i.id or o.in_invoice_id=i.id) and o.date <= $2),0))::int paid
     from invoices i where i.party_id=$1 and i.date <= $2 and i.annulled_at is null order by i.date, i.id`, [partyId, asOf]);
   const sum = (k: "out" | "in") => invoices.filter((i) => i.kind === k).reduce((s, i) => s + i.total - i.paid, 0);
   return { party, invoices, receivable: sum("out"), payable: sum("in") };

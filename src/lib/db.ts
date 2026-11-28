@@ -248,6 +248,8 @@ create table if not exists vat_filings (id serial primary key, year int not null
   closed_at timestamptz not null default now(), reopened_at timestamptz, reopen_reason text, totals jsonb, prev_lock date, locked_to date);
 insert into vat_filings (year, month, version, closed_at)
   select v.year, v.month, 1, v.closed_at from vat_periods v where not exists (select 1 from vat_filings f where f.year=v.year and f.month=v.month);
+-- сторно: връзка към сторнирания запис
+alter table journal add column if not exists reverses_id int;
 `;
 
 type Tx = Pick<PGlite, "query">;
@@ -411,8 +413,16 @@ export async function unpost(t: Tx, docType: string, docId: number) {
   const { rows } = await t.query<{ d: string | null }>("select to_char(min(date), 'YYYY-MM-DD') as d from journal where doc_type=$1 and doc_id=$2", [docType, docId]);
   if (!rows[0]?.d) return;
   await assertOpen(t, rows[0].d);
+  await assertNotReversed(t, (await t.query<{ id: number }>("select id from journal where doc_type=$1 and doc_id=$2", [docType, docId])).rows.map((r) => r.id));
   await t.query("delete from journal where doc_type=$1 and doc_id=$2", [docType, docId]);
   await audit(t, "unpost", docType, docId, { date: rows[0].d });
+}
+
+/** Спира промяната или изтриването на запис, който е сторниран: сторното би останало без оригинал. */
+export async function assertNotReversed(t: Tx, ids: number[]) {
+  if (!ids.length) return;
+  const r = (await t.query<{ id: number; rev: number }>("select id, reverses_id rev from journal where reverses_id = any($1::int[]) order by id limit 1", [ids])).rows[0];
+  if (r) throw userError(`Запис № ${r.rev} е сторниран със запис № ${r.id}. Документът не може да се променя или изтрива, докато сторното съществува. Изтрийте първо сторно записа или направете корекцията с нов запис.`);
 }
 
 /** Месецът е приключен по ДДС: фактурите в него не трябва да се променят. */
