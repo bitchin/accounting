@@ -47,12 +47,14 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
           <thead className="text-left text-xs text-slate-500"><tr>
-            {["Служител", "ЕГН", "Дни в осиг.", "Отпуск", "Болничен", "Брутно", "Осиг. доход", "ДОО", "ДЗПО", "ЗО", "Данък", ""].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}
+            {["Служител", "ЕГН", "Дни в осиг.", "Отпуск", "Болничен", "Брутно", "Осиг. доход", "Здравна основа (т. 17)*", "ДОО", "ДЗПО", "ЗО", "Данък", ""].map((h) => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}
           </tr></thead>
           <tbody className="divide-y divide-slate-100">
             {d.d1.map((r) => (
               <tr key={r.egn}><td className="px-3 py-2.5 font-medium">{r.name}</td><td className="px-3 font-mono text-xs">{r.egn}</td><td className="px-3">{r.workdays}</td><td className="px-3">{r.leave}</td><td className="px-3">{r.sick}</td>
-                {[r.gross, r.base, r.doo + r.tzpb, r.dzpo, r.zo, r.tax].map((v, i) => <td key={i} className="px-3 text-right tabular-nums">{money(v)}</td>)}
+                {[r.gross, r.base].map((v, i) => <td key={i} className="px-3 text-right tabular-nums">{money(v)}</td>)}
+                <td className="px-3 text-right tabular-nums">{r.healthLeaveBase == null ? "—" : money(r.healthLeaveBase)}</td>
+                {[r.doo + r.tzpb, r.dzpo, r.zo, r.tax].map((v, i) => <td key={i} className="px-3 text-right tabular-nums">{money(v)}</td>)}
                 <td className="px-3"><RowMenu label={`Действия за ${r.name}`} actions={[
                   { label: "Фиш за заплата", href: `/payroll/slip?p=${p}&e=${r.id}`, icon: "wallet" },
                   { label: "Заплатата за месеца", href: `/payroll?p=${p}&open=${r.id}`, icon: "view" },
@@ -63,6 +65,7 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
           </tbody>
         </table>
       </Card>
+      <p className="mt-2 text-xs text-amber-800">* Ориентировъчна основа за поддържаните случаи по трудов договор през 2026 г. Тире означава, че няма налична изчислена стойност. Данните не се записват в текстовия файл за НАП; проверете ги и ги въведете в програмата на НАП.</p>
       {corr.length > 0 && (
         <Card className="mt-6 p-5">
           <h2 className="font-semibold">Корекция на Декларация 1 за {monthName(m - 1)}</h2>
