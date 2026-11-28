@@ -3,7 +3,8 @@ import { ArrowLeft, Download, ExternalLink, FileWarning } from "lucide-react";
 import { Card, Explain, PageHeader } from "@/components/ui";
 import PrintButton from "@/components/PrintButton";
 import { pril9Rows } from "@/lib/noi-pril9";
-import { markNoiSent } from "@/lib/hr-actions";
+import { markNoiSent, saveSickIssueDate } from "@/lib/hr-actions";
+import DateInput from "@/components/DateInput";
 import { NOW } from "@/lib/queries";
 import { longDate, shortDate } from "@/lib/format";
 
@@ -41,9 +42,15 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
               {([
                 ["Осигурител", `${d.company.name}, ЕИК ${d.company.eik}`], ["ЕГН", r.egn], ["Причина", r.reason], ["Работни дни в периода", String(r.workdays)],
                 ["За сметка на работодателя", `${r.employerDays} дни`], ["За сметка на НОИ", `${r.noiDays} дни`], ["Работно време", `${r.hours} ч. дневно`],
-                ["IBAN за обезщетението", r.iban || "не е въведен"], ["Осигурителен стаж", `${Math.floor(r.seniorityMonths / 12)} г. и ${r.seniorityMonths % 12} мес.`],
+                ["IBAN за обезщетението", r.iban || "не е въведен"], ["Ориентировъчен стаж", `${Math.floor(r.seniorityMonths / 12)} г. и ${r.seniorityMonths % 12} мес.`],
               ] as [string, string][]).map(([k, v]) => <div key={k} className="flex justify-between gap-3 border-b border-slate-100 py-1.5"><dt className="text-slate-500">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
             </dl>
+            <form action={saveSickIssueDate} className="mt-3 flex flex-wrap items-end gap-2 print:hidden">
+              <input type="hidden" name="id" value={r.leaveId} />
+              <label className="text-sm">Дата на издаване на болничния<DateInput name="sheet_issued_on" defaultValue={r.sheetIssuedOn ?? ""} className="mt-1 h-10 rounded-lg border border-slate-300 px-3" /></label>
+              <button className="h-10 rounded-lg bg-slate-100 px-3 text-sm font-semibold">Запази датата</button>
+            </form>
+            {!r.sheetIssuedOn && <p className="mt-2 text-sm text-amber-800">Датата на издаване липсва и е необходима по XML схемата на НОИ.</p>}
             {r.seniorityMonths < 6 && <p className="mt-3 text-sm text-amber-800">Проверете осигурителния стаж за общо заболяване и майчинство и приложимите изключения. Показаният ориентировъчен стаж не доказва право на обезщетение.</p>}
           </Card>
         ))}

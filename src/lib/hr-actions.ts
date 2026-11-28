@@ -110,6 +110,15 @@ export async function markNoiSent(fd: FormData) {
   done(ret.startsWith("/") ? ret : `/employees/${emp}`);
 }
 
+export async function saveSickIssueDate(fd: FormData) {
+  await requireRole("accountant");
+  const pg = await db();
+  const id = Number(fd.get("id"));
+  const date = str(fd.get("sheet_issued_on"));
+  await pg.query("update leaves set sheet_issued_on=$2::date where id=$1 and kind='sick'", [id, date || null]);
+  done(`/payroll/noi?id=${id}`);
+}
+
 /**
  * Окончателен разчет: добавя избраните обезщетения по КТ като начисления в заплатата за месеца на прекратяване.
  * Повторното записване заменя предишните обезщетения от разчета.

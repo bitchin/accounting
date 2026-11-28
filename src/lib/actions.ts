@@ -89,8 +89,8 @@ export async function addLeave(fd: FormData) {
       return "Заплатите за период от отсъствието вече са одобрени. Първо отменете одобрението в раздел Заплати.";
     if ((await t.query("select 1 from leaves where employee_id=$1 and date_from <= $3::date and date_to >= $2::date", [id, from, to])).rows.length)
       return "Отсъствието се припокрива с вече записано отсъствие. Проверете датите.";
-    await t.query("insert into leaves (employee_id, kind, date_from, date_to, note, sheet_no, sick_reason) values ($1,$2,$3,$4,$5,$6,$7)",
-      [id, kind, from, to, str(fd.get("note")), kind === "sick" ? str(fd.get("sheet_no")) || null : null, kind === "sick" ? str(fd.get("sick_reason")) || "общо заболяване" : kind === "child" || kind === "other_paid" ? str(fd.get("reason")) || null : null]);
+    await t.query("insert into leaves (employee_id, kind, date_from, date_to, note, sheet_no, sick_reason, sheet_issued_on) values ($1,$2,$3,$4,$5,$6,$7,$8)",
+      [id, kind, from, to, str(fd.get("note")), kind === "sick" ? str(fd.get("sheet_no")) || null : null, kind === "sick" ? str(fd.get("sick_reason")) || "общо заболяване" : kind === "child" || kind === "other_paid" ? str(fd.get("reason")) || null : null, kind === "sick" ? str(fd.get("sheet_issued_on")) || null : null]);
     return null;
   });
   if (error) redirect(`/employees/${id}?err=${encodeURIComponent(error)}`);

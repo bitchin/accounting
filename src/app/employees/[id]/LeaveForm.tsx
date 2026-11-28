@@ -21,6 +21,7 @@ export default function LeaveForm({ employeeId, today }: { employeeId: number; t
       <label className="text-sm">До<DateInput name="to" required defaultValue={today} className={input + " mt-1"} /></label>
       {kind === "sick" && <>
         <label className="text-sm">№ на болничния лист<input name="sheet_no" placeholder="напр. Е20261234567" className={input + " mt-1"} /></label>
+        <label className="text-sm">Дата на издаване на болничния<DateInput name="sheet_issued_on" className={input + " mt-1"} /></label>
         <label className="text-sm">Причина<select name="sick_reason" className={input + " mt-1"}>{SICK_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>
         <p className="text-xs text-slate-500 sm:col-span-2">Данните за болничния се подават в НОИ (Приложение 9) до 10-о число на следващия месец.</p>
       </>}
