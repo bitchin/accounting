@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "./access";
 import { assertOpen, audit, createInvoice, db, duplicateNumber, post } from "./db";
 import { EXPENSE_CATS, INCOME_CATS } from "./accounts";
-import { validate, type ImportKind, type InvoiceIn, type ItemIn, type Opening, type Party } from "./import-core";
+import { BGN_RATE, validate, type ImportCurrency, type ImportKind, type InvoiceIn, type ItemIn, type Opening, type Party } from "./import-core";
 
 export type ImportResult = { ok: boolean; saved: number; skipped: number; messages: string[] };
 const CLASS_TYPE: Record<string, string> = { "1": "E", "2": "A", "3": "A", "4": "L", "5": "A", "6": "X", "7": "I" };
@@ -14,24 +14,26 @@ async function ensureParties(pg: Awaited<ReturnType<typeof db>>) {
   await pg.exec("alter table parties add column if not exists address text");
 }
 
-export async function importRows(kind: ImportKind, rows: string[][], map: Record<string, number>, opts: { date?: string; outCat?: string; inCat?: string; updateExisting?: boolean } = {}): Promise<ImportResult> {
+export async function importRows(kind: ImportKind, rows: string[][], map: Record<string, number>, opts: { date?: string; outCat?: string; inCat?: string; updateExisting?: boolean; currency?: ImportCurrency } = {}): Promise<ImportResult> {
   await requireRole("accountant");
   if (!Array.isArray(rows) || rows.length > 20000) return { ok: false, saved: 0, skipped: 0, messages: ["Файлът е твърде голям (до 20 000 реда)."] };
-  const checked = validate(kind, rows.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? "")) : [])), map ?? {});
+  const currency: ImportCurrency = opts.currency === "BGN" ? "BGN" : "EUR";
+  const checked = validate(kind, rows.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? "")) : [])), map ?? {}, currency);
   const bad = checked.filter((c) => c.errors.length);
   if (bad.length) return { ok: false, saved: 0, skipped: 0, messages: bad.slice(0, 20).map((b) => (b.row ? `Ред ${b.row}: ${b.errors.join("; ")}` : b.errors.join("; "))) };
   const vals = checked.map((c) => c.value!);
   const pg = await db();
   let res: ImportResult;
-  if (kind === "opening") res = await importOpening(pg, vals as Opening[], opts.date ?? "");
+  if (kind === "opening") res = await importOpening(pg, vals as Opening[], opts.date ?? "", currency === "BGN");
   else if (kind === "parties") res = await importParties(pg, vals as Party[], !!opts.updateExisting);
   else if (kind === "invoices") res = await importInvoices(pg, vals as InvoiceIn[], opts);
   else res = await importItems(pg, vals as ItemIn[], opts.date ?? "");
-  if (res.saved) { await audit(pg, "import", kind, null, { saved: res.saved, skipped: res.skipped }); revalidatePath("/", "layout"); }
+  if (res.saved && currency === "BGN") res.messages.push(`Сумите от файла са в левове и са превърнати в евро по курс ${String(BGN_RATE).replace(".", ",")}.`);
+  if (res.saved) { await audit(pg, "import", kind, null, { saved: res.saved, skipped: res.skipped, currency }); revalidatePath("/", "layout"); }
   return res;
 }
 
-async function importOpening(pg: Awaited<ReturnType<typeof db>>, list: Opening[], date: string): Promise<ImportResult> {
+async function importOpening(pg: Awaited<ReturnType<typeof db>>, list: Opening[], date: string, converted = false): Promise<ImportResult> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, saved: 0, skipped: 0, messages: ["Изберете дата на началните салда."] };
   const by = new Map<string, Opening>();
   for (const o of list) {
@@ -39,7 +41,14 @@ async function importOpening(pg: Awaited<ReturnType<typeof db>>, list: Opening[]
     p.debit += o.debit; p.credit += o.credit; if (!p.name) p.name = o.name; by.set(o.code, p);
   }
   const lines: [string, number, number][] = [...by.values()].map((o) => { const n = o.debit - o.credit; return [o.code, n > 0 ? n : 0, n < 0 ? -n : 0] as [string, number, number]; }).filter((l) => l[1] || l[2]);
-  const d = lines.reduce((s, l) => s + l[1], 0), c = lines.reduce((s, l) => s + l[2], 0);
+  let d = lines.reduce((s, l) => s + l[1], 0), c = lines.reduce((s, l) => s + l[2], 0);
+  // при превръщане от левове всяко салдо се закръглява до цент: малката разлика е от закръглянето (до 1 цент на сметка)
+  let rounding = 0;
+  if (converted && d !== c && Math.abs(d - c) <= lines.length) {
+    rounding = c - d;
+    lines.push(rounding > 0 ? ["609", rounding, 0] : ["709", 0, -rounding]);
+    if (rounding > 0) d += rounding; else c -= rounding;
+  }
   if (d !== c) return { ok: false, saved: 0, skipped: 0, messages: [`Салдата не балансират: дебит ${fmt(d)}, кредит ${fmt(c)}, разлика ${fmt(Math.abs(d - c))}. Проверете дали файлът съдържа всички сметки, включително 121/122/123.`] };
   const later = (await pg.query<{ d: string | null }>("select min(date)::text d from journal where doc_type<>'opening'")).rows[0].d;
   if (later && later < date) return { ok: false, saved: 0, skipped: 0, messages: [`Има записи преди ${bg(date)} (първият е от ${bg(later)}). Началните салда трябва да са към по-ранна дата.`] };
@@ -58,7 +67,8 @@ async function importOpening(pg: Awaited<ReturnType<typeof db>>, list: Opening[]
       await post(t, date, "opening", null, "Начални салда (импорт)", lines);
     });
   } catch (e) { return { ok: false, saved: 0, skipped: 0, messages: [e instanceof Error ? e.message : String(e)] }; }
-  return { ok: true, saved: lines.length, skipped: 0, messages: [`Записани са салдата на ${lines.length} сметки към ${bg(date)}, общо ${fmt(d)}.`, ...(created.length ? [`Добавени нови сметки: ${created.join(", ")}.`] : [])] };
+  return { ok: true, saved: lines.length, skipped: 0, messages: [`Записани са салдата на ${lines.length} сметки към ${bg(date)}, общо ${fmt(d)}.`, ...(created.length ? [`Добавени нови сметки: ${created.join(", ")}.`] : []),
+    ...(rounding ? [`Разлика от закръгляне при превръщането в евро ${fmt(Math.abs(rounding))} е записана в сметка ${rounding > 0 ? "609" : "709"}.`] : [])] };
 }
 
 async function importParties(pg: Awaited<ReturnType<typeof db>>, list: Party[], update: boolean): Promise<ImportResult> {

@@ -73,7 +73,8 @@ export function autoMap(kind: ImportKind, header: string[]): Record<string, numb
   return out;
 }
 
-export function cents(v: string | undefined): number | null {
+export const cents = (v: string | undefined) => centsRaw(v);
+function centsRaw(v: string | undefined): number | null {
   let s = String(v ?? "").replace(/[\s ]|EUR|BGN|лв\.?|€/gi, "");
   if (!s) return 0;
   const neg = /^\(.*\)$/.test(s); if (neg) s = s.slice(1, -1);
@@ -106,7 +107,22 @@ export type Checked<T> = { row: number; value?: T; errors: string[] };
 
 const cell = (r: string[], map: Record<string, number>, k: string) => (map[k] >= 0 ? (r[map[k]] ?? "").trim() : "");
 
-export function validate(kind: ImportKind, rows: string[][], map: Record<string, number>): Checked<Opening | Party | InvoiceIn | ItemIn>[] {
+/** Фиксиран курс на лева към еврото. Данни от години преди 2026 г. от Ажур, Microinvest и др. са в левове. */
+export const BGN_RATE = 1.95583;
+export type ImportCurrency = "EUR" | "BGN";
+/** Предположение за валутата на файла: надписи „лв“/BGN в клетките или дати преди 01.01.2026 г. */
+export function guessCurrency(rows: string[][]): ImportCurrency {
+  const sample = rows.slice(0, 200);
+  if (sample.some((r) => r.some((c) => /\d\s*(лв\.?|BGN)|(лв\.?|BGN)\s*\d|^(лв\.?|BGN)$/i.test(String(c).trim())))) return "BGN";
+  if (sample.some((r) => r.some((c) => /€|\bEUR\b/i.test(String(c))))) return "EUR";
+  const dates = sample.flatMap((r) => r.map((c) => isoDate(c)).filter((d): d is string => !!d && /^\d{4}/.test(d)));
+  if (dates.length && dates.filter((d) => d < "2026-01-01").length > dates.length / 2) return "BGN";
+  return "EUR";
+}
+
+export function validate(kind: ImportKind, rows: string[][], map: Record<string, number>, currency: ImportCurrency = "EUR"): Checked<Opening | Party | InvoiceIn | ItemIn>[] {
+  // суми в левове: превръщат се в евро по фиксирания курс, закръглени до цент
+  const cents = (v: string | undefined) => { const c = centsRaw(v); return c === null || currency === "EUR" ? c : Math.round(c / BGN_RATE); };
   const miss = FIELDS[kind].filter((f) => f.required && !(map[f.key] >= 0)).map((f) => f.label);
   if (miss.length) return [{ row: 0, errors: [`Изберете колона за: ${miss.join(", ")}`] }];
   return rows.map((r, i) => {

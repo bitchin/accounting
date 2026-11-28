@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import { Card, cx } from "@/components/ui";
 import { input } from "@/lib/styles";
-import { autoMap, FIELDS, KIND_LABEL, parseCsv, validate, type ImportKind } from "@/lib/import-core";
+import { autoMap, FIELDS, guessCurrency, KIND_LABEL, parseCsv, validate, type ImportCurrency, type ImportKind } from "@/lib/import-core";
 import { decodeBytes } from "@/lib/statement";
 import { importRows, type ImportResult } from "@/lib/import-actions";
 import DateInput from "@/components/DateInput";
@@ -26,6 +26,7 @@ export default function ImportClient({ today }: { today: string }) {
   const [fileName, setFileName] = useState("");
   const [date, setDate] = useState(`${today.slice(0, 4)}-01-01`);
   const [updateExisting, setUpdateExisting] = useState(false);
+  const [currency, setCurrency] = useState<ImportCurrency>("EUR");
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, start] = useTransition();
   const ref = useRef<HTMLInputElement>(null);
@@ -35,17 +36,17 @@ export default function ImportClient({ today }: { today: string }) {
     if (!f) return;
     setResult(null); setFileName(f.name);
     const all = parseCsv(decodeBytes(await f.arrayBuffer()));
-    setHeader(all[0] ?? []); setRows(all); setHasHeader(true); setMap(autoMap(kind, all[0] ?? []));
+    setHeader(all[0] ?? []); setRows(all); setHasHeader(true); setMap(autoMap(kind, all[0] ?? [])); setCurrency(guessCurrency(all.slice(1)));
   }
   const data = useMemo(() => (rows ? (hasHeader ? rows.slice(1) : rows) : []), [rows, hasHeader]);
-  const checked = useMemo(() => (rows ? validate(kind, data, map) : []), [rows, data, kind, map]);
+  const checked = useMemo(() => (rows ? validate(kind, data, map, currency) : []), [rows, data, kind, map, currency]);
   const errors = checked.filter((c) => c.errors.length);
   const cols = Math.max(0, ...(rows ?? []).slice(0, 50).map((r) => r.length));
   const colName = (i: number) => (hasHeader && header[i] ? header[i] : `Колона ${i + 1}`);
 
   function save() {
     start(async () => {
-      try { setResult(await importRows(kind, data, map, { date, updateExisting })); }
+      try { setResult(await importRows(kind, data, map, { date, updateExisting, currency })); }
       catch (e) { setResult({ ok: false, saved: 0, skipped: 0, messages: [e instanceof Error ? e.message : "Нещо се обърка."] }); }
     });
   }
@@ -73,6 +74,16 @@ export default function ImportClient({ today }: { today: string }) {
         <Card className="p-5">
           <h2 className="font-semibold">1. Кои колони какво съдържат</h2>
           <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={hasHeader} onChange={(e) => setHasHeader(e.target.checked)} />Първият ред е заглавие</label>
+          {kind !== "parties" && (
+            <div className={cx("mt-3 rounded-xl p-3 text-sm ring-1", currency === "BGN" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-slate-50 ring-slate-200")}>
+              <label className="flex flex-wrap items-center gap-2 font-medium">Сумите във файла са в
+                <select value={currency} onChange={(e) => setCurrency(e.target.value as ImportCurrency)} className="h-9 rounded-lg bg-white px-2 ring-1 ring-slate-200">
+                  <option value="EUR">евро</option><option value="BGN">лева</option>
+                </select>
+              </label>
+              <p className="mt-1 text-xs">{currency === "BGN" ? "Програмата работи в евро. Всяка сума ще се превърне по фиксирания курс 1,95583 лв. за 1 евро и ще се закръгли до цент." : "Ако файлът е от стара програма за 2025 г. или по-рано, сумите са в левове: изберете „лева“."}</p>
+            </div>
+          )}
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {FIELDS[kind].map((f) => (
               <label key={f.key} className="text-sm">{f.label}{f.required && <span className="text-rose-600"> *</span>}
