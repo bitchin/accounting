@@ -82,7 +82,7 @@ export const NAV: NavGroup[] = [
     key: "reports", step: 7, title: "Отчети и счетоводство", text: "Справки за собственика и регистри за счетоводителя", items: [
       { href: "/reports", label: "Отчети и справки", text: "Приходи и разходи, паричен поток, капитал, обекти, бюджет, НСИ, чл. 73", icon: BarChart3, main: true },
       { href: "/ledger", label: "Счетоводство", text: "Оборотна ведомост, хронологичен регистър, сметкоплан с обяснения", icon: BookOpen, main: true, acc: true },
-      { href: "/ledger/tools", label: "Инструменти за счетоводителя", text: "Сторно, сверки с контрагенти и банка, проверки, масови корекции", icon: Wrench, acc: true },
+      { href: "/ledger/tools", label: "Инструменти за счетоводителя", text: "Сторно, сверки с контрагенти и банка, проверки, масови корекции", icon: Wrench, main: true, acc: true },
       { href: "/ledger/checks", label: "Проверки на счетоводството", text: "Неравни записи, каса на минус, ДДС срещу дневниците, документи без записи", icon: ClipboardCheck, acc: true },
       { href: "/ledger/recon", label: "Сверки", text: "Клиенти и доставчици срещу 411/401, банка и каса срещу извлечението", icon: Scale, acc: true },
       { href: "/ledger/bulk", label: "Масови корекции", text: "Прехвърляне, смяна на сметка и сторно на много записи наведнъж", icon: Wrench, acc: true },
