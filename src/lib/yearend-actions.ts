@@ -3,7 +3,7 @@ import { requireRole } from "./access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { audit, db, lockedUntil, post, unpost } from "./db";
-import { yearEnd } from "./yearend";
+import { yearEnd, ZKPO_ARTICLES, ZKPO_DDL } from "./yearend";
 import { NOW } from "./queries";
 
 /** Приключва годината: приходите и разходите отиват в 123, данъкът по ЗКПО се начислява (Дт 123 / Кт 4541). */
@@ -44,4 +44,34 @@ export async function reopenYear(fd: FormData) {
   await pg.transaction(async (t) => { await unpost(t, "yearclose", y); await audit(t, "reopen", "year", y); });
   revalidatePath("/", "layout");
   redirect(`/yearend?y=${y}`);
+}
+
+/** Ръчно данъчно преобразуване за годишната декларация по ЗКПО. */
+export async function addZkpoAdjust(fd: FormData) {
+  await requireRole("accountant");
+  const y = Number(fd.get("year")), url = `/yearend/zkpo?y=${y}`;
+  const art = ZKPO_ARTICLES.find((a) => a.key === String(fd.get("article")));
+  const amount = Math.round(parseFloat(String(fd.get("amount") ?? "").replace(/\s/g, "").replace(",", ".")) * 100);
+  if (!art || !(amount > 0)) redirect(`${url}&err=${encodeURIComponent("Изберете вида и въведете положителна сума.")}`);
+  const pg = await db();
+  await pg.exec(ZKPO_DDL);
+  if ((await pg.query("select 1 from journal where doc_type='yearclose' and extract(year from date)=$1", [y])).rows.length)
+    redirect(`${url}&err=${encodeURIComponent("Годината е приключена. Отменете приключването, за да се преизчисли данъкът с новото преобразуване.")}`);
+  const id = (await pg.query<{ id: number }>("insert into zkpo_adjust (year, article, label, amount, note) values ($1,$2,$3,$4,$5) returning id", [y, art.key, art.label, amount, String(fd.get("note") ?? "").trim() || null])).rows[0].id;
+  await audit(pg, "create", "zkpo_adjust", id, { year: y, article: art.key, amount });
+  revalidatePath("/", "layout");
+  redirect(url);
+}
+
+export async function deleteZkpoAdjust(fd: FormData) {
+  await requireRole("accountant");
+  const y = Number(fd.get("year")), id = Number(fd.get("id"));
+  const pg = await db();
+  await pg.exec(ZKPO_DDL);
+  if ((await pg.query("select 1 from journal where doc_type='yearclose' and extract(year from date)=$1", [y])).rows.length)
+    redirect(`/yearend/zkpo?y=${y}&err=${encodeURIComponent("Годината е приключена. Първо отменете приключването.")}`);
+  await pg.query("delete from zkpo_adjust where id=$1 and year=$2", [id, y]);
+  await audit(pg, "delete", "zkpo_adjust", id, { year: y });
+  revalidatePath("/", "layout");
+  redirect(`/yearend/zkpo?y=${y}`);
 }
