@@ -62,7 +62,9 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
     if (!e) continue;
     const { family, initials } = splitName(l.name);
     const from = Number((e.start_date > first ? e.start_date : first).slice(8)), to = Number((e.end_date && e.end_date < last ? e.end_date : last).slice(8));
-    const daysIns = l.worked + l.paidLeave + l.sick + l.unpaid;
+    // дни в осигуряване: с вноски, болнични, отпуск за дете и неплатен отпуск до 30 дни в годината (над тях не са осигурени)
+    const paidDays = l.worked + l.paidLeave + (l.otherPaid ?? 0), unpaidStaj = l.unpaidStaj ?? l.unpaid;
+    const daysIns = paidDays + l.sick + (l.child ?? 0) + unpaidStaj;
     const sickEmp = l.sick - l.sickNoi;
     const taxable = l.gross - l.notTaxable - l.empTotal;
     // договор за управление и контрол: вид осигурен 10, без законоустановено/договорено време (позиции 3–4 = 0), без безработица
@@ -72,8 +74,10 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
       I(m), I(y), T(co.eik), T(e.egn), idType(e.egn), T(family), T(initials), mg ? "10" : "01",
       I(from), I(to), "0", "0", "0", "0", "0", "0", "0", "0",
       T(`${String(Math.min(99, daysIns)).padStart(2, "0")}${mg ? "00" : `8${Math.min(9, e.hours)}`}`),
-      I(l.worked + l.paidLeave), I(l.sick), "0", "0", I(l.unpaid), I(sickEmp),
-      I(mg ? 0 : (l.worked + l.paidLeave) * e.hours), "0" /* 27 часове извънреден труд */, ((nkpd.get(l.id) ?? "").replace(/\D/g, "").slice(0, 4) || "0") /* 28 НКПД група: число, без кавички [nap-specs 2.2] */, T(codes.kid) /* 29 КИД */, "0", T(""),
+      // 20 дни с вноски, 21 временна неработоспособност (вкл. бременност и раждане), 22 отглеждане на дете, 23 без вноски за стаж,
+      // 24 неплатен отпуск, зачетен за стаж, 25 ВН за сметка на работодателя. НЕПОТВЪРДЕНО: къде отиват дните за бременност и раждане.
+      I(paidDays), I(l.sick), I(l.child ?? 0), "0", I(unpaidStaj), I(sickEmp),
+      I(mg ? 0 : paidDays * e.hours), "0" /* 27 часове извънреден труд */, ((nkpd.get(l.id) ?? "").replace(/\D/g, "").slice(0, 4) || "0") /* 28 НКПД група: число, без кавички [nap-specs 2.2] */, T(codes.kid) /* 29 КИД */, "0", T(""),
       M(0), M(0), M(l.base),
       P(R.employer.doo), P(R.employee.doo), P(R.employer.zo), P(R.employee.zo), P(R.employer.tzpb),
       M(0), M(0), P(R.employer.dzpo), P(R.employee.dzpo), M(0), M(0),

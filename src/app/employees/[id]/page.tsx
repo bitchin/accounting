@@ -5,10 +5,11 @@ import { listGenerated } from "@/lib/templates-db";
 import Notice from "@/components/Notice";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { deleteLeave } from "@/lib/edit-actions";
-import { cancelTermination, markNoiSent, terminateEmployee } from "@/lib/hr-actions";
+import { cancelTermination, markNoiSent, saveSettlement, terminateEmployee } from "@/lib/hr-actions";
 import { Badge, Card, Explain, cx } from "@/components/ui";
-import { getEmployee, listLeaves, statusToday, NOW } from "@/lib/queries";
-import { workdaysBetween } from "@/lib/payroll";
+import { employeeLeaveInfo, getEmployee, listLeaves, statusToday, NOW } from "@/lib/queries";
+import { LEAVE_KINDS, workdaysBetween, type LeaveKind } from "@/lib/payroll";
+import { SETTLEMENT, SETTLEMENT_ORDER, suggestSettlement } from "@/lib/final-settlement";
 import { input } from "@/lib/styles";
 import { longDate, money, shortDate } from "@/lib/format";
 import LeaveForm from "./LeaveForm";
@@ -28,7 +29,6 @@ const REASONS = [
 ] as const;
 const addDays = (d: string, n: number) => new Date(new Date(d + "T00:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
 
-const kindUi = { paid: ["Платен отпуск", "amber"], unpaid: ["Неплатен отпуск", "slate"], sick: ["Болничен", "red"] } as const;
 
 export default async function Employee({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string; err?: string; saved?: string; ended?: string }> }) {
   const id = Number((await params).id);
@@ -38,7 +38,11 @@ export default async function Employee({ params, searchParams }: { params: Promi
   const sp = await searchParams;
   const isNew = sp.new;
   const s = e.end_date && e.end_date < NOW.date ? { label: "Напуснал", tone: "slate" as const } : statusUi[statusToday(e, leaves)];
-  const left = e.leave_per_year - e.used;
+  const lv = await employeeLeaveInfo(e);
+  const left = lv.left;
+  const yearsHere = Math.floor((Date.parse((e.end_date ?? NOW.date) + "T00:00:00Z") - Date.parse(e.start_date + "T00:00:00Z")) / (365.25 * 864e5));
+  const sugg = e.end_date ? suggestSettlement({ unusedDays: Math.max(0, left), avgDaily: lv.avgDaily, gross: e.gross, yearsHere, reason: e.end_reason }) : {};
+  const eur = (c?: number) => (c ? (c / 100).toFixed(2).replace(".", ",") : "");
   const notifyBy = new Date(new Date(e.start_date).getTime() - 864e5).toISOString().slice(0, 10);
   return (
     <>
@@ -60,7 +64,7 @@ export default async function Employee({ params, searchParams }: { params: Promi
             <Info label="Бруто заплата" value={money(e.gross)} />
             <Info label="Работно време" value={`${e.hours} часа`} />
             <Info label="Започнал на" value={shortDate(e.start_date) + " " + e.start_date.slice(0, 4)} />
-            <Info label="Остава отпуск" value={`${left} от ${e.leave_per_year} дни`} />
+            <Info label="Остава отпуск" value={`${left} дни`} />
           </Card>
 
           <Card className="scroll-mt-20 p-5" id="leaves">
@@ -69,13 +73,57 @@ export default async function Employee({ params, searchParams }: { params: Promi
             <ul className="divide-y divide-slate-100">
               {leaves.map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-3 py-3">
-                  <div><p className="text-sm font-medium">{shortDate(l.date_from)} – {shortDate(l.date_to)}</p><p className="text-xs text-slate-500">{workdaysBetween(l.date_from, l.date_to)} работни дни{l.kind === "sick" ? ` · ${l.sick_reason ?? "общо заболяване"}${l.sheet_no ? ` · БЛ ${l.sheet_no}` : ""}` : ""}{l.note ? ` · ${l.note}` : ""}</p></div>
-                  <div className="flex items-center gap-1">{l.kind === "sick" && <form action={markNoiSent}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="employee_id" value={e.id} /><input type="hidden" name="date" value={NOW.date} /><button className={l.noi_sent ? "rounded-lg px-2 py-1 text-xs font-medium text-emerald-700" : "rounded-lg px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-50"} title="Приложение 9 до НОИ">{l.noi_sent ? "НОИ ✓" : "Подадено в НОИ?"}</button></form>}<Badge tone={kindUi[l.kind][1]}>{kindUi[l.kind][0]}</Badge><ConfirmDelete small action={deleteLeave} fields={{ id: l.id, employee_id: e.id }} label="Изтрий" warning="Изтриване?" /></div>
+                  <div><p className="text-sm font-medium">{shortDate(l.date_from)} – {shortDate(l.date_to)} <Badge tone={LEAVE_KINDS[l.kind as LeaveKind]?.tone ?? "slate"}>{LEAVE_KINDS[l.kind as LeaveKind]?.short ?? l.kind}</Badge></p><p className="text-xs text-slate-500">{workdaysBetween(l.date_from, l.date_to)} работни дни{l.kind === "sick" ? ` · ${l.sick_reason ?? "общо заболяване"}${l.sheet_no ? ` · БЛ ${l.sheet_no}` : ""}` : l.sick_reason ? ` · ${l.sick_reason}` : ""}{l.note ? ` · ${l.note}` : ""}</p></div>
+                  <div className="flex items-center gap-1">{l.kind === "sick" && <form action={markNoiSent}><input type="hidden" name="id" value={l.id} /><input type="hidden" name="employee_id" value={e.id} /><input type="hidden" name="date" value={NOW.date} /><button className={l.noi_sent ? "rounded-lg px-2 py-1 text-xs font-medium text-emerald-700" : "rounded-lg px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-50"} title="Приложение 9 до НОИ">{l.noi_sent ? "НОИ ✓" : "Подадено в НОИ?"}</button></form>}<ConfirmDelete small action={deleteLeave} fields={{ id: l.id, employee_id: e.id }} label="Изтрий" warning="Изтриване?" /></div>
                 </li>
               ))}
             </ul>
             <LeaveForm employeeId={e.id} today={NOW.date} />
           </Card>
+
+          {lv.years.length > 0 && (
+            <Card className="p-5">
+              <h2 className="font-semibold">Платен годишен отпуск по години</h2>
+              <p className="mt-1 text-sm text-slate-500">Ползваният отпуск се приспада първо от най-старата година. Отпускът за всяка година може да се ползва до 2 години след нейния край (чл. 176а КТ).</p>
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-500"><th className="py-2">Година</th><th className="text-right">Полагаем</th><th className="text-right">Ползван</th><th className="text-right">Остава</th><th className="pl-3">Важи до</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {lv.years.map((r) => (
+                      <tr key={r.year} className={r.expired ? "text-slate-400" : ""}>
+                        <td className="py-2 font-medium">{r.year}</td><td className="text-right tabular-nums">{r.entitled}</td><td className="text-right tabular-nums">{r.used}</td>
+                        <td className={cx("text-right font-semibold tabular-nums", r.left < 0 && "text-rose-700")}>{r.left}</td>
+                        <td className="pl-3">{r.expired ? (r.left > 0 ? "погасен по давност" : "—") : shortDate(r.expires) + " " + r.expires.slice(0, 4)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {lv.expired > 0 && <p className="mt-2 text-xs text-amber-800">{lv.expired} дни отпуск са погасени по давност и не се дължат.</p>}
+            </Card>
+          )}
+
+          {e.end_date && (
+            <Card className="scroll-mt-20 p-5" id="settlement">
+              <h2 className="font-semibold">Окончателен разчет</h2>
+              <p className="mt-1 text-sm text-slate-500">Изберете дължимите обезщетения. Те ще се добавят в заплатата за {e.end_date.slice(5, 7)}.{e.end_date.slice(0, 4)} с правилното облагане и осигуряване. Средно дневно брутно: {money(Math.round(lv.avgDaily))}.</p>
+              <form action={saveSettlement} className="mt-3 space-y-3">
+                <input type="hidden" name="id" value={e.id} />
+                <input type="hidden" name="days_224" value={Math.max(0, left)} />
+                {SETTLEMENT_ORDER.map((k) => (
+                  <div key={k} className="rounded-xl p-3 ring-1 ring-slate-200">
+                    <label className="flex items-start gap-3">
+                      <input type="checkbox" name={`on_${k}`} defaultChecked={k === "224" && left > 0} className="mt-1 h-5 w-5" />
+                      <span className="min-w-0 flex-1 text-sm"><b className="block">{SETTLEMENT[k].label}</b><span className="text-slate-500">{SETTLEMENT[k].hint} {SETTLEMENT[k].insurable ? "Облага се и се осигурява." : "Облага се, не се осигурява."}</span></span>
+                      <input name={`a_${k}`} defaultValue={eur(sugg[k])} inputMode="decimal" aria-label="Сума, €" className={input + " h-10 w-28 text-right"} />
+                    </label>
+                  </div>
+                ))}
+                {left > 0 && <p className="text-xs text-slate-500">Неизползван отпуск: {left} дни × {money(Math.round(lv.avgDaily))}.</p>}
+                <button className="h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">Добави в заплатата</button>
+              </form>
+            </Card>
+          )}
           <Attachments entity="employee" id={e.id} back={`/employees/${e.id}`} title="Документи на служителя (сканирани)" />
         </div>
 
@@ -111,7 +159,7 @@ export default async function Employee({ params, searchParams }: { params: Promi
             {e.end_date ? (
               <div className="mt-2 space-y-3 text-sm">
                 <p className="text-slate-700">Прекратен от <b>{longDate(e.end_date)}</b>{e.end_reason ? ` · ${REASONS.find((r) => r[0] === e.end_reason)?.[1] ?? e.end_reason}` : ""}.</p>
-                {left > 0 && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">Неизползван отпуск: {left} дни. Дължи се обезщетение по чл. 224 КТ, около {money(Math.round((e.gross / 21) * left))}.</p>}
+                {left > 0 && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">Неизползван отпуск: {left} дни. Дължи се обезщетение по чл. 224 КТ, около {money(Math.round(lv.avgDaily * left))}. <a href="#settlement" className="font-semibold underline">Окончателен разчет</a></p>}
                 <ConfirmDelete action={cancelTermination} fields={{ id: e.id }} label="Отмени прекратяването" warning="Договорът отново ще е активен." />
               </div>
             ) : (
@@ -130,7 +178,7 @@ export default async function Employee({ params, searchParams }: { params: Promi
             )}
           </Card>
           <Explain title="Как се смята отпускът">
-            Всеки служител има поне 20 работни дни платен отпуск годишно. Болничните не намаляват отпуска. Първите 3 работни дни болничен плаща фирмата (70% от заплатата), останалите плаща НОИ.
+            Всеки служител има поне 20 работни дни платен отпуск годишно, в първата и последната година пропорционално. Болничните и отпускът по чл. 157 не намаляват годишния отпуск. При болничен за общо заболяване първите 3 работни дни от всеки лист плаща фирмата (70%), останалите НОИ. При трудова злополука, гледане на болен, бременност и раждане и отпуск за дете плаща НОИ от първия ден.
           </Explain>
         </div>
       </div>

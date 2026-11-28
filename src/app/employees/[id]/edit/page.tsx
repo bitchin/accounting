@@ -64,6 +64,11 @@ export default async function EditEmployee({ params, searchParams }: { params: P
                 <select name="hours" defaultValue={e.hours} className={input}>{[8, 7, 6, 4, 2].map((h) => <option key={h} value={h}>{h} часа{h < 8 ? " (непълно)" : ""}</option>)}</select></div>
               <div><label className="mb-1.5 block text-sm font-medium">Платен отпуск, дни годишно</label><input name="leave_per_year" type="number" min={20} defaultValue={e.leave_per_year} className={input} /></div>
             </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className="mb-1.5 block text-sm font-medium">Неизползван отпуск отпреди програмата, дни</label><input name="leave_carry" type="number" min={0} defaultValue={e.leave_carry || ""} placeholder="0" className={input} /></div>
+              <div><label className="mb-1.5 block text-sm font-medium">За коя година е</label><input name="leave_carry_year" type="number" min={2000} max={2100} defaultValue={e.leave_carry_year ?? Number(e.start_date.slice(0, 4)) - 1} className={input} /></div>
+            </div>
+            <p className="-mt-2 text-xs text-slate-500">Ако служителят има неизползван отпуск от години, в които не сте работили с програмата, въведете го тук. Отпускът се погасява 2 години след края на годината, за която е полагаем (чл. 176а КТ).</p>
             <div className="grid gap-3 sm:grid-cols-3">
               <div><label className="mb-1.5 block text-sm font-medium">Стаж преди постъпване, години</label><input name="prior_years" type="number" min={0} defaultValue={Math.floor(e.prior_months / 12)} className={input} /></div>
               <div><label className="mb-1.5 block text-sm font-medium">и месеци</label><input name="prior_mon" type="number" min={0} max={11} defaultValue={e.prior_months % 12} className={input} /></div>

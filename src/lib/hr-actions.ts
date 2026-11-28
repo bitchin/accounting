@@ -2,7 +2,9 @@
 import { requireRole } from "./access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createPayment, db, payPayroll } from "./db";
+import { audit, createPayment, db, payPayroll } from "./db";
+import { SETTLEMENT } from "./final-settlement";
+import { ensurePayrollExt } from "./payroll-ext";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
@@ -106,4 +108,35 @@ export async function markNoiSent(fd: FormData) {
   await pg.query("update leaves set noi_sent = case when noi_sent is null then $2::date else null end where id=$1 and kind='sick'", [id, str(fd.get("date")) || new Date().toISOString().slice(0, 10)]);
   const ret = str(fd.get("return"));
   done(ret.startsWith("/") ? ret : `/employees/${emp}`);
+}
+
+/**
+ * Окончателен разчет: добавя избраните обезщетения по КТ като начисления в заплатата за месеца на прекратяване.
+ * Повторното записване заменя предишните обезщетения от разчета.
+ */
+export async function saveSettlement(fd: FormData) {
+  await requireRole("accountant");
+  const pg = await db();
+  await ensurePayrollExt(pg);
+  const id = Number(fd.get("id"));
+  const url = `/employees/${id}#settlement`;
+  const e = (await pg.query<{ end_date: string | null }>("select end_date::text from employees where id=$1", [id])).rows[0];
+  if (!e?.end_date) back(`/employees/${id}`, "Първо прекратете договора.");
+  const [y, m] = e.end_date!.split("-").map(Number);
+  if ((await pg.query("select 1 from payroll_runs where year=$1 and month=$2 and approved_at is not null", [y, m])).rows.length)
+    back(`/employees/${id}`, "Заплатите за месеца на прекратяване са одобрени. Първо отменете одобрението.");
+  const NOTE = "Окончателен разчет: ";
+  await pg.transaction(async (t) => {
+    await t.query("delete from pay_items where employee_id=$1 and year=$2 and month=$3 and note like $4", [id, y, m, `${NOTE}%`]);
+    for (const [k, s] of Object.entries(SETTLEMENT)) {
+      if (fd.get(`on_${k}`) !== "on") continue;
+      const amount = Math.round(parseFloat(str(fd.get(`a_${k}`)).replace(/\s/g, "").replace(",", ".")) * 100);
+      if (!(amount > 0)) continue;
+      const days = k === "224" ? Number(fd.get("days_224")) || 0 : 0;
+      await t.query("insert into pay_items (employee_id, year, month, kind, amount, note, taxable, insurable) values ($1,$2,$3,'bonus',$4,$5,true,$6)",
+        [id, y, m, amount, `${NOTE}${s.label}${days ? `, ${days} дни` : ""}`, s.insurable]);
+    }
+    await audit(t, "update", "settlement", id, { year: y, month: m });
+  });
+  done(`${url.replace("#settlement", "")}?saved=1#settlement`);
 }

@@ -9,7 +9,7 @@ export async function declarations(y: number, m: number) {
   const { lines, approved } = await payrollMonth(y, m);
   const egn = new Map((await pg.query<{ id: number; egn: string }>("select id, egn from employees")).rows.map((r) => [r.id, r.egn]));
   const d1 = lines.map((l) => ({
-    id: l.id, egn: egn.get(l.id) ?? "", name: l.name, type: l.contractType === "management" ? "10" : "01", workdays: l.worked + l.paidLeave, leave: l.paidLeave, sick: l.sick, unpaid: l.unpaid,
+    id: l.id, egn: egn.get(l.id) ?? "", name: l.name, type: l.contractType === "management" ? "10" : "01", workdays: l.worked + l.paidLeave + (l.otherPaid ?? 0), leave: l.paidLeave, sick: l.sick, unpaid: l.unpaid,
     gross: l.gross, base: l.base, doo: l.empDoo + l.erDoo, tzpb: l.erTzpb, dzpo: l.empDzpo + l.erDzpo, zo: l.empZo + l.erZo, tax: l.tax,
   }));
   const s = (k: keyof (typeof d1)[number]) => d1.reduce((t, r) => t + (r[k] as number), 0);

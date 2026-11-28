@@ -13,6 +13,7 @@ import { calcLines, summarize, type DocType } from "./invoice-lines";
 import { CASH_OTHER, PAY_OTHER } from "./accounts";
 import { checkEgn, checkEik, checkIban, checkVatNo } from "./validate";
 import { todayIso } from "./format";
+import { ratesFor } from "./payroll";
 
 const cents = (v: FormDataEntryValue | null) => Math.round(parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) * 100) || 0;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -210,7 +211,12 @@ export async function updateEmployee(fd: FormData) {
     if (iban && iban !== (prev?.iban ?? "")) { const e = checkIban(iban); if (e) back(`/employees/${id}/edit`, e); }
   }
   const gross = cents(fd.get("gross"));
-  if (gross < 62020) back(`/employees/${id}/edit`, "Заплатата е под минималната (620,20 €).");
+  {
+    // минималната заплата за годината, пропорционално при непълно работно време
+    const h = Math.min(8, Math.max(1, Number(fd.get("hours")) || 8)), mw = ratesFor(Number(todayIso().slice(0, 4))).minWage;
+    const min = Math.round((mw * h) / 8);
+    if (gross < min) back(`/employees/${id}/edit`, `Заплатата е под минималната (${(min / 100).toFixed(2).replace(".", ",")} € при ${h} часа на ден).`);
+  }
   const classPct = parseFloat(str(fd.get("class_pct")).replace(",", ".") || "0.6");
   if (!(classPct >= 0.6) || classPct > 5) back(`/employees/${id}/edit`, "Класата трябва да е поне 0,6% на година.");
   const prior = (Number(fd.get("prior_years")) || 0) * 12 + (Number(fd.get("prior_mon")) || 0);
@@ -232,6 +238,8 @@ export async function updateEmployee(fd: FormData) {
   }
   await pg.query("update employees set name=$2, egn=$3, role=$4, start_date=$5, gross=$6, hours=$7, leave_per_year=$8, prior_months=$9, class_pct=$10, iban=$11 where id=$1",
     [id, str(fd.get("name")), egn, str(fd.get("role")), str(fd.get("start")), currentGross, Number(fd.get("hours")) || 8, Number(fd.get("leave_per_year")) || 20, prior, classPct, str(fd.get("iban")).replace(/\s/g, "").toUpperCase() || null]);
+  const carry = Math.max(0, Math.round(Number(str(fd.get("leave_carry")).replace(",", ".")) || 0)), carryYear = Number(fd.get("leave_carry_year")) || null;
+  await pg.query("update employees set leave_carry=$2, leave_carry_year=$3 where id=$1", [id, carry, carry ? carryYear : null]);
   const email = str(fd.get("email"));
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(`/employees/${id}/edit`, "Имейлът не изглежда правилен.");
   await ensureTimesheet(pg);

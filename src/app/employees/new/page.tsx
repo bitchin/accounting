@@ -4,14 +4,14 @@ import { checkEgn } from "@/lib/validate";
 import Link from "next/link";
 import { ArrowLeft, Check, FileSignature, Send, Wallet } from "lucide-react";
 import { Card, Explain, cx } from "@/components/ui";
-import { calcPay } from "@/lib/payroll";
+import { calcPay, ratesFor } from "@/lib/payroll";
 import { addDaysIso, longDate, money, todayIso } from "@/lib/format";
 import { hireEmployee } from "@/lib/actions";
 import DateInput from "@/components/DateInput";
 
 const input = "h-12 w-full rounded-xl border-0 bg-white px-3.5 text-base ring-1 ring-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500";
 const steps = ["Кой", "Работа", "Заплата", "Преглед"];
-const MIN_WAGE = 62020; // минимална заплата 2026 (620,20 EUR), да се провери
+const MIN_WAGE = ratesFor(new Date().getFullYear(), {}).minWage; // минимална заплата за годината (вградените ставки)
 
 export default function Hire() {
   const [step, setStep] = useState(0);
@@ -24,7 +24,7 @@ export default function Hire() {
   const g = Math.round((parseFloat(gross.replace(",", ".")) || 0) * 100);
   const p = calcPay(g);
   const notifyBy = new Date(new Date(start).getTime() - 864e5).toISOString();
-  const tooLow = hours === "8" && g > 0 && g < MIN_WAGE;
+  const tooLow = g > 0 && g < Math.round((MIN_WAGE * Number(hours)) / 8);
 
   return (
     <form action={hireEmployee} onKeyDown={(e) => { if (e.key === "Enter" && step < 3) e.preventDefault(); }}>
@@ -67,7 +67,7 @@ export default function Hire() {
           {step === 2 && (
             <div className="space-y-5">
               <F label="Брутна заплата на месец, EUR" hint="Брутна е сумата преди данъци и осигуровки."><input className={input} inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} /></F>
-              {tooLow && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">Сумата е под минималната работна заплата ({money(MIN_WAGE)}) за пълен работен ден. Законът не позволява това.</p>}
+              {tooLow && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">Сумата е под минималната работна заплата ({money(Math.round((MIN_WAGE * Number(hours)) / 8))} при {hours} часа на ден). Законът не позволява това.</p>}
               <div className="grid gap-3 sm:grid-cols-2">
                 <Big label="Служителят получава по сметка" value={money(p.net)} tone="emerald" />
                 <Big label="Струва на фирмата общо" value={money(p.cost)} tone="slate" />

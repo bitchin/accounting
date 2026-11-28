@@ -30,7 +30,15 @@ export async function saveYearRates(fd: FormData) {
   if (nums.some((n) => Number.isNaN(n))) back(y, `err=${encodeURIComponent("Попълнете всички проценти с числа, например 10,92.")}`);
   const maxInsurable = cents(fd, "max"), minWage = cents(fd, "min");
   if (!(maxInsurable > 0) || !(minWage > 0) || minWage >= maxInsurable) back(y, `err=${encodeURIComponent("Проверете минималната заплата и максималния осигурителен доход.")}`);
-  const data: YearRates = { ...cur, ...v, year: y, maxInsurable, minWage, incomeTax: cur.incomeTax, verified: fd.get("verified") === "on", note: str(fd.get("note")).slice(0, 300) || undefined };
+  const mod: Record<string, number> = {};
+  for (const g of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+    const raw = str(fd.get(`mod_${g}`));
+    if (!raw) continue;
+    const c = cents(fd, `mod_${g}`);
+    if (!(c >= minWage) || c > maxInsurable) back(y, `err=${encodeURIComponent(`МОД за група ${g} трябва да е между минималната заплата и максималния осигурителен доход.`)}`);
+    mod[g] = c;
+  }
+  const data: YearRates = { ...cur, ...v, mod: Object.keys(mod).length ? mod : undefined, year: y, maxInsurable, minWage, incomeTax: cur.incomeTax, verified: fd.get("verified") === "on", note: str(fd.get("note")).slice(0, 300) || undefined };
   const pg = await db();
   await ensurePayrollExt(pg);
   await pg.query("insert into payroll_rates (year, data, updated_by) values ($1,$2,$3) on conflict (year) do update set data=excluded.data, updated_at=now(), updated_by=excluded.updated_by",

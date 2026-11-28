@@ -15,6 +15,8 @@ export type YearRates = {
   maxInsurable: number;   // максимален осигурителен доход, центове
   minWage: number;        // минимална работна заплата, центове
   incomeTax: number;
+  /** Минимален осигурителен доход (МОД) по квалификационни групи по НКПД ("1"–"9") за основната дейност на фирмата, центове. */
+  mod?: Record<string, number>;
   verified: boolean;      // проверени ли са от счетоводител
   note?: string;
 };
@@ -77,11 +79,13 @@ const r = (n: number) => Math.round(n);
 export const MANAGEMENT_RATES: Rates = ratesForPerson(CUR, { management: true });
 
 /** Части от брутото, които не са осигурителен доход (notInsurable) или не са облагаем доход (notTaxable). */
-export type PayOpts = { notInsurable?: number; notTaxable?: number; rates?: Rates; max?: number; incomeTax?: number; extra?: Partial<Record<"empDoo" | "empDzpo" | "empZo" | "erDoo" | "erTzpb" | "erDzpo" | "erZo", number>> };
+export type PayOpts = { notInsurable?: number; notTaxable?: number; rates?: Rates; max?: number; min?: number; incomeTax?: number; extra?: Partial<Record<"empDoo" | "empDzpo" | "empZo" | "erDoo" | "erTzpb" | "erDzpo" | "erZo", number>> };
 
 export function calcPay(gross: number, o: PayOpts = {}): PayLine {
   const R = o.rates ?? RATES, x = o.extra ?? {};
-  const base = Math.max(0, Math.min(gross - (o.notInsurable ?? 0), o.max ?? RATES.maxInsurable));
+  const max = o.max ?? RATES.maxInsurable;
+  // осигурителният доход е поне минималният (МОД за отработените дни), но не над максималния
+  const base = Math.max(0, Math.min(Math.max(gross - (o.notInsurable ?? 0), o.min ?? 0), max));
   const empDoo = r(base * R.employee.doo) + (x.empDoo ?? 0), empDzpo = r(base * R.employee.dzpo) + (x.empDzpo ?? 0), empZo = r(base * R.employee.zo) + (x.empZo ?? 0);
   const empTotal = empDoo + empDzpo + empZo;
   const tax = Math.max(0, r((gross - (o.notTaxable ?? 0) - empTotal) * (o.incomeTax ?? RATES.incomeTax)));
@@ -95,7 +99,8 @@ export function calcPay(gross: number, o: PayOpts = {}): PayLine {
 /** Вид договор: трудов, за управление и контрол, самоосигуряващ се (без заплата, само осигуровки). */
 export type ContractType = "labour" | "management" | "self";
 export const CONTRACT_TYPES: Record<ContractType, string> = { labour: "Трудов договор", management: "Договор за управление и контрол", self: "Самоосигуряващ се (без заплата)" };
-export type EmpIn = { id: number; name: string; egn?: string | null; gross: number; start_date: string; end_date?: string | null; prior_months?: number; class_pct?: number; contract_type?: ContractType | null };
+export type EmpIn = { id: number; name: string; egn?: string | null; gross: number; start_date: string; end_date?: string | null; prior_months?: number; class_pct?: number; contract_type?: ContractType | null;
+  nkpd?: string | null; hours?: number | null };
 /** Вноските, които корекция за минал месец добавя към осигуровките (разликата спрямо вече декларираното). */
 export type CorrDelta = NonNullable<PayOpts["extra"]>;
 /**
@@ -111,7 +116,37 @@ export type PayItem = { id?: number; employee_id: number; year: number; month: n
 export const ITEM_KINDS = { bonus: "Бонус / премия", deduction: "Удръжка (запор, щета и др.)", advance: "Аванс" } as const;
 /** Първите 3 работни дни болничен (общо заболяване) се плащат от работодателя, 70% (чл. 40, ал. 5 КСО). */
 export const SICK_EMPLOYER_DAYS = 3;
-export type LeaveIn = { employee_id: number; kind: "paid" | "unpaid" | "sick"; date_from: string; date_to: string };
+
+/**
+ * Видове отсъствия.
+ * - paid: платен годишен отпуск (чл. 155 КТ), плаща фирмата по средното възнаграждение (чл. 177).
+ * - other_paid: друг платен отпуск, който не намалява годишния (чл. 157 – сватба, кръводаряване, смърт на близък, съд; чл. 169 – учебен).
+ * - unpaid: неплатен отпуск (чл. 160). До 30 работни дни в годината се зачитат за стаж без вноски, над тях не.
+ * - sick: болничен лист. Причината решава кой плаща: при общо заболяване (и карантина) първите 3 работни дни от всеки лист плаща
+ *   фирмата (70%), останалите НОИ. При трудова злополука, професионална болест, гледане на болен, бременност и раждане плаща НОИ от първия ден.
+ * - child: отпуск за отглеждане на дете до 2 г. (чл. 164), за бащата при раждане (чл. 163, ал. 8), при осиновяване. Плаща НОИ.
+ */
+export type LeaveKind = "paid" | "other_paid" | "unpaid" | "sick" | "child";
+export const LEAVE_KINDS: Record<LeaveKind, { label: string; short: string; tone: "amber" | "sky" | "slate" | "red" | "violet"; payer: string }> = {
+  paid: { label: "Платен годишен отпуск", short: "Платен отпуск", tone: "amber", payer: "Плаща фирмата по средното дневно брутно (чл. 177 КТ)." },
+  other_paid: { label: "Друг платен отпуск (чл. 157, чл. 169 КТ)", short: "Друг платен", tone: "sky", payer: "Плаща фирмата по средното дневно брутно. Не намалява годишния отпуск." },
+  unpaid: { label: "Неплатен отпуск", short: "Неплатен", tone: "slate", payer: "Не се плаща. До 30 работни дни в годината се зачитат за стаж." },
+  sick: { label: "Болничен лист", short: "Болничен", tone: "red", payer: "При общо заболяване първите 3 работни дни плаща фирмата (70%), после НОИ. При другите причини плаща НОИ от първия ден." },
+  child: { label: "Отпуск за дете (чл. 164, чл. 163, ал. 8 КТ)", short: "За дете", tone: "violet", payer: "Плаща НОИ. Фирмата не начислява заплата за тези дни." },
+};
+export const SICK_REASONS = ["общо заболяване", "карантина", "трудова злополука", "професионална болест", "гледане на болен член от семейството", "бременност и раждане"];
+export const CHILD_REASONS = ["отглеждане на дете до 2 г. (чл. 164)", "баща при раждане на дете (чл. 163, ал. 8)", "баща до 8 г. на детето (чл. 164в)", "осиновяване (чл. 164б)"];
+/** При кои причини първите 3 дни плаща работодателят. ПРЕДПОЛОЖЕНИЕ за карантината (по режима на общото заболяване). */
+export const employerPaysSick = (reason?: string | null) => !reason || reason === "общо заболяване" || reason === "карантина";
+export type LeaveIn = { employee_id: number; kind: LeaveKind; date_from: string; date_to: string; sick_reason?: string | null };
+/** Първите n работни дни от датата нататък. */
+export function firstWorkdays(from: string, n: number): string[] {
+  const out: string[] = [];
+  for (let d = new Date(from + "T00:00:00Z"); out.length < n && out.length < 400; d = new Date(d.getTime() + 864e5)) if (isWorkday(d)) out.push(iso(d));
+  return out;
+}
+/** Неплатен отпуск, зачитан за стаж в годината (работни дни). */
+export const UNPAID_STAJ_DAYS = 30;
 
 // ---- Официални празници (чл. 154 КТ) ----
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -156,7 +191,9 @@ export function workdaysBetween(from: string, to: string) {
 const monthRange = (y: number, m: number) => [new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10), new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)] as const;
 
 export type MonthLine = PayLine & { id: number; name: string; contractType: ContractType; rates: Rates; old: boolean; leaveAvg: number; leaveAdj: number; year: number; notTaxable: number; notInsurable: number; inKind: number; corrections: number; taxAdj: number; contract: number; classPct: number; classYears: number; classAmt: number; bonus: number; deductions: number; advance: number; payable: number;
-  workdays: number; worked: number; paidLeave: number; unpaid: number; sick: number; sickEmployer: number; sickNoi: number; note: string };
+  workdays: number; worked: number; paidLeave: number; unpaid: number; sick: number; sickEmployer: number; sickNoi: number; note: string;
+  /** дни друг платен отпуск, дни за дете (НОИ), неплатен отпуск, зачетен за стаж, МОД за месеца (0 ако не е приложен), предупреждения */
+  otherPaid?: number; child?: number; unpaidStaj?: number; modFloor?: number; warn?: string };
 
 /** Години трудов стаж към началото на месеца (стаж преди постъпване + в тази фирма). */
 export function seniorityYears(e: EmpIn, y: number, m: number) {
@@ -183,20 +220,31 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     // след прекратяване: дните до края на месеца не се плащат
     const after = e.end_date && e.end_date < last ? workdaysBetween(new Date(new Date(e.end_date + "T00:00:00Z").getTime() + 864e5).toISOString().slice(0, 10), last) : 0;
     notYet = Math.max(0, notYet) + after;
-    const days = { paid: 0, unpaid: 0, sick: 0 };
-    for (const l of leaves.filter((l) => l.employee_id === e.id)) {
+    const days: Record<LeaveKind, number> = { paid: 0, other_paid: 0, unpaid: 0, sick: 0, child: 0 };
+    const mineLv = leaves.filter((l) => l.employee_id === e.id);
+    let sickEmpDays = 0, unpaidBefore = 0;
+    for (const l of mineLv) {
+      const kind: LeaveKind = (l.kind in days ? l.kind : "unpaid") as LeaveKind;
       const a = l.date_from > first ? l.date_from : first, b = l.date_to < last ? l.date_to : last;
-      if (a <= b) days[l.kind] += workdaysBetween(a, b);
+      if (a <= b) days[kind] += workdaysBetween(a, b);
+      // първите 3 работни дни от всеки болничен лист при общо заболяване (може да започва в предходния месец)
+      if (kind === "sick" && !mgmt && employerPaysSick(l.sick_reason))
+        sickEmpDays += firstWorkdays(l.date_from, SICK_EMPLOYER_DAYS).filter((d) => d >= first && d <= last && d <= l.date_to).length;
+      // неплатен отпуск по-рано в годината (за лимита от 30 дни, зачитани за стаж)
+      if (kind === "unpaid") {
+        const ys = `${y}-01-01`, before = new Date(new Date(first + "T00:00:00Z").getTime() - 864e5).toISOString().slice(0, 10);
+        const a2 = l.date_from > ys ? l.date_from : ys, b2 = l.date_to < before ? l.date_to : before;
+        if (m > 1 && a2 <= b2) unpaidBefore += workdaysBetween(a2, b2);
+      }
     }
     // по договор за управление няма платен отпуск по КТ: такива дни не намаляват възнаграждението
-    if (mgmt) days.paid = 0;
+    if (mgmt) { days.paid = 0; days.other_paid = 0; }
+    const unpaidStaj = Math.max(0, Math.min(days.unpaid, UNPAID_STAJ_DAYS - unpaidBefore));
     // класа за прослужено време (минимум 0,6% на година по Наредбата за структурата и организацията на заплатата); не се дължи по договор за управление
     const classPct = mgmt ? 0 : e.class_pct ?? 0.6, classYears = mgmt ? 0 : seniorityYears(e, y, m);
     const classAmt = Math.round((e.gross * classPct * classYears) / 100);
     const base = e.gross + classAmt;
     const daily = base / wd;
-    // първите 3 дни болничен плаща работодателят само по трудов договор
-    const sickEmpDays = mgmt ? 0 : Math.min(SICK_EMPLOYER_DAYS, days.sick);
     // болничните за сметка на работодателя не са облагаем и осигурителен доход
     const sickEmployer = Math.round(daily * 0.7 * sickEmpDays);
     const mine = items.filter((i) => i.employee_id === e.id && i.year === y && i.month === m);
@@ -224,15 +272,18 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     // платен отпуск (чл. 177 КТ): по среднодневното брутно за последния месец с поне 10 отработени дни, ако е по-високо
     // от днешната дневна ставка (напр. заради бонуси или извънреден труд); при увеличена заплата остава новата ставка
     const avg = opts.avgDaily?.get(e.id) ?? 0;
-    const leaveAvg = !mgmt && days.paid && avg > daily ? avg : 0;
-    const leaveAdj = leaveAvg ? Math.round((leaveAvg - daily) * days.paid) : 0;
-    const gross = Math.max(0, Math.round(base - daily * (days.unpaid + days.sick + Math.max(0, notYet)))) + bonus + leaveAdj;
-    const worked = wd - days.paid - days.unpaid - days.sick - Math.max(0, notYet);
-    const notes: string[] = [];
+    const paidAll = days.paid + days.other_paid;
+    const leaveAvg = !mgmt && paidAll && avg > daily ? avg : 0;
+    const leaveAdj = leaveAvg ? Math.round((leaveAvg - daily) * paidAll) : 0;
+    const gross = Math.max(0, Math.round(base - daily * (days.unpaid + days.sick + days.child + Math.max(0, notYet)))) + bonus + leaveAdj;
+    const worked = Math.max(0, wd - paidAll - days.unpaid - days.sick - days.child - Math.max(0, notYet));
+    const notes: string[] = [], warns: string[] = [];
     if (mgmt) notes.push("договор за управление");
     if (days.sick) notes.push(`${days.sick} дни болничен`);
+    if (days.child) notes.push(`${days.child} дни отпуск за дете (НОИ)`);
     if (days.paid) notes.push(`${days.paid} дни платен отпуск`);
-    if (days.unpaid) notes.push(`${days.unpaid} дни неплатен отпуск`);
+    if (days.other_paid) notes.push(`${days.other_paid} дни друг платен отпуск`);
+    if (days.unpaid) notes.push(`${days.unpaid} дни неплатен отпуск${unpaidStaj < days.unpaid ? `, ${days.unpaid - unpaidStaj} от тях над 30-те дни в годината (не се зачитат за стаж)` : ""}`);
     if (e.start_date > first) notes.push(`започна на ${Number(e.start_date.slice(8))}-о число`);
     if (after > 0) notes.push(`договорът е прекратен на ${Number(e.end_date!.slice(8))}-о число`);
     if (bonus - corrections) notes.push("бонус");
@@ -242,12 +293,23 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     const old = bornBefore1960(e.egn);
     if (old) notes.push("роден преди 1960 г., без втора пенсия");
     const rates = ratesForPerson(Y, { old, management: mgmt, tzpb: opts.tzpb });
-    const pay0 = calcPay(gross, { notInsurable, notTaxable, rates, extra, max: Y.maxInsurable, incomeTax: Y.incomeTax });
+    // минимален осигурителен доход: МОД за групата по НКПД (при договор за управление група 1), не по-малко от МРЗ,
+    // пропорционално на дните с вноски (отработени и платен отпуск). ЗА ПРОВЕРКА: при непълно работно време не се намалява по часове.
+    const group = mgmt ? "1" : (e.nkpd ?? "").replace(/\D/g, "").slice(0, 1);
+    const modMonth = Math.max(Y.minWage, (group && Y.mod?.[group]) || 0);
+    const insDays = worked + paidAll;
+    const modFloor = insDays > 0 ? Math.round((modMonth * insDays) / wd) : 0;
+    const pay0 = calcPay(gross, { notInsurable, notTaxable, rates, extra, max: Y.maxInsurable, min: modFloor, incomeTax: Y.incomeTax });
+    const modApplied = pay0.base > Math.min(Math.max(0, gross - notInsurable), Y.maxInsurable);
+    if (modApplied) notes.push(`осигуровки върху минималния осигурителен доход ${(modFloor / 100).toFixed(2).replace(".", ",")} €`);
+    const hours = e.hours && e.hours > 0 && e.hours < 8 ? e.hours : 8;
+    if (!mgmt && e.gross < Math.round((Y.minWage * hours) / 8)) warns.push(`Заплатата по договор е под минималната за ${y} г. (${(Y.minWage / 100).toFixed(2).replace(".", ",")} € при 8 часа)`);
     const pay = taxAdj ? { ...pay0, tax: pay0.tax + taxAdj, net: pay0.net - taxAdj } : pay0;
     const net = pay.net + sickEmployer;
     return { ...pay, net, payable: net - deductions - advance - inKind, id: e.id, name: e.name, contractType: (e.contract_type ?? "labour") as ContractType, rates, old, leaveAvg: Math.round(leaveAvg), leaveAdj, year: y, notTaxable, notInsurable, inKind, corrections, taxAdj,
       contract: e.gross, classPct, classYears, classAmt, bonus, deductions, advance,
       workdays: wd, worked, paidLeave: days.paid, unpaid: days.unpaid, sick: days.sick, sickEmployer, sickNoi: Math.max(0, days.sick - sickEmpDays), note: notes.join(", ") || "пълен месец",
+      otherPaid: days.other_paid, child: days.child, unpaidStaj, modFloor: modApplied ? modFloor : 0, warn: warns.join(". ") || undefined,
       cost: pay.cost + sickEmployer };
   });
 }
