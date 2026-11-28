@@ -4,6 +4,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { audit, dataDir, dbFor, listCompanies } from "./db";
 import { decrypt, encrypt } from "./crypto-box";
+import { swapDatabaseDirectory } from "./backup-swap";
 
 // Архив на данните на фирма: PGlite dumpDataDir (tar.gz на цялата база).
 export const KEEP_DAILY = 14;
@@ -99,14 +100,17 @@ export function backupStatus(): BackupStatus | null {
 /** Възстановява фирма от архив. Преди това прави копие на текущите данни (архив + старата папка). */
 export async function restoreCompany(id: string, raw: Buffer): Promise<{ before: string }> {
   const data = decrypt(raw);
-  const dir = pgDir(id), s = stamp();
+  const dir = pgDir(id), s = `${stamp()}-${crypto.randomUUID()}`;
   // 1) проверка: архивът се отваря и има таблица settings
   const tmp = `${dir}.restore-${s}`;
+  let test: PGlite | undefined;
   try {
-    const test = new PGlite(tmp, { loadDataDir: new Blob([new Uint8Array(data)]) });
+    test = new PGlite(tmp, { loadDataDir: new Blob([new Uint8Array(data)]) });
     await test.query("select 1 from settings");
     await test.close();
+    test = undefined;
   } catch {
+    await test?.close().catch(() => {});
     fs.rmSync(tmp, { recursive: true, force: true }); // само временната папка от проверката
     throw new Error("Файлът не е архив от тази програма или е повреден.");
   }
@@ -114,11 +118,14 @@ export async function restoreCompany(id: string, raw: Buffer): Promise<{ before:
   const before = await writeBackup(id, `before-restore-${s}.tar.gz`);
   // 3) затваряме текущата база и сменяме папките
   const cur = g.__dbs?.get(id);
+  if (cur) await (await cur).close();
   g.__dbs?.delete(id);
-  if (cur) await (await cur.catch(() => null))?.close().catch(() => {});
-  if (fs.existsSync(dir)) fs.renameSync(dir, `${dir}.before-restore-${s}`);
-  fs.renameSync(tmp, dir);
-  const pg = await dbFor(id); // отваря наново и обновява схемата
+  let pg: PGlite | undefined;
+  await swapDatabaseDirectory(dir, tmp, `${dir}.before-restore-${s}`, async () => {
+    try { pg = await dbFor(id); }
+    catch (error) { g.__dbs?.delete(id); throw error; }
+  });
+  if (!pg) throw new Error("Възстановената база не е отворена.");
   await audit(pg, "restore", "company", id, { backup_before: path.basename(before) });
   return { before };
 }

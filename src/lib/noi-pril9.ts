@@ -1,7 +1,6 @@
 import "server-only";
 // Данни за Приложение № 9 към НПОПДОО (болничен, подава се в НОИ до 10-о число на следващия месец).
-// НЕПОТВЪРДЕНО: официалните XML схеми на НОИ (Schemas_082022.zip) и номенклатурите (XLS 03/2024) не бяха достъпни.
-// CSV и XML тук са помощни: CSV за ръчно въвеждане в портала на НОИ, XML е чернова без официални имена на елементи.
+// CSV и XML тук са помощни. Черновата е отхвърлена от официалната схема и услугата на НОИ.
 import { db } from "./db";
 import { employerPaysSick, firstWorkdays, sickEmployerDays, sickEpisodeStarts, workdaysBetween } from "./payroll";
 import { ddmmyyyy } from "./nap-common";
@@ -40,7 +39,7 @@ export function pril9Csv(d: Awaited<ReturnType<typeof pril9Rows>>) {
     .map((r) => r.map(q).join(";")).join("\r\n");
 }
 
-const x = (s: string | number) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const x = (s: string | number) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 export function pril9XmlDraft(d: Awaited<ReturnType<typeof pril9Rows>>) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- ЧЕРНОВА. Структурата НЕ е по официалната схема на НОИ (Schemas_082022.zip). Не я подавайте без проверка
