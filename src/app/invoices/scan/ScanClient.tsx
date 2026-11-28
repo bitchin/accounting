@@ -68,6 +68,8 @@ export default function ScanClient({ parties, vatRegistered = true }: { parties:
           <input ref={pick} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => go(e.target.files?.[0])} />
           {busy ? (
             <div className="flex flex-col items-center gap-4 py-8 text-center">
+              {/* преглед на локален файл (blob:), next/image не е нужен */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               {preview && <img src={preview} alt="" className="max-h-64 rounded-xl object-contain ring-1 ring-slate-200" />}
               <p className="flex items-center gap-2 font-medium"><Loader2 size={18} className="animate-spin text-emerald-600" />Чета фактурата… (10–20 секунди)</p>
             </div>

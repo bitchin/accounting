@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Card, Explain } from "@/components/ui";
 import Notice from "@/components/Notice";
 import { input } from "@/lib/styles";
-import { addDaysIso, money, todayIso } from "@/lib/format";
+import { money, todayIso } from "@/lib/format";
 import { saveAsset } from "@/lib/asset-actions";
 import { ASSET_CATS } from "@/lib/assets";
 import DateInput from "@/components/DateInput";

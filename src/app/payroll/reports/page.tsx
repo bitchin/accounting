@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { Card, PageHeader, cx } from "@/components/ui";
+import { PageHeader, cx } from "@/components/ui";
 import PrintButton from "@/components/PrintButton";
 import { getCompany, listEmployees, payrollMonth, NOW } from "@/lib/queries";
 import { serviceLength, sickJournal, yearLines } from "@/lib/payroll-reports";

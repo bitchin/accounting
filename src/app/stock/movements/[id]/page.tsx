@@ -7,7 +7,6 @@ import ConfirmDelete from "@/components/ConfirmDelete";
 import PrintButton from "@/components/PrintButton";
 import { getMove } from "@/lib/stock";
 import { deleteMove } from "@/lib/stock-actions";
-import { MOVE_TYPES } from "@/lib/stock-core";
 import { docEntries, getCompany } from "@/lib/queries";
 import { longDate, money } from "@/lib/format";
 import { q, td, tdn, th } from "../../ui";

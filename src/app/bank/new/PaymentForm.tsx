@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Card, Explain, cx } from "@/components/ui";
 import { input } from "@/lib/styles";
-import { addDaysIso, money, todayIso } from "@/lib/format";
+import { money, todayIso } from "@/lib/format";
 import { savePayment } from "@/lib/actions";
 import { CASH_OTHER, CASH_LIMIT } from "@/lib/accounts";
 import Notice from "@/components/Notice";
