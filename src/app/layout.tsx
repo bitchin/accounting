@@ -16,6 +16,9 @@ const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter" }
 export const metadata: Metadata = { title: "Счетоводство", description: "Счетоводство и заплати без счетоводни познания", manifest: "/manifest.webmanifest",
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" }, appleWebApp: { capable: true, title: "Счетоводство", statusBarStyle: "default" } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
+// Всички страници четат базата при всяка заявка; нищо не се генерира предварително при build,
+// за да не се отваря базата докато друг процес (пуснатата програма) я държи.
+export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const user = await getUser();
