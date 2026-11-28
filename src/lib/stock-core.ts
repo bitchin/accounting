@@ -10,6 +10,7 @@
 // - Прехвърляне между складове: без счетоводен запис.
 import type { PGlite } from "@electric-sql/pglite";
 import { post, unpost } from "./db";
+import { inventorySurplusValue } from "./stock-valuation";
 
 export type Tx = Pick<PGlite, "query">;
 
@@ -110,10 +111,10 @@ export async function createMove(t: Tx, v: MoveIn): Promise<number> {
         await add(l.itemId, v.warehouseId, diff, -amount);
         gl.push(["609", amount, 0], [acc(l.itemId), 0, amount]);
       } else {
-        if (!(avg > 0)) throw new StockError(`За „${items.get(l.itemId)!.name}“ няма налична оценка. Въведете доставка с обоснована цена преди инвентаризацията.`);
-        const amount = Math.round(avg * diff);
+        const amount = inventorySurplusValue(diff, avg, l.unitCost);
+        if (amount === null) throw new StockError(`За „${items.get(l.itemId)!.name}“ въведете обоснована единична цена за излишъка; общата стойност трябва да е поне 0,01 €.`);
         await add(l.itemId, v.warehouseId, diff, amount);
-        if (amount) gl.push([acc(l.itemId), amount, 0], ["709", 0, amount]);
+        gl.push([acc(l.itemId), amount, 0], ["709", 0, amount]);
       }
     }
   }

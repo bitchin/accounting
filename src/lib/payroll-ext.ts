@@ -85,8 +85,8 @@ export async function loadPayrollInputs(pg: Q, y: number, m: number) {
   const { tzpb } = (await pg.query<{ tzpb: number }>("select tzpb::float tzpb from payroll_ext_settings where id=1")).rows[0] ?? { tzpb: 0.004 };
   const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const emps = await withSalaryHistory(pg, (await pg.query<EmpIn>(`select ${EMP_COLS} from employees`)).rows, last);
-  const opts: MonthOpts = { rates: ratesFor(y, overrides), tzpb, avgDaily: await avgDailyBefore(pg, y, m) };
-  const optsFor = (fy: number): MonthOpts => ({ ...opts, rates: ratesFor(fy, overrides), avgDaily: undefined });
+  const opts: MonthOpts = { rates: ratesFor(y, overrides, m), tzpb, avgDaily: await avgDailyBefore(pg, y, m) };
+  const optsFor = (fy: number, fm: number): MonthOpts => ({ ...opts, rates: ratesFor(fy, overrides, fm), avgDaily: undefined });
   const leaves = (await pg.query<LeaveIn>("select employee_id, kind, date_from::text, date_to::text, sick_reason from leaves")).rows;
   const items = (await pg.query<PayItem>(`select ${ITEM_COLS} from pay_items where year=$1 and month=$2 order by id`, [y, m])).rows;
   const corr = items.filter((i) => i.kind === "bonus" && i.for_year && i.for_month && (i.for_year !== y || i.for_month !== m));
@@ -99,8 +99,8 @@ export async function loadPayrollInputs(pg: Q, y: number, m: number) {
     const before = (await pg.query<PayItem>(`select ${ITEM_COLS} from pay_items where employee_id=$1 and for_year=$2 and for_month=$3 and kind='bonus' and (year*100+month) < $4 and (year<>$2 or month<>$3)`, [empId, fy, fm, y * 100 + m])).rows;
     // вноските за онзи месец: със заплатата, валидна тогава, и ставките на онази година
     const fEmps = await withSalaryHistory(pg, emps, new Date(Date.UTC(fy, fm, 0)).toISOString().slice(0, 10));
-    const a = contribFor(fEmps, leaves, fy, fm, [...own, ...before], empId, optsFor(fy));
-    const b = contribFor(fEmps, leaves, fy, fm, [...own, ...before, ...list.map((i) => ({ ...i, for_year: null, for_month: null }))], empId, optsFor(fy));
+    const a = contribFor(fEmps, leaves, fy, fm, [...own, ...before], empId, optsFor(fy, fm));
+    const b = contribFor(fEmps, leaves, fy, fm, [...own, ...before, ...list.map((i) => ({ ...i, for_year: null, for_month: null }))], empId, optsFor(fy, fm));
     const delta: CorrDelta = Object.fromEntries(CONTRIB.map((c) => [c, b[c] - a[c]]));
     list[0].corr = delta; // цялата разлика върху първото начисление от групата
   }

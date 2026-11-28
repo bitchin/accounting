@@ -94,7 +94,8 @@ export async function postInventory(fd: FormData) {
   await requireRole("accountant");
   const wh = Number(fd.get("warehouse_id")), date = str(fd.get("date"));
   const url = `/stock/inventory?warehouse=${wh}`;
-  const lines = fd.getAll("item").map(Number).map((itemId, i) => ({ itemId, qty: 0, counted: str(fd.getAll("counted")[i]) === "" ? undefined : num(fd.getAll("counted")[i]) }))
+  const costs = fd.getAll("inventory_cost");
+  const lines = fd.getAll("item").map(Number).map((itemId, i) => ({ itemId, qty: 0, counted: str(fd.getAll("counted")[i]) === "" ? undefined : num(fd.getAll("counted")[i]), unitCost: cents(costs[i]) }))
     .filter((l) => l.counted !== undefined && !Number.isNaN(l.counted));
   if (!lines.length) back(url, "Попълнете преброените количества поне за един артикул.");
   let id = 0;

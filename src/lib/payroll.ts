@@ -28,12 +28,12 @@ export const DEFAULT_YEAR_RATES: Record<number, YearRates> = {
   // 2025: в левове 4 130 лв. максимален доход и 1 077 лв. МРЗ (тук в евро по фиксирания курс 1,95583)
   2025: { year: 2025, std: STD, old: OLD, unemployment: { employee: 0.004, employer: 0.006 }, maxInsurable: 211164, minWage: 55066, incomeTax: 0.1, verified: false },
   2026: { year: 2026, std: STD, old: OLD, unemployment: { employee: 0.004, employer: 0.006 }, maxInsurable: 211164, minWage: 62020, incomeTax: 0.1, verified: false,
-    note: "Максималният осигурителен доход е взет от 2025 г. Проверете стойността по ЗБДОО за 2026 г." },
+    note: "Максималният доход е 2 111,64 € до юли и 2 300 € от август. Проверете и останалите ставки за съответния период." },
 };
 /** Ставките за годината: записаните в базата, иначе вградените, иначе тези на последната известна година. */
-export function ratesFor(year: number, overrides: Record<number, YearRates> = {}): YearRates {
+export function ratesFor(year: number, overrides: Record<number, YearRates> = {}, month = 1): YearRates {
   if (overrides?.[year]) return overrides[year];
-  if (DEFAULT_YEAR_RATES[year]) return DEFAULT_YEAR_RATES[year];
+  if (DEFAULT_YEAR_RATES[year]) return year === 2026 && month >= 8 ? { ...DEFAULT_YEAR_RATES[year], maxInsurable: 230000 } : DEFAULT_YEAR_RATES[year];
   const known = Object.keys(DEFAULT_YEAR_RATES).map(Number).sort();
   const pick = year < known[0] ? known[0] : known[known.length - 1];
   return { ...DEFAULT_YEAR_RATES[pick], year, verified: false, note: `Няма ставки за ${year} г. Използвани са тези за ${pick} г.` };
@@ -57,7 +57,7 @@ export function bornBefore1960(egn?: string | null): boolean {
 }
 
 /** Ставките за текущата година, за старите места в кода (граждански договори, самоосигуряващи се, годишен данък). */
-const CUR = ratesFor(new Date().getFullYear(), {});
+const CUR = ratesFor(new Date().getFullYear(), {}, new Date().getMonth() + 1);
 export const RATES = { employee: CUR.std.employee, employer: CUR.std.employer, incomeTax: CUR.incomeTax, maxInsurable: CUR.maxInsurable };
 
 export type PayLine = {
@@ -226,7 +226,7 @@ export type MonthOpts = { rates?: YearRates; tzpb?: number; avgDaily?: Map<numbe
 
 export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: number, items: PayItem[] = [], opts: MonthOpts = {}): MonthLine[] {
   const [first, last] = monthRange(y, m);
-  const Y = opts.rates ?? ratesFor(y);
+  const Y = opts.rates ?? ratesFor(y, {}, m);
   const wd = workdaysBetween(first, last);
   // самоосигуряващите се нямат заплата: осигуровките им са в отделна справка
   return emps.filter((e) => e.contract_type !== "self" && e.start_date <= last && (!e.end_date || e.end_date >= first)).map((e) => {

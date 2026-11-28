@@ -47,6 +47,7 @@ export default async function Rates({ searchParams }: { searchParams: Promise<{ 
                 {custom && <Badge tone="sky">Променени ръчно</Badge>}
               </div>
               {r.note && <p className="mt-1 text-sm text-amber-800">{r.note}</p>}
+              {r.year === 2026 && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Вградените тавани се избират по месец: 2 111,64 € до юли и 2 300 € от август. Ако запишете настройки за 2026 г. тук, въведеният таван ще важи за всички месеци на годината. Проверете го за всеки месец преди одобрение.</p>}
               <form action={saveYearRates} className="mt-4 space-y-4">
                 <input type="hidden" name="year" value={r.year} />
                 <div>

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bornBefore1960, calcPay, computeMonth, ratesFor, ratesForPerson, sickEpisodeStarts, workdaysBetween } from "../src/lib/payroll.ts";
 
-const Y26 = ratesFor(2026, {});
+const Y26 = ratesFor(2026, {}, 11);
 const pay = (gross, person = {}) => calcPay(gross, { rates: ratesForPerson(Y26, person), max: Y26.maxInsurable, incomeTax: Y26.incomeTax });
 
 test("родени след 1959: 2 000 € бруто", () => {
@@ -64,6 +64,17 @@ test("ставки по години и резервна година", () => {
   assert.match(r.note, /2031/);
   const custom = { ...Y26, year: 2027, maxInsurable: 250000 };
   assert.equal(ratesFor(2027, { 2027: custom }).maxInsurable, 250000);
+});
+
+test("осигурителен таван се променя през август 2026 и фирмената настройка има предимство", () => {
+  assert.equal(ratesFor(2026, {}, 7).maxInsurable, 211164);
+  assert.equal(ratesFor(2026, {}, 8).maxInsurable, 230000);
+  const custom = { ...Y26, maxInsurable: 225000 };
+  assert.equal(ratesFor(2026, { 2026: custom }, 8).maxInsurable, 225000);
+  const [july] = computeMonth([{ ...emp, gross: 240000 }], [], 2026, 7);
+  const [august] = computeMonth([{ ...emp, gross: 240000 }], [], 2026, 8);
+  assert.equal(july.base, 211164);
+  assert.equal(august.base, 230000);
 });
 
 test("работни дни: ноември 2026 = 21, май 2026 с празниците", () => {

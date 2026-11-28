@@ -34,7 +34,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50"><tr><th className={th}>Код</th><th className={th}>Артикул</th><th className={th + " text-right"}>По програмата</th><th className={th + " text-right"}>Ср. цена</th><th className={th}>Преброено</th></tr></thead>
+                <thead className="bg-slate-50"><tr><th className={th}>Код</th><th className={th}>Артикул</th><th className={th + " text-right"}>По програмата</th><th className={th + " text-right"}>Ср. цена</th><th className={th}>Преброено</th><th className={th}>Цена при липса на оценка, €</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.map((i) => (
                     <tr key={i.id}>
@@ -43,6 +43,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
                       <td className={tdn}>{q(i.qty)} {i.unit}</td>
                       <td className={tdn}>{i.qty > 0 ? money(Math.round(i.value / i.qty)) : "—"}</td>
                       <td className="px-3 py-1"><input type="hidden" name="item" value={i.id} /><input name="counted" inputMode="decimal" placeholder="—" className={input + " h-10 w-28 print:ring-0"} /></td>
+                      <td className="px-3 py-1"><input name="inventory_cost" inputMode="decimal" aria-label={`Цена за ${i.name}`} placeholder="—" className={input + " h-10 w-28 print:ring-0"} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -53,7 +54,7 @@ export default async function Inventory({ searchParams }: { searchParams: Promis
         </Card>
         <div className="print:hidden">
           <Explain title="Как се прави">
-            Отпечатайте листа, преброете какво има физически и попълнете колоната „Преброено“. Празните редове не се променят. За всяка разлика програмата прави запис: липсите стават разход (Дт 609), а излишъците приход (Кт 709) по средната цена.
+            Отпечатайте листа, пребройте какво има физически и попълнете колоната „Преброено“. Празните редове не се променят. Липсите се оценяват по средна цена и стават разход (Дт 609), а излишъците — приход (Кт 709). Ако няма средна цена за излишък, въведете обоснована единична цена; при налична средна цена се използва тя.
           </Explain>
         </div>
       </div>
