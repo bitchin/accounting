@@ -13,6 +13,7 @@ import Entries from "@/components/Entries";
 import Attachments from "@/components/Attachments";
 import RecurringInvoice from "./RecurringInvoice";
 import FxInvoiceCard from "@/components/FxInvoiceCard";
+import EinvoiceCard from "@/components/EinvoiceCard";
 import { DOC_LABEL, RC_LABEL, VAT_REASONS } from "@/lib/invoice-lines";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   return (
     <>
       <Link href={`/invoices?tab=${i.kind}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Фактури</Link>
-      <Notice err={sp.err} ok={sp.attached ? "Файлът е прикачен." : sp.saved === "annulled" ? `${docName} е анулиран${i.doc_type === "invoice" ? "а" : "о"}. Номерът остава в поредицата.` : sp.saved === "restored" ? `${docName} е възстановен${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"} отново.` : sp.saved === "recurring" ? "Фактурата ще се издава всеки месец. Новите излизат в „Повтарящи се записи“ и в задачите." : sp.fx ? "Курсовата разлика е осчетоводена." : sp.saved === "new" ? `${docName} е записан${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"}.` : sp.saved && "Промените са запазени и осчетоводени отново."} />
+      <Notice err={sp.err} ok={sp.attached ? "Файлът е прикачен." : sp.saved === "annulled" ? `${docName} е анулиран${i.doc_type === "invoice" ? "а" : "о"}. Номерът остава в поредицата.` : sp.saved === "restored" ? `${docName} е възстановен${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"} отново.` : sp.saved === "recurring" ? "Фактурата ще се издава всеки месец. Новите излизат в „Повтарящи се записи“ и в задачите." : sp.fx ? "Курсовата разлика е осчетоводена." : sp.saved === "sent" ? "Е-фактурата е изпратена по имейл." : sp.saved === "new" ? `${docName} е записан${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"}.` : sp.saved && "Промените са запазени и осчетоводени отново."} />
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm text-slate-500">{docName} № {i.number} · {i.kind === "out" ? "издаден" : "получен"} документ{i.ref && <> към <Link href={`/invoices/${i.ref.id}`} className="font-medium text-emerald-700 hover:underline">фактура {i.ref.number}</Link></>}</p>
@@ -46,7 +47,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {(i.kind === "out" || isNote) && <Link href={`/invoices/${i.id}/print`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Printer size={18} />Печат</Link>}
           {(i.kind === "out" || isNote) && <a href={`/pdf?p=${encodeURIComponent(`/invoices/${i.id}/print`)}&name=${encodeURIComponent(`${docName} ${i.number}`)}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileDown size={18} />Изтегли PDF</a>}
           {!an && !isNote && <Link href={`/stock/move?type=${i.kind === "out" ? "sale" : "receipt"}&invoice=${i.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">{i.kind === "out" ? "Изпиши от склада" : "Заприходи в склада"}</Link>}
-          {!an && i.kind === "out" && <a href={`/invoices/${i.id}/ubl`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileText size={18} />Електронна фактура (XML)</a>}
+          {!an && i.kind === "out" && <a href="#einvoice" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileText size={18} />Е-фактура</a>}
           {i.rc_type && <Link href={`/invoices/${i.id}/protocol`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileText size={18} />Протокол</Link>}
           {!an && !isNote && <Link href={`/invoices/${i.id}/note?type=credit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileMinus2 size={18} />{i.kind === "out" ? "Издай кредитно известие" : "Кредитно известие"}</Link>}
           {!an && !isNote && <Link href={`/invoices/${i.id}/note?type=debit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FilePlus2 size={18} />Дебитно</Link>}
@@ -131,6 +132,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               <Row label="Остава" value={money(Math.max(0, left))} />
             </>}
           </Card>
+          {i.kind === "out" && !an && <EinvoiceCard id={i.id} />}
           {i.locked && <Explain title="Защо не може да се променя">Месецът е приключен по ДДС и данните вероятно са подадени в НАП. Ако има грешка, първо отворете месеца в раздел ДДС, поправете и подайте коригираща декларация.</Explain>}
         </div>
       </div>

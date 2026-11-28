@@ -1,6 +1,6 @@
 // Навигацията, подредена по бизнес процесите: документи → пари → хора → имущество → месечно → годишно → отчети → настройки.
 import {
-  AlarmClock, Archive, ArrowLeftRight, BarChart3, BookOpen, Boxes, Bug, Building2, CalendarClock, Camera, Coins, FileSignature, FileText,
+  AlarmClock, Archive, FileCode2, KeyRound, ArrowLeftRight, BarChart3, BookOpen, Boxes, Bug, Building2, CalendarClock, Camera, Coins, FileSignature, FileText,
   BellRing, History, Home, ListChecks, Inbox, Landmark, Lock, Package, Percent, Receipt, Scale, Settings, ShieldCheck, Sparkles, Upload, UserCog, Users, Wallet,
   ClipboardCheck, Wrench, type LucideIcon,
 } from "lucide-react";
@@ -22,6 +22,7 @@ export const NAV: NavGroup[] = [
     key: "docs", step: 1, title: "Продажби и покупки", text: "Всичко започва от документа: фактура, бележка, договор", items: [
       { href: "/invoices", label: "Фактури", text: "Издадени и получени фактури, известия, протоколи", icon: FileText, main: true },
       { href: "/invoices/scan", label: "Снимай фактура", text: "Програмата я разчита и попълва вместо вас", icon: Camera },
+      { href: "/einvoices", label: "Е-фактури", text: "Изпращане и получаване на фактури като XML (UBL, Peppol, CII)", icon: FileCode2 },
       { href: "/inbox", label: "Документи за счетоводителя", text: "Качване на документи и одобряване от счетоводителя", icon: Inbox },
       { href: "/parties", label: "Клиенти и доставчици", text: "Фирми, ЕИК, ДДС номера, проверка във VIES", icon: Building2, main: true },
       { href: "/stock", label: "Склад", text: "Стоки, материали, продукция, наличности и себестойност", icon: Boxes, main: true },
@@ -97,6 +98,7 @@ export const NAV: NavGroup[] = [
       { href: "/firm", label: "Счетоводна кантора", text: "Срокове на всички фирми, напомняния, общ календар", icon: Building2, acc: true },
       { href: "/ledger/opening", label: "Начални салда", text: "Салдата при започване или преминаване от друга програма", icon: Scale, acc: true },
       { href: "/import", label: "Прехвърляне от друга програма", text: "Контрагенти, фактури и стоки от Microinvest, Ажур и др.", icon: Upload },
+      { href: "/settings/api", label: "API за външни системи", text: "Ключове, с които онлайн магазин или друга програма създава фактури тук", icon: KeyRound },
       { href: "/users", label: "Потребители", text: "Кой има достъп и с каква роля, смяна на парола", icon: UserCog },
       { href: "/backup", label: "Архив и възстановяване", text: "Копие на данните, автоматичен архив всеки ден", icon: Archive },
       { href: "/privacy", label: "Сигурност и лични данни", text: "Криптиране, GDPR, данни на напуснали", icon: ShieldCheck },

@@ -4,7 +4,8 @@ import "server-only";
 
 export const mailConfigured = () => !!process.env.SMTP_HOST;
 
-export async function sendMail(msg: { to: string; subject: string; html: string; text: string }) {
+export type MailAttachment = { filename: string; content: Buffer | string; contentType?: string };
+export async function sendMail(msg: { to: string; subject: string; html: string; text: string; attachments?: MailAttachment[] }) {
   if (!mailConfigured()) throw new Error("Изпращането на имейли не е настроено (SMTP_HOST).");
   let nm: typeof import("nodemailer");
   try { nm = await import("nodemailer"); } catch { throw new Error("Липсва пакетът nodemailer. Изпълнете npm install."); }

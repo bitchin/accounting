@@ -30,7 +30,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
   return (
     <>
       <PageHeader title="Фактури" subtitle="Всичко, което сте продали и купили"
-        action={<div className="flex flex-wrap gap-2"><ExcelLink r="invoices" params={{ kind: tab }} />{tab === "in" && <ButtonLink href="/invoices/scan"><Camera size={18} />Снимай фактура</ButtonLink>}{tab === "in" && <ButtonLink href="/invoices/import-ubl" variant="secondary">XML</ButtonLink>}<ButtonLink href={`/invoices/new?kind=${tab}`} variant={tab === "in" ? "secondary" : "primary"}><Plus size={18} />{tab === "out" ? "Нова фактура" : "На ръка"}</ButtonLink></div>} />
+        action={<div className="flex flex-wrap gap-2"><ExcelLink r="invoices" params={{ kind: tab }} />{tab === "in" && <ButtonLink href="/invoices/scan"><Camera size={18} />Снимай фактура</ButtonLink>}{tab === "in" && <ButtonLink href="/einvoices?tab=in" variant="secondary">Е-фактура</ButtonLink>}<ButtonLink href={`/invoices/new?kind=${tab}`} variant={tab === "in" ? "secondary" : "primary"}><Plus size={18} />{tab === "out" ? "Нова фактура" : "На ръка"}</ButtonLink></div>} />
 
       <Notice ok={sp.deleted && "Фактурата е изтрита."} />
       {tab === "out" && annulledCount > 0 && <p className="mb-3 text-sm text-slate-500">Анулираните документи ({annulledCount}) остават в списъка, зачертани, за да няма пропуснати номера. Те не участват в сумите и в дневниците по ДДС.</p>}
