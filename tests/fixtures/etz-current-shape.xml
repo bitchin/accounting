@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<etzemploy bulstat="205123456">
+  <contract>
+    <rowenum>1</rowenum>
+    <documenttype>1</documenttype>
+    <codecorrection>0</codecorrection>
+    <egn>8001015503</egn>
+    <egntype>0</egntype>
+    <firstname>Иван</firstname>
+    <secondname>Иванов</secondname>
+    <thirdname>Иванов</thirdname>
+    <contractdate>31.10.2026</contractdate>
+    <contracttype>1</contracttype>
+    <begindate>01.11.2026</begindate>
+    <termdate></termdate><changedate></changedate><entrydate>01.11.2026</entrydate>
+    <salary>1000.00</salary><codenkpd>12345678</codenkpd><codekid>1234</codekid><codeekatte>12345</codeekatte>
+    <codehours>1</codehours><workinghours>8</workinghours><vacationdays>20</vacationdays>
+    <usedvacation></usedvacation><enddate></enddate><endreason></endreason><experience></experience><noexperience></noexperience>
+  </contract>
+</etzemploy>

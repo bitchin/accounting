@@ -44,7 +44,7 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
                 ["IBAN за обезщетението", r.iban || "не е въведен"], ["Осигурителен стаж", `${Math.floor(r.seniorityMonths / 12)} г. и ${r.seniorityMonths % 12} мес.`],
               ] as [string, string][]).map(([k, v]) => <div key={k} className="flex justify-between gap-3 border-b border-slate-100 py-1.5"><dt className="text-slate-500">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
             </dl>
-            {r.seniorityMonths < 6 && <p className="mt-3 text-sm text-amber-800">Под 6 месеца осигурителен стаж: НОИ не плаща обезщетение за общо заболяване.</p>}
+            {r.seniorityMonths < 6 && <p className="mt-3 text-sm text-amber-800">Проверете осигурителния стаж за общо заболяване и майчинство и приложимите изключения. Показаният ориентировъчен стаж не доказва право на обезщетение.</p>}
           </Card>
         ))}
       </div>

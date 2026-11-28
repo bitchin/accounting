@@ -30,6 +30,7 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
         action={<div className="flex flex-wrap gap-2"><a href={`/payroll/declarations/export?p=${p}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={18} />Изтегли (Excel)</a>
           <Link href={`/taxes/payment-order?what=payroll&y=${y}&m=${m}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Платежни към НАП</Link></div>} />
       {!d.approved && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">Заплатите за месеца още не са одобрени. Сумите са предварителни.</p>}
+      <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-900 ring-1 ring-rose-200">Файловете са непотвърдени спрямо официалните формати и не са готови за директно подаване. При болничен или отпуск за дете липсва и отделната здравна вноска за съответните дни. Проверете и подгответе декларациите с актуалната програма на НАП и счетоводител.</p>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card className="p-5">
@@ -74,7 +75,7 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
         <FileWarning size={18} className="mt-0.5 shrink-0" />
         <div>
           <p className="font-semibold">Файлове за НАП</p>
-          <p className="mt-1">Качват се в портала на НАП: „Подаване на Декларация обр. 1 и обр. 6“, с електронен подпис или ПИК. Първо се подава обр. 1, после обр. 6.</p>
+          <p className="mt-1">Файловете са помощни и не са официално валидирани. Проверете данните с програмата на НАП преди подаване.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <a href={`/payroll/declarations/files?p=${p}&f=d1`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 font-semibold ring-1 ring-amber-200 hover:bg-amber-100/50"><Download size={16} />Декларация обр. 1 (EMPL2021.TXT)</a>
             <a href={`/payroll/declarations/files?p=${p}&f=d6`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 font-semibold ring-1 ring-amber-200 hover:bg-amber-100/50"><Download size={16} />Декларация обр. 6 (NRA62007.TXT)</a>

@@ -67,9 +67,7 @@ export default async function Notice({ params, searchParams }: { params: Promise
           </Explain>
           <Card className="p-5">
             <p className="text-sm font-semibold">Файл за НАП</p>
-            <p className="mt-1 text-sm text-slate-600">Подготвен XML с данните. Допълнете кода по НКПД, КИД и ЕКАТТЕ.</p>
-            <a href={`/employees/${e.id}/etz${end ? "?kind=end" : ""}`} className="mt-3 inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Изтегли ЕТЗ (XML)</a>
-            <p className="mt-2 text-xs text-amber-800">Проверете с валидатора на НАП преди подаване. Официалната схема не е сверена.</p>
+            <p className="mt-1 text-sm text-amber-800">Генерирането на ЕТЗ XML е временно спряно: предишният формат не съответства на официалната схема на НАП. Използвайте портала или програмата на НАП.</p>
           </Card>
           <a href="https://portal.nra.bg" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline">Портал на НАП<ExternalLink size={14} /></a>
         </div>
