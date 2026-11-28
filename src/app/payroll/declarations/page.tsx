@@ -30,7 +30,7 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
         action={<div className="flex flex-wrap gap-2"><a href={`/payroll/declarations/export?p=${p}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={18} />Изтегли (Excel)</a>
           <Link href={`/taxes/payment-order?what=payroll&y=${y}&m=${m}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Платежни към НАП</Link></div>} />
       {!d.approved && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">Заплатите за месеца още не са одобрени. Сумите са предварителни.</p>}
-      <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-900 ring-1 ring-rose-200">Файловете са непотвърдени спрямо официалните формати и не са готови за директно подаване. При болничен или отпуск за дете липсва и отделната здравна вноска за съответните дни. Проверете и подгответе декларациите с актуалната програма на НАП и счетоводител.</p>
+      <p className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-900 ring-1 ring-rose-200">Файловете са непотвърдени спрямо официалните формати и не са готови за директно подаване. Отделната здравна основа при болничен или отпуск за дете не се попълва в декларация 1; изчислението на вноската обхваща само някои случаи. Проверете и подгответе декларациите с актуалната програма на НАП и счетоводител.</p>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <Card className="p-5">

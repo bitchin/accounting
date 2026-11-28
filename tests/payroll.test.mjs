@@ -108,6 +108,24 @@ test("болничен: 2 дни от фирмата по 70%, останали�
   assert.equal(l.base, l.gross + l.sickEmployer);
   assert.equal(l.empDoo, Math.round(l.base * Y26.std.employee.doo));
   assert.equal(l.net, l.gross + l.sickEmployer - l.empTotal - l.tax);
+  assert.equal(l.healthLeaveBase, Math.round(62020 * 3 / 21));
+  assert.equal(l.healthLeaveContribution, Math.round(l.healthLeaveBase * 0.048));
+  assert.equal(l.erZo, Math.round(l.base * 0.048) + l.healthLeaveContribution);
+});
+
+test("здравната основа за болничен през юли 2026 използва минимума преди август", () => {
+  const [l] = computeMonth([emp], [{ employee_id: 1, kind: "sick", date_from: "2026-07-06", date_to: "2026-07-10" }], 2026, 7, [], { rates: Y26 });
+  assert.equal(l.healthLeaveBase, Math.round(55066 * 3 / l.workdays));
+});
+
+test("здравна вноска при отпуск за дете е за работодателя и не се удържа от нетото", () => {
+  const leaves = [{ employee_id: 1, kind: "child", sick_reason: "отглеждане на дете до 2 г. (чл. 164)", date_from: "2026-11-01", date_to: "2026-11-30" }];
+  const [l] = computeMonth([emp], leaves, 2026, 11, [], { rates: Y26 });
+  assert.equal(l.healthLeaveBase, 62020);
+  assert.equal(l.healthLeaveContribution, 2977);
+  assert.equal(l.empZo, 0);
+  assert.equal(l.erZo, 2977);
+  assert.equal(l.cost, 2977);
 });
 
 test("роден преди 1960 г. в месечното изчисление", () => {

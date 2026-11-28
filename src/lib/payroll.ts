@@ -207,7 +207,9 @@ const monthRange = (y: number, m: number) => [new Date(Date.UTC(y, m - 1, 1)).to
 export type MonthLine = PayLine & { id: number; name: string; contractType: ContractType; rates: Rates; old: boolean; leaveAvg: number; leaveAdj: number; year: number; notTaxable: number; notInsurable: number; inKind: number; corrections: number; taxAdj: number; contract: number; classPct: number; classYears: number; classAmt: number; bonus: number; deductions: number; advance: number; payable: number;
   workdays: number; worked: number; paidLeave: number; unpaid: number; sick: number; sickEmployer: number; sickNoi: number; note: string;
   /** дни друг платен отпуск, дни за дете (НОИ), неплатен отпуск, зачетен за стаж, МОД за месеца (0 ако не е приложен), предупреждения */
-  otherPaid?: number; child?: number; unpaidStaj?: number; modFloor?: number; warn?: string; telkRelief?: number };
+  otherPaid?: number; child?: number; unpaidStaj?: number; modFloor?: number; warn?: string; telkRelief?: number;
+  /** Отделна здравна вноска по чл. 40, ал. 1, т. 5 ЗЗО (предварителна). */
+  healthLeaveBase?: number; healthLeaveContribution?: number };
 
 /** Години трудов стаж към началото на месеца (стаж преди постъпване + в тази фирма). */
 export function seniorityYears(e: EmpIn, y: number, m: number) {
@@ -236,12 +238,13 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     notYet = Math.max(0, notYet) + after;
     const days: Record<LeaveKind, number> = { paid: 0, other_paid: 0, unpaid: 0, sick: 0, child: 0 };
     const mineLv = leaves.filter((l) => l.employee_id === e.id);
-    let sickEmpDays = 0, unpaidBefore = 0;
+    let sickEmpDays = 0, unpaidBefore = 0, healthChildDays = 0;
     const sickStarts = sickEpisodeStarts(mineLv);
     for (const l of mineLv) {
       const kind: LeaveKind = (l.kind in days ? l.kind : "unpaid") as LeaveKind;
       const a = l.date_from > first ? l.date_from : first, b = l.date_to < last ? l.date_to : last;
       if (a <= b) days[kind] += workdaysBetween(a, b);
+      if (kind === "child" && a <= b && /чл\. 164(?:б|в)?(?:\)|\s|$)/.test(l.sick_reason ?? "")) healthChildDays += workdaysBetween(a, b);
       // Първите работни дни на непрекъснатия период, включително когато започва в предходен месец.
       if (kind === "sick" && !mgmt && employerPaysSick(l.sick_reason))
         sickEmpDays += firstWorkdays(sickStarts.get(l)!, sickEmployerDays(sickStarts.get(l)!)).filter((d) => d >= first && d <= last && d >= l.date_from && d <= l.date_to).length;
@@ -323,12 +326,18 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     if (modApplied) notes.push(`осигуровки върху минималния осигурителен доход ${(modFloor / 100).toFixed(2).replace(".", ",")} €`);
     const hours = e.hours && e.hours > 0 && e.hours < 8 ? e.hours : 8;
     if (!mgmt && e.gross < Math.round((Y.minWage * hours) / 8)) warns.push(`Заплатата по договор е под минималната за ${y} г. (${(Y.minWage / 100).toFixed(2).replace(".", ",")} € при 8 часа)`);
-    const pay = taxAdj ? { ...pay0, tax: pay0.tax + taxAdj, net: pay0.net - taxAdj } : pay0;
+    // Към 2026 г. минимумът за самоосигуряващите се се променя от 1 август.
+    // Други години и договори изискват отделна нормативна настройка и проверка.
+    const healthDays = !mgmt && y === 2026 ? Math.max(0, days.sick - sickEmpDays) + healthChildDays : 0;
+    const selfMin = m < 8 ? 55066 : 62020;
+    const healthLeaveBase = healthDays ? Math.round(selfMin * healthDays / wd) : 0;
+    const healthLeaveContribution = Math.round(healthLeaveBase * rates.employer.zo);
+    const pay = { ...pay0, tax: pay0.tax + taxAdj, net: pay0.net - taxAdj, erZo: pay0.erZo + healthLeaveContribution, erTotal: pay0.erTotal + healthLeaveContribution, cost: pay0.cost + healthLeaveContribution };
     const net = pay.net;
     return { ...pay, gross, net, payable: net - deductions - advance - inKind, id: e.id, name: e.name, contractType: (e.contract_type ?? "labour") as ContractType, rates, old, leaveAvg: Math.round(leaveAvg), leaveAdj, year: y, notTaxable, notInsurable, inKind, corrections, taxAdj,
       contract: e.gross, classPct, classYears, classAmt, bonus, deductions, advance,
       workdays: wd, worked, paidLeave: days.paid, unpaid: days.unpaid, sick: days.sick, sickEmployer, sickNoi: Math.max(0, days.sick - sickEmpDays), note: notes.join(", ") || "пълен месец",
-      otherPaid: days.other_paid, child: days.child, unpaidStaj, modFloor: modApplied ? modFloor : 0, warn: warns.join(". ") || undefined, telkRelief,
+      otherPaid: days.other_paid, child: days.child, unpaidStaj, modFloor: modApplied ? modFloor : 0, warn: warns.join(". ") || undefined, telkRelief, healthLeaveBase, healthLeaveContribution,
       cost: pay.cost };
   });
 }

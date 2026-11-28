@@ -67,7 +67,15 @@ export default async function Notice({ params, searchParams }: { params: Promise
           </Explain>
           <Card className="p-5">
             <p className="text-sm font-semibold">Файл за НАП</p>
-            <p className="mt-1 text-sm text-amber-800">Генерирането на ЕТЗ XML е временно спряно: предишният формат не съответства на официалната схема на НАП. Използвайте портала или програмата на НАП.</p>
+            {end ? <p className="mt-1 text-sm text-amber-800">ЕТЗ за прекратяване още не се генерира. Използвайте портала или програмата на НАП.</p> : <>
+              <p className="mt-1 text-sm text-amber-800">Изготвя се чернова за сключване на трудов договор. Попълнете и сверете данните с договора и актуалните номенклатури; проверете файла с програмата на НАП преди подаване.</p>
+              <form action={`/employees/${e.id}/etz`} method="post" className="mt-3 space-y-2">
+                {[["first", "Име", ""], ["middle", "Презиме (ако има)", ""], ["last", "Фамилия", ""], ["contract_type", "Код основание на договора (3 цифри)", ""], ["nkpd", "НКПД (8 цифри)", ""], ["kid", "КИД (4 цифри)", ""], ["ekatte", "ЕКАТТЕ (5 цифри)", ""], ["hours_code", "Код за работно време", ""], ["hours", "Работни часове", String(e.hours)], ["leave", "Уговорен годишен отпуск, дни", String(e.leave_per_year)], ["salary", "Основна заплата, евро", (e.gross / 100).toFixed(2)]].map(([name, label, value]) => <label key={name} className="block text-xs">{label}<input name={name} defaultValue={value} required={name !== "middle"} className={input + " mt-1"} /></label>)}
+                <label className="block text-xs">Дата на сключване<DateInput name="contract_date" required className={input + " mt-1"} /></label>
+                <label className="block text-xs">Начало на изпълнение<DateInput name="start_date" required defaultValue={e.start_date} className={input + " mt-1"} /></label>
+                <button className="h-10 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200">Изтегли чернова (XML)</button>
+              </form>
+            </>}
           </Card>
           <a href="https://portal.nra.bg" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700 hover:underline">Портал на НАП<ExternalLink size={14} /></a>
         </div>
