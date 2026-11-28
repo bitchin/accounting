@@ -9,6 +9,8 @@ type Q = Pick<PGlite, "query">;
 
 export type SaleRow = {
   seq: number; docType: string; number: string; date: string; partyId: string; partyName: string; description: string; invoiceId: number;
+  /** Анулиран документ: стои в дневника с нулеви суми, за да няма пропуск в номерацията. */
+  annulled?: boolean;
   c10: number; c20: number; c11: number; c21: number; c12: number; c22: number; c13: number; c24: number; c14: number; c15: number; c16: number; c19: number;
 };
 export type PurchaseRow = {
@@ -102,6 +104,9 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
     for (const l of linesOf(r)) { s.c12 += l.net; s.c22 += l.vat; }
     sales.push(s);
   }
+  // Анулираните през месеца издадени документи: в дневника с празни суми (номерът е зает) [lgr, nap-specs.md 1.6]
+  const { rows: ann } = await pg.query<Inv>(`${SEL} where i.kind='out' and i.annulled_at is not null and i.date between $1 and $2 order by i.date, i.id`, [first, lastD]);
+  for (const r of ann) sales.push({ seq: 0, ...base(r, CODE[r.doc_type], r.number), ...zero, description: "АНУЛИРАН", annulled: true });
   for (const s of sales) { s.c10 = s.c11 + s.c12 + s.c13 + s.c14 + s.c15 + s.c16; s.c20 = s.c21 + s.c22 + s.c24; }
   sales.sort((a, b) => a.date.localeCompare(b.date) || a.invoiceId - b.invoiceId).forEach((s, i) => { s.seq = i + 1; });
 

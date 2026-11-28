@@ -10,6 +10,8 @@ import { closeVatMonth, payVat } from "@/lib/actions";
 import { reopenVat } from "@/lib/edit-actions";
 import Notice from "@/components/Notice";
 import ReasonForm from "@/components/ReasonForm";
+import FileCheck from "@/components/FileCheck";
+import { buildVatFiles } from "@/lib/nap-vat-build";
 import { declDiff, vatFilings } from "@/lib/vat-filings";
 import { db } from "@/lib/db";
 import RowMenu from "@/components/RowMenu";
@@ -64,6 +66,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
   // заплатите за месеца се осчетоводяват с последния ден: ако не са одобрени, заключването ще ги спре
   const payrollPending = (await pg.query("select 1 from employees where start_date <= $1 and (end_date is null or end_date >= $2) limit 1", [lastDay, `${pkey}-01`])).rows.length > 0
     && !(await pg.query("select 1 from payroll_runs where year=$1 and month=$2 and approved_at is not null", [y, m])).rows.length;
+  const check = v.monthEnded || v.sales.length || v.purchases.length ? (await buildVatFiles(pg, y, m, NOW.date)).issues : null;
   const lockedUntil = (await pg.query<{ d: string | null }>("select to_char(locked_until, 'YYYY-MM-DD') d from settings where id=1")).rows[0]?.d ?? null;
 
   const steps = [
@@ -189,7 +192,8 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
           <a href={`/vat/files?y=${y}&m=${m}&f=zip`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-700"><Download size={16} />Всички файлове (ZIP)</a>
           {(["deklar", "prodagbi", "pokupki", ...(v.vies.length ? ["vies"] : [])] as const).map((f) => <a key={f} href={`/vat/files?y=${y}&m=${m}&f=${f}`} className="inline-flex h-10 items-center rounded-xl bg-white px-3.5 font-medium ring-1 ring-slate-200 hover:bg-slate-50">{f.toUpperCase()}.TXT</a>)}
         </div>
-        <p className="mt-2 text-xs text-amber-800">Преди първото подаване проверете файловете с безплатната програма на НАП „Дневници по ЗДДС“. Форматът е сверен с публични описания, не с официалния текст.</p>
+        {check && <FileCheck issues={check} what="файловете за месеца" />}
+        <p className="mt-2 text-xs text-amber-800">Преди първото подаване проверете файловете и с безплатната програма на НАП „Дневници по ЗДДС“. Форматът е сверен с публични описания, не с официалния текст.</p>
       </Card>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-xl bg-slate-200/60 p-1">
@@ -215,7 +219,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
         </Card>
       )}
 
-      {tab === "sales" && <Journal rows={v.sales.map((r) => ({ ...r, base: r.c10, vat: r.c20, note: [r.docType === "03" && "кредитно известие", r.docType === "02" && "дебитно известие", r.docType === "09" && "протокол, самоначисляване", r.c15 && "ВОД 0%", r.c14 && "износ 0%", r.c16 && "0%", r.c13 && "9%", r.c19 && "освободена", r.c11 && "20%"].filter(Boolean).join(" · ") }))} empty="Няма издадени фактури за месеца." />}
+      {tab === "sales" && <Journal rows={v.sales.map((r) => ({ ...r, base: r.c10, vat: r.c20, note: [r.annulled && "анулиран, без суми", r.docType === "03" && "кредитно известие", r.docType === "02" && "дебитно известие", r.docType === "09" && "протокол, самоначисляване", r.c15 && "ВОД 0%", r.c14 && "износ 0%", r.c16 && "0%", r.c13 && "9%", r.c19 && "освободена", r.c11 && "20%"].filter(Boolean).join(" · ") }))} empty="Няма издадени фактури за месеца." />}
       {tab === "purchases" && <Journal rows={v.purchases.map((r) => ({ ...r, base: r.c30 + r.c31 + r.c32, vat: r.c41 + r.c42, note: [r.docType === "03" && "кредитно известие", r.docType === "02" && "дебитно известие", r.docType === "09" && "протокол", r.docType === "07" && "внос (митническа декларация)", r.cash && "платена част (касова отчетност)", r.c42 ? `частичен кредит, коеф. ${v.coef.toFixed(2).replace(".", ",")}` : r.c41 ? "с право на приспадане" : "без ДДС"].filter(Boolean).join(" · ") }))} empty="Няма получени фактури за месеца." />}
       {tab === "vies" && (v.vies.length ? (
         <Card className="divide-y divide-slate-100">

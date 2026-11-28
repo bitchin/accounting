@@ -73,7 +73,7 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
       I(from), I(to), "0", "0", "0", "0", "0", "0", "0", "0",
       T(`${String(Math.min(99, daysIns)).padStart(2, "0")}${mg ? "00" : `8${Math.min(9, e.hours)}`}`),
       I(l.worked + l.paidLeave), I(l.sick), "0", "0", I(l.unpaid), I(sickEmp),
-      I(mg ? 0 : (l.worked + l.paidLeave) * e.hours), "0" /* 27 часове извънреден труд */, T((nkpd.get(l.id) ?? "").slice(0, 4)) /* 28 НКПД група */, T(codes.kid) /* 29 КИД */, "0", T(""),
+      I(mg ? 0 : (l.worked + l.paidLeave) * e.hours), "0" /* 27 часове извънреден труд */, ((nkpd.get(l.id) ?? "").replace(/\D/g, "").slice(0, 4) || "0") /* 28 НКПД група: число, без кавички [nap-specs 2.2] */, T(codes.kid) /* 29 КИД */, "0", T(""),
       M(0), M(0), M(l.base),
       P(R.employer.doo), P(R.employee.doo), P(R.employer.zo), P(R.employee.zo), P(R.employer.tzpb),
       M(0), M(0), P(R.employer.dzpo), P(R.employee.dzpo), M(0), M(0),

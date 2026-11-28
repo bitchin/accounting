@@ -96,10 +96,17 @@ async function init(id: string) {
     const d = c.demo ? DEMO_COMPANY : { ...EMPTY_COMPANY, name: c.name, eik: c.eik };
     await pg.query("insert into settings (id, name, eik, vat_no, vat_registered, address, manager, owner, iban, bank, accountant) values (1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
       [d.name, d.eik, d.vat_no, d.vat_registered, d.address, d.manager, d.owner, d.iban, d.bank, d.accountant]);
+    if (c.demo) {
+      // примерни кодове за файловете към НАП (VIES иска ЕГН на подаващия)
+      const { ensureNapCodes } = await import("./nap-codes");
+      await ensureNapCodes(pg);
+      await pg.query("update settings set manager_egn=$1, city=$2, postcode=$3, kid=$4, ekatte=$5 where id=1", [DEMO_MANAGER_EGN, "Кюстендил", "2500", "1083", "41112"]);
+    }
   }
   return pg;
 }
 
+const DEMO_MANAGER_EGN = "8001015503";
 const EMPTY_COMPANY = { name: "", eik: "", vat_no: "", vat_registered: false, address: "", manager: "", owner: "", iban: "", bank: "", accountant: "" };
 const DEMO_COMPANY = { name: "Слънчеви Ябълки ООД", eik: "205123456", vat_no: "BG205123456", vat_registered: true, address: "гр. Кюстендил, ул. Овощна 12", manager: "Пламен Петров", owner: "Пламен", iban: "BG80BNBG96611020345678", bank: "Примерна банка АД", accountant: "" };
 
@@ -530,9 +537,9 @@ async function seed(pg: PGlite) {
 
     const emp = async (name: string, egn: string, role: string, start: string, gross: number) =>
       (await t.query<{ id: number }>("insert into employees (name, egn, role, start_date, gross) values ($1,$2,$3,$4,$5) returning id", [name, egn, role, start, gross])).rows[0].id;
-    const m = await emp("Мария Иванова", "8507154432", "Управител производство", "2023-03-01", 260000);
-    await emp("Петър Димитров", "9011203321", "Шофьор-доставчик", "2024-06-15", 165000);
-    const e = await emp("Елена Стоянова", "9302081198", "Технолог", "2025-01-10", 210000);
+    const m = await emp("Мария Иванова", "8507154438", "Управител производство", "2023-03-01", 260000);
+    await emp("Петър Димитров", "9011203325", "Шофьор-доставчик", "2024-06-15", 165000);
+    const e = await emp("Елена Стоянова", "9302081190", "Технолог", "2025-01-10", 210000);
     await emp("Георги Николов", "9204121234", "Работник в цеха", "2026-12-01", 125000);
     await t.query("update employees set notified_at = start_date - 1 where start_date <= '2026-11-27'");
     await t.query("insert into leaves (employee_id, kind, date_from, date_to, note, sheet_no, sick_reason) values ($1,'sick','2026-11-24','2026-11-26','Е-болничен от НОИ','Е20263318807','общо заболяване')", [m]);
@@ -543,7 +550,7 @@ async function seed(pg: PGlite) {
     await t.query("update employees set iban=$2 where id=$1", [e, "BG20UNCR70001523456781"]);
     await t.query("update employees set iban='BG67STSA93000023456782' where name='Петър Димитров'");
     await t.query("insert into pay_items (employee_id, year, month, kind, amount, note) values ($1,2026,11,'bonus',15000,'Премия за изпълнен план')", [e]);
-    const civ = (await t.query<{ id: number }>("insert into civil_contracts (name, egn, description, date, amount, insured) values ('Иван Петков','7803124456','Ремонт на хладилната камера','2026-11-18',60000,true) returning id")).rows[0].id;
+    const civ = (await t.query<{ id: number }>("insert into civil_contracts (name, egn, description, date, amount, insured) values ('Иван Петков','7803124455','Ремонт на хладилната камера','2026-11-18',60000,true) returning id")).rows[0].id;
     await postCivil(t, civ);
     await t.query("insert into leaves (employee_id, kind, date_from, date_to, note) values ($1,'paid','2026-08-10','2026-08-21','Лятна почивка')", [m]);
     await t.query("insert into leaves (employee_id, kind, date_from, date_to, note) values ($1,'paid','2026-11-23','2026-11-27','')", [e]);

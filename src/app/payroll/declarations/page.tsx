@@ -7,6 +7,9 @@ import { NOW } from "@/lib/queries";
 import { db } from "@/lib/db";
 import { correctionsFor } from "@/lib/payroll-ext";
 import { longDate, money, monthName } from "@/lib/format";
+import { payrollFiles } from "@/lib/nap-payroll-files";
+import { checkPayrollFiles, type Issue } from "@/lib/nap-check";
+import FileCheck from "@/components/FileCheck";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +20,9 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
   const p = `${y}-${String(m).padStart(2, "0")}`;
   const d = await declarations(y, m);
   const corr = await correctionsFor(await db(), y, m);
+  let check: Issue[] | null = null;
+  try { const f = await payrollFiles(y, m); if (f.count) check = checkPayrollFiles(f, y, m); }
+  catch (e) { check = [{ file: "обр. 1", level: "error", msg: e instanceof Error ? e.message : String(e) }]; }
   return (
     <>
       <Link href={`/payroll?p=${p}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Заплати</Link>
@@ -73,7 +79,8 @@ export default async function Declarations({ searchParams }: { searchParams: Pro
             <a href={`/payroll/declarations/files?p=${p}&f=d1`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 font-semibold ring-1 ring-amber-200 hover:bg-amber-100/50"><Download size={16} />Декларация обр. 1 (EMPL2021.TXT)</a>
             <a href={`/payroll/declarations/files?p=${p}&f=d6`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 font-semibold ring-1 ring-amber-200 hover:bg-amber-100/50"><Download size={16} />Декларация обр. 6 (NRA62007.TXT)</a>
           </div>
-          <p className="mt-2 text-xs">Преди подаване проверете файловете с безплатната програма на НАП за декларации обр. 1 и 6. Кодовете по НКПД и КИД не се пазят в програмата и трябва да се допълнят там. Форматът е сверен с публични описания, не с официалната спецификация.</p>
+          {check && <FileCheck issues={check} what="двата файла" />}
+          <p className="mt-2 text-xs">Преди първото подаване проверете файловете и с безплатната програма на НАП за декларации обр. 1 и 6. Кодовете по НКПД и КИД се взимат от данните на служителите и фирмата. Форматът е сверен с публични описания, не с официалната спецификация.</p>
         </div>
       </div>
     </>
