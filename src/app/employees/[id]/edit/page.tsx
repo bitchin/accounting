@@ -8,7 +8,7 @@ import { getEmployee } from "@/lib/queries";
 import { db } from "@/lib/db";
 import { ensureTimesheet } from "@/lib/timesheet";
 import { ensureNapCodes } from "@/lib/nap-codes";
-import { empExtra, positions, salaryHistory } from "@/lib/payroll-ext";
+import { empExtra, ensurePayrollExt, positions, salaryHistory } from "@/lib/payroll-ext";
 import MonthInput from "@/components/MonthInput";
 import { money, todayIso } from "@/lib/format";
 import { CONTRACT_TYPES } from "@/lib/payroll";
@@ -25,7 +25,8 @@ export default async function EditEmployee({ params, searchParams }: { params: P
   const pg = await db();
   await ensureTimesheet(pg);
   await ensureNapCodes(pg);
-  const extra = (await pg.query<{ email: string | null; nkpd: string | null }>("select email, nkpd from employees where id=$1", [e.id])).rows[0];
+  await ensurePayrollExt(pg);
+  const extra = (await pg.query<{ email: string | null; nkpd: string | null; telk_from: string | null; telk_to: string | null }>("select email, nkpd, telk_from::text, telk_to::text from employees where id=$1", [e.id])).rows[0];
   const email = extra?.email ?? "", nkpd = extra?.nkpd ?? "";
   const [ex, pos, hist] = await Promise.all([empExtra(pg), positions(pg), salaryHistory(pg, e.id)]);
   const ct = ex.get(e.id)?.contract_type ?? "labour", posId = ex.get(e.id)?.position_id ?? "";
@@ -77,6 +78,11 @@ export default async function EditEmployee({ params, searchParams }: { params: P
             <p className="-mt-2 text-xs text-slate-500">Допълнителното възнаграждение за стаж е поне 0,6% от заплатата за всяка година трудов стаж. Пише се в трудовата книжка.</p>
             <div><label className="mb-1.5 block text-sm font-medium">IBAN за заплатата</label><input name="iban" defaultValue={e.iban ?? ""} placeholder="BG.." className={input} /></div>
             <div><label className="mb-1.5 block text-sm font-medium">Код по НКПД на длъжността</label><input name="nkpd" defaultValue={nkpd} inputMode="numeric" placeholder="напр. 75141001" className={input} /><p className="mt-1 text-xs text-slate-500">8 цифри от Националната класификация на професиите. Нужен е за трудовия договор и Декларация 1.</p></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><label className="mb-1.5 block text-sm font-medium">ТЕЛК 50% и повече: от</label><DateInput name="telk_from" defaultValue={extra?.telk_from ?? ""} className={input} /></div>
+              <div><label className="mb-1.5 block text-sm font-medium">до (празно = пожизнено)</label><DateInput name="telk_to" defaultValue={extra?.telk_to ?? ""} className={input} /></div>
+            </div>
+            <p className="-mt-2 text-xs text-slate-500">Попълнете само ако служителят е подал декларация за облекчението по чл. 18 ЗДДФЛ при вас. Данъкът се намалява всеки месец.</p>
             <div><label className="mb-1.5 block text-sm font-medium">Имейл за фишовете</label><input name="email" type="email" defaultValue={email} placeholder="ime@primer.bg" className={input} /></div>
             <button className="h-11 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white hover:bg-emerald-700">Запази промените</button>
           </form>

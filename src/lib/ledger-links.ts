@@ -9,6 +9,7 @@ export function sourceHref(docType: string, docId: number | null, entryId: numbe
     case "depr": return "/assets";
     case "asset": case "asset_out": return `/assets/${docId}`;
     case "opening": return "/ledger/opening";
+    case "trip": return `/payroll/trips/${docId}`;
     default: return `/ledger/entry/${entryId}`;
   }
 }

@@ -2,7 +2,7 @@
 import {
   AlarmClock, Archive, FileCode2, KeyRound, ArrowLeftRight, BarChart3, BookOpen, Boxes, Bug, Building2, CalendarClock, Camera, Coins, FileSignature, FileText,
   BellRing, History, Home, ListChecks, Inbox, Landmark, Lock, Package, Percent, Receipt, Scale, Settings, ShieldCheck, Sparkles, Upload, UserCog, Users, Wallet,
-  ClipboardCheck, Wrench, type LucideIcon,
+  ClipboardCheck, Gavel, Plane, Wrench, type LucideIcon,
 } from "lucide-react";
 
 /** acc: функция за счетоводителя (скрита в опростения режим); vat: само за регистрирани по ДДС. */
@@ -46,6 +46,8 @@ export const NAV: NavGroup[] = [
       { href: "/payroll", label: "Заплати", text: "Изчисляване, одобряване и плащане за месеца", icon: Wallet, main: true },
       { href: "/payroll/payslips", label: "Фишове", text: "Фишове за заплатата по имейл или за печат", icon: Receipt },
       { href: "/civil", label: "Граждански договори", text: "Хонорари за конкретна работа", icon: FileSignature },
+      { href: "/payroll/trips", label: "Командировки", text: "Заповед, дневни, аванс и отчет", icon: Plane },
+      { href: "/payroll/garnishments", label: "Запори", text: "Запорни съобщения и удръжки по чл. 446 ГПК", icon: Gavel, acc: true },
       { href: "/payroll/items", label: "Видове начисления", text: "Свои начисления и удръжки, ваучери за храна, групово въвеждане", icon: Wallet, acc: true },
       { href: "/payroll/rates", label: "Ставки по години", text: "Осигуровки, таван и минимална заплата за всяка година, ТЗПБ", icon: Wallet, acc: true },
       { href: "/payroll/staff", label: "Щатно разписание", text: "Длъжности, бройки, НКПД и заплати", icon: Users, acc: true },

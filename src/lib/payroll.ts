@@ -17,6 +17,8 @@ export type YearRates = {
   incomeTax: number;
   /** Минимален осигурителен доход (МОД) по квалификационни групи по НКПД ("1"–"9") за основната дейност на фирмата, центове. */
   mod?: Record<string, number>;
+  /** Месечно облекчение за лица с ТЕЛК 50% и повече (чл. 18 ЗДДФЛ: 7 920 лв. годишно = 337,45 € на месец), центове. */
+  telkMonthly?: number;
   verified: boolean;      // проверени ли са от счетоводител
   note?: string;
 };
@@ -79,7 +81,7 @@ const r = (n: number) => Math.round(n);
 export const MANAGEMENT_RATES: Rates = ratesForPerson(CUR, { management: true });
 
 /** Части от брутото, които не са осигурителен доход (notInsurable) или не са облагаем доход (notTaxable). */
-export type PayOpts = { notInsurable?: number; notTaxable?: number; rates?: Rates; max?: number; min?: number; incomeTax?: number; extra?: Partial<Record<"empDoo" | "empDzpo" | "empZo" | "erDoo" | "erTzpb" | "erDzpo" | "erZo", number>> };
+export type PayOpts = { notInsurable?: number; notTaxable?: number; taxRelief?: number; rates?: Rates; max?: number; min?: number; incomeTax?: number; extra?: Partial<Record<"empDoo" | "empDzpo" | "empZo" | "erDoo" | "erTzpb" | "erDzpo" | "erZo", number>> };
 
 export function calcPay(gross: number, o: PayOpts = {}): PayLine {
   const R = o.rates ?? RATES, x = o.extra ?? {};
@@ -88,7 +90,7 @@ export function calcPay(gross: number, o: PayOpts = {}): PayLine {
   const base = Math.max(0, Math.min(Math.max(gross - (o.notInsurable ?? 0), o.min ?? 0), max));
   const empDoo = r(base * R.employee.doo) + (x.empDoo ?? 0), empDzpo = r(base * R.employee.dzpo) + (x.empDzpo ?? 0), empZo = r(base * R.employee.zo) + (x.empZo ?? 0);
   const empTotal = empDoo + empDzpo + empZo;
-  const tax = Math.max(0, r((gross - (o.notTaxable ?? 0) - empTotal) * (o.incomeTax ?? RATES.incomeTax)));
+  const tax = Math.max(0, r((gross - (o.notTaxable ?? 0) - empTotal - (o.taxRelief ?? 0)) * (o.incomeTax ?? RATES.incomeTax)));
   const net = gross - empTotal - tax;
   const erDoo = r(base * R.employer.doo) + (x.erDoo ?? 0), erTzpb = r(base * R.employer.tzpb) + (x.erTzpb ?? 0), erDzpo = r(base * R.employer.dzpo) + (x.erDzpo ?? 0), erZo = r(base * R.employer.zo) + (x.erZo ?? 0);
   const erTotal = erDoo + erTzpb + erDzpo + erZo;
@@ -100,7 +102,9 @@ export function calcPay(gross: number, o: PayOpts = {}): PayLine {
 export type ContractType = "labour" | "management" | "self";
 export const CONTRACT_TYPES: Record<ContractType, string> = { labour: "Трудов договор", management: "Договор за управление и контрол", self: "Самоосигуряващ се (без заплата)" };
 export type EmpIn = { id: number; name: string; egn?: string | null; gross: number; start_date: string; end_date?: string | null; prior_months?: number; class_pct?: number; contract_type?: ContractType | null;
-  nkpd?: string | null; hours?: number | null };
+  nkpd?: string | null; hours?: number | null; telk_from?: string | null; telk_to?: string | null };
+/** Облекчение по чл. 18 ЗДДФЛ, ако няма записано за годината. ЗА ПРОВЕРКА: сумата в евро след смяната на валутата. */
+export const TELK_MONTHLY_DEFAULT = 33745;
 /** Вноските, които корекция за минал месец добавя към осигуровките (разликата спрямо вече декларираното). */
 export type CorrDelta = NonNullable<PayOpts["extra"]>;
 /**
@@ -193,7 +197,7 @@ const monthRange = (y: number, m: number) => [new Date(Date.UTC(y, m - 1, 1)).to
 export type MonthLine = PayLine & { id: number; name: string; contractType: ContractType; rates: Rates; old: boolean; leaveAvg: number; leaveAdj: number; year: number; notTaxable: number; notInsurable: number; inKind: number; corrections: number; taxAdj: number; contract: number; classPct: number; classYears: number; classAmt: number; bonus: number; deductions: number; advance: number; payable: number;
   workdays: number; worked: number; paidLeave: number; unpaid: number; sick: number; sickEmployer: number; sickNoi: number; note: string;
   /** дни друг платен отпуск, дни за дете (НОИ), неплатен отпуск, зачетен за стаж, МОД за месеца (0 ако не е приложен), предупреждения */
-  otherPaid?: number; child?: number; unpaidStaj?: number; modFloor?: number; warn?: string };
+  otherPaid?: number; child?: number; unpaidStaj?: number; modFloor?: number; warn?: string; telkRelief?: number };
 
 /** Години трудов стаж към началото на месеца (стаж преди постъпване + в тази фирма). */
 export function seniorityYears(e: EmpIn, y: number, m: number) {
@@ -299,7 +303,11 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     const modMonth = Math.max(Y.minWage, (group && Y.mod?.[group]) || 0);
     const insDays = worked + paidAll;
     const modFloor = insDays > 0 ? Math.round((modMonth * insDays) / wd) : 0;
-    const pay0 = calcPay(gross, { notInsurable, notTaxable, rates, extra, max: Y.maxInsurable, min: modFloor, incomeTax: Y.incomeTax });
+    // ТЕЛК 50%+: облекчението се прилага всеки месец, ако решението важи през месеца и служителят е подал декларация (чл. 18, ал. 3)
+    const telk = e.telk_from && e.telk_from <= last && (!e.telk_to || e.telk_to >= first);
+    const telkRelief = telk ? Math.min(Y.telkMonthly ?? TELK_MONTHLY_DEFAULT, Math.max(0, gross - notTaxable)) : 0;
+    if (telkRelief) notes.push("данъчно облекчение ТЕЛК");
+    const pay0 = calcPay(gross, { notInsurable, notTaxable, taxRelief: telkRelief, rates, extra, max: Y.maxInsurable, min: modFloor, incomeTax: Y.incomeTax });
     const modApplied = pay0.base > Math.min(Math.max(0, gross - notInsurable), Y.maxInsurable);
     if (modApplied) notes.push(`осигуровки върху минималния осигурителен доход ${(modFloor / 100).toFixed(2).replace(".", ",")} €`);
     const hours = e.hours && e.hours > 0 && e.hours < 8 ? e.hours : 8;
@@ -309,7 +317,7 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     return { ...pay, net, payable: net - deductions - advance - inKind, id: e.id, name: e.name, contractType: (e.contract_type ?? "labour") as ContractType, rates, old, leaveAvg: Math.round(leaveAvg), leaveAdj, year: y, notTaxable, notInsurable, inKind, corrections, taxAdj,
       contract: e.gross, classPct, classYears, classAmt, bonus, deductions, advance,
       workdays: wd, worked, paidLeave: days.paid, unpaid: days.unpaid, sick: days.sick, sickEmployer, sickNoi: Math.max(0, days.sick - sickEmpDays), note: notes.join(", ") || "пълен месец",
-      otherPaid: days.other_paid, child: days.child, unpaidStaj, modFloor: modApplied ? modFloor : 0, warn: warns.join(". ") || undefined,
+      otherPaid: days.other_paid, child: days.child, unpaidStaj, modFloor: modApplied ? modFloor : 0, warn: warns.join(". ") || undefined, telkRelief,
       cost: pay.cost + sickEmployer };
   });
 }

@@ -205,3 +205,30 @@ test("окончателен разчет: предложени суми", () =>
   assert.equal(s["222-1"], 200000);
   assert.equal(s["222-3"], 1200000);
 });
+
+import { garnishLimit, splitGarnish, tripCost } from "../src/lib/payroll-more.ts";
+test("запор по чл. 446 ГПК", () => {
+  const mw = 62020;
+  assert.equal(garnishLimit(50000, mw, false), 5000);            // до МРЗ: 1/10
+  assert.equal(garnishLimit(50000, mw, true), 2500);             // с деца: 1/20
+  assert.equal(garnishLimit(100000, mw, false), 33333);          // до 2 МРЗ: 1/3
+  assert.equal(garnishLimit(200000, mw, false), 100000);         // до 4 МРЗ: 1/2
+  assert.equal(garnishLimit(300000, mw, false), 300000 - 4 * mw + 4 * mw / 2); // над 4 МРЗ
+  const list = [
+    { id: 1, kind: "alimony", monthly: 20000, total: 0, withheld: 0, active: true, received: "2026-01-01", children: false },
+    { id: 2, kind: "general", monthly: 0, total: 10000, withheld: 0, active: true, received: "2026-02-01", children: false },
+    { id: 3, kind: "general", monthly: 0, total: 99999, withheld: 0, active: true, received: "2026-03-01", children: false },
+  ];
+  // нетно 1 200 €: издръжка 200 €, остават 1 000 € -> лимит 1/3 = 333,33 €; първият запор взема 100 €, вторият 233,33 €
+  assert.deepEqual(splitGarnish(120000, mw, list), [{ id: 1, amount: 20000 }, { id: 2, amount: 10000 }, { id: 3, amount: 23333 }]);
+});
+test("командировка: дневни и общо", () => {
+  assert.deepEqual(tripCost({ days: 3, daily_rate: 2045, lodging: 12000, travel: 5000, other: 0 }), { perDiem: 6135, total: 23135 });
+});
+test("ТЕЛК: месечно облекчение намалява данъка", () => {
+  const [l] = computeMonth([{ ...emp, telk_from: "2025-01-01" }], [], 2026, 11, [], { rates: Y26 });
+  assert.equal(l.telkRelief, 33745);
+  assert.equal(l.tax, Math.round((200000 - l.empTotal - 33745) * 0.1));
+  const [n] = computeMonth([{ ...emp, telk_from: "2025-01-01", telk_to: "2026-10-31" }], [], 2026, 11, [], { rates: Y26 });
+  assert.equal(n.telkRelief, 0);
+});

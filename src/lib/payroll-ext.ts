@@ -7,6 +7,8 @@ type Q = Pick<PGlite, "query">;
 
 export const PAYROLL_EXT_DDL = `
 alter table employees add column if not exists nkpd text;
+alter table employees add column if not exists telk_from date;
+alter table employees add column if not exists telk_to date;
 alter table employees add column if not exists contract_type text not null default 'labour';
 alter table employees add column if not exists position_id int;
 create table if not exists pay_item_types (id serial primary key, name text not null, kind text not null default 'earning',
@@ -64,7 +66,7 @@ export async function payItemTypes(pg: Q, all = false): Promise<PayItemType[]> {
 }
 
 const ITEM_COLS = "id, employee_id, year, month, kind, amount, note, payment_id, type_id, taxable, insurable, exempt, in_kind, tax_adj, for_year, for_month";
-const EMP_COLS = "id, name, egn, gross, start_date::text, end_date::text, prior_months, class_pct::float class_pct, contract_type, nkpd, hours";
+const EMP_COLS = "id, name, egn, gross, start_date::text, end_date::text, prior_months, class_pct::float class_pct, contract_type, nkpd, hours, telk_from::text, telk_to::text";
 const CONTRIB = ["empDoo", "empDzpo", "empZo", "erDoo", "erTzpb", "erDzpo", "erZo"] as const;
 
 /** Вноските за месец F с дадени начисления (корекциите за F се смятат като обикновени начисления на F). */

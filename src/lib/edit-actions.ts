@@ -249,6 +249,9 @@ export async function updateEmployee(fd: FormData) {
   await ensureNapCodes(pg);
   await pg.query("update employees set nkpd=$2 where id=$1", [id, nkpd || null]);
   await ensurePayrollExt(pg);
+  const tf = str(fd.get("telk_from")) || null, tt = str(fd.get("telk_to")) || null;
+  if (tf && tt && tt < tf) back(`/employees/${id}/edit`, "Крайната дата на ТЕЛК е преди началната.");
+  await pg.query("update employees set telk_from=$2, telk_to=$3 where id=$1", [id, tf, tf ? tt : null]);
   const ct = str(fd.get("contract_type"));
   if (["labour", "management", "self"].includes(ct)) await pg.query("update employees set contract_type=$2, position_id=$3 where id=$1", [id, ct, Number(fd.get("position_id")) || null]);
   await audit(pg, "update", "employee", id, { name: str(fd.get("name")), gross });
