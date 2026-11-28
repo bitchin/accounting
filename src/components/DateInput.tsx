@@ -35,6 +35,7 @@ export function parseBgDate(s: string, ref = todayIso()): string | null {
   else if (/^\d{8}$/.test(t)) { d = +t.slice(0, 2); m = +t.slice(2, 4); y = +t.slice(4); }
   else return null;
   if (y < 100) y += 2000;
+  if (!(y >= 1900 && y <= 2100)) return null; // напр. залепен текст „26.11.202628“ иначе чупи календара
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (!(m >= 1 && m <= 12 && d >= 1) || dt.getUTCMonth() !== m - 1) return null;
   return isoOf(y, m - 1, d);
