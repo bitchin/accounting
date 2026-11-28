@@ -3,9 +3,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hasRole, requireRole } from "./access";
 import { audit, db, lockedUntil } from "./db";
+import { safeLocalPath } from "./security-policy";
 
 const back = (url: string, q: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}${q}`);
-const safe = (u: string) => (u.startsWith("/") && !u.startsWith("//") ? u : "/settings");
+const safe = (u: string) => safeLocalPath(u, "/settings");
 
 /** Заключва периода до дата (включително): записи с дата до нея не може да се добавят, променят или трият. */
 export async function lockPeriod(fd: FormData) {

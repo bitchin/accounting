@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireRole } from "./access";
+import { isLocalPath } from "./security-policy";
 
 // Общата част на /pdf и /docx: проверка на достъпа и адреса, име на файла, грешка на разбираем език.
 
@@ -20,7 +21,7 @@ export async function exportPage(req: NextRequest, kind: keyof typeof KINDS, ren
   const k = KINDS[kind];
   try { await requireRole("viewer"); } catch (e) { return new NextResponse((e as Error).message, { status: 403 }); }
   const p = req.nextUrl.searchParams.get("p") ?? "";
-  if (!p.startsWith("/") || p.startsWith("//") || p.startsWith("/pdf") || p.startsWith("/docx") || p.startsWith("/api/")) return new NextResponse("Невалиден адрес.", { status: 400 });
+  if (!isLocalPath(p) || p.startsWith("/pdf") || p.startsWith("/docx") || p.startsWith("/api/")) return new NextResponse("Невалиден адрес.", { status: 400 });
   const name = safeName(req.nextUrl.searchParams.get("name") ?? p.split("?")[0].split("/").filter(Boolean).join("-"), kind);
   // към същия процес: локален адрес и порт, за да не зависим от името в браузъра
   const port = req.nextUrl.port || process.env.PORT || "3000";

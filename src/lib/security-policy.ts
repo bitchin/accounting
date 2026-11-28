@@ -10,6 +10,9 @@ export function hasCompanyRole(user: { admin?: boolean; roles: Record<string, Co
 export function canResetUserPassword(actor: { admin?: boolean }) {
   return actor.admin === true;
 }
-export function safeLocalPath(value: string) {
-  return value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : "/";
+export function isLocalPath(value: string) {
+  return value.startsWith("/") && !value.startsWith("//") && !/[\\\u0000-\u001f\u007f]/.test(value);
+}
+export function safeLocalPath(value: string, fallback = "/") {
+  return isLocalPath(value) ? value : fallback;
 }

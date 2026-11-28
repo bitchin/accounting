@@ -5,13 +5,14 @@ import { redirect } from "next/navigation";
 import { audit, db } from "./db";
 import { ensurePayrollExt } from "./payroll-ext";
 import { annualTax } from "./payroll-annual";
+import { safeLocalPath } from "./security-policy";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const cents = (v: FormDataEntryValue | null) => Math.round(parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) * 100) || 0;
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
 const done = (url: string): never => { revalidatePath("/", "layout"); redirect(url); };
 const back = (url: string, err: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
-const safe = (u: string, d: string) => (u.startsWith("/") && !u.startsWith("//") ? u : d);
+const safe = safeLocalPath;
 
 async function pgx() { const pg = await db(); await ensurePayrollExt(pg); return pg; }
 async function isApproved(y: number, m: number) {

@@ -19,7 +19,7 @@ test("само главният собственик може да задава 
 
 test("пренасочването не приема външни адреси", () => {
   assert.equal(safeLocalPath("/payroll?x=1"), "/payroll?x=1");
-  for (const s of ["//example.org", "/\\example.org", "https://example.org"]) assert.equal(safeLocalPath(s), "/");
+  for (const s of ["//example.org", "/\\example.org", "/\t/example.org", "https://example.org"]) assert.equal(safeLocalPath(s), "/");
 });
 
 test("подписана сесия се отхвърля при подмяна или изтичане", async () => {

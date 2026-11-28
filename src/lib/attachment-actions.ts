@@ -7,10 +7,11 @@ import { requireRole } from "./access";
 import { audit, db } from "./db";
 import { ensureInbox } from "./inbox";
 import { companyDir, ensureAttachments, isEntity, MAX_ATTACHMENT, saveAttachment } from "./attachments";
+import { safeLocalPath } from "./security-policy";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 /** Връщане само към вътрешна страница. */
-const safeBack = (v: FormDataEntryValue | null) => { const s = str(v); return s.startsWith("/") && !s.startsWith("//") ? s : "/"; };
+const safeBack = (v: FormDataEntryValue | null) => safeLocalPath(str(v));
 const withQ = (url: string, q: string) => {
   const [base, hash] = url.split("#");
   return `${base}${base.includes("?") ? "&" : "?"}${q}${hash ? `#${hash}` : ""}`;

@@ -5,6 +5,7 @@ import { input } from "@/lib/styles";
 import { authDisabled, getUser, hasUsers } from "@/lib/auth";
 import { login } from "@/lib/auth-actions";
 import { AuthBox } from "@/components/AuthBox";
+import { safeLocalPath } from "@/lib/security-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   if (authDisabled()) redirect("/");
   if (!hasUsers()) redirect("/setup");
   const sp = await searchParams;
-  if (await getUser()) redirect(sp.next?.startsWith("/") ? sp.next : "/");
+  if (await getUser()) redirect(safeLocalPath(sp.next ?? "/"));
   return (
     <AuthBox title="Вход" subtitle="Влезте с потребителското си име и парола">
       <Notice err={sp.err} />

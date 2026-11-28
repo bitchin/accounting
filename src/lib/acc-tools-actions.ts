@@ -8,12 +8,13 @@ import { assertOpen, audit, db, lockedUntil, post, vatLocked } from "./db";
 import { stornoLines, transferLines, type StornoMode } from "./acc-core";
 import { bulkFind, EDITABLE_TYPES, ensureAccTools, entryParty, type BulkFilter } from "./acc-tools";
 import { userMessage } from "./user-error";
+import { safeLocalPath } from "./security-policy";
 
 type Tx = Pick<Transaction, "query">;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const toCents = (v: string) => Math.round(parseFloat(String(v || "0").replace(/\s/g, "").replace(",", ".")) * 100);
-const safe = (u: string, dflt: string) => (u.startsWith("/") && !u.startsWith("//") ? u : dflt);
+const safe = safeLocalPath;
 const go = (url: string, q: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}${q}`);
 const msg = (e: unknown) => userMessage((e as { digest?: string }).digest) ?? (e as Error).message;
 const dmy = (d: string) => d.split("-").reverse().join(".");

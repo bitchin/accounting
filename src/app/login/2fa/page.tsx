@@ -6,13 +6,14 @@ import { input } from "@/lib/styles";
 import { authDisabled, PENDING_COOKIE, readPending } from "@/lib/auth";
 import { login2fa } from "@/lib/auth-actions";
 import { AuthBox } from "@/components/AuthBox";
+import { safeLocalPath } from "@/lib/security-policy";
 
 export const dynamic = "force-dynamic";
 
 export default async function Login2fa({ searchParams }: { searchParams: Promise<{ err?: string; next?: string }> }) {
   if (authDisabled()) redirect("/");
   const sp = await searchParams;
-  const next = sp.next?.startsWith("/") && !sp.next.startsWith("//") ? sp.next : "/";
+  const next = safeLocalPath(sp.next ?? "/");
   if (!(await readPending((await cookies()).get(PENDING_COOKIE)?.value)))
     redirect(`/login?next=${encodeURIComponent(next)}&err=${encodeURIComponent("Времето за кода изтече. Влезте отново.")}`);
   return (

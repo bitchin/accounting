@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { audit, createPayment, db, payPayroll } from "./db";
 import { SETTLEMENT } from "./final-settlement";
 import { ensurePayrollExt } from "./payroll-ext";
+import { safeLocalPath } from "./security-policy";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const ym = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}`;
@@ -107,7 +108,7 @@ export async function markNoiSent(fd: FormData) {
   const id = Number(fd.get("id")), emp = Number(fd.get("employee_id"));
   await pg.query("update leaves set noi_sent = case when noi_sent is null then $2::date else null end where id=$1 and kind='sick'", [id, str(fd.get("date")) || new Date().toISOString().slice(0, 10)]);
   const ret = str(fd.get("return"));
-  done(ret.startsWith("/") ? ret : `/employees/${emp}`);
+  done(safeLocalPath(ret, `/employees/${emp}`));
 }
 
 export async function saveSickIssueDate(fd: FormData) {

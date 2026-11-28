@@ -6,6 +6,7 @@ import { activeCompanyId, audit, db, listCompanies } from "./db";
 import { completeTask, ensureTasks, notices, type Repeat } from "./tasks";
 import { digestText } from "./reminders";
 import { mailConfigured, sendMail } from "./mail";
+import { isLocalPath, safeLocalPath } from "./security-policy";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const REPEATS: Repeat[] = ["none", "weekly", "monthly", "quarterly", "yearly"];
@@ -19,7 +20,7 @@ function read(fd: FormData) {
   const repeat = (REPEATS.includes(str(fd.get("repeat")) as Repeat) ? str(fd.get("repeat")) : "none") as Repeat;
   const remind = Math.max(0, Math.min(60, Number(fd.get("remind_days")) || 0));
   const href = str(fd.get("href"));
-  return { title: title.slice(0, 200), note: str(fd.get("note")).slice(0, 1000), due, repeat, remind, href: href.startsWith("/") ? href : "" };
+  return { title: title.slice(0, 200), note: str(fd.get("note")).slice(0, 1000), due, repeat, remind, href: isLocalPath(href) ? href : "" };
 }
 
 export async function saveTask(fd: FormData) {
@@ -39,7 +40,7 @@ export async function doneTask(fd: FormData) {
   await completeTask(pg, Number(fd.get("id")));
   const next = str(fd.get("next"));
   revalidatePath("/", "layout");
-  redirect(next.startsWith("/") ? next : "/tasks?done=1");
+  redirect(safeLocalPath(next, "/tasks?done=1"));
 }
 
 export async function reopenTask(fd: FormData) {
