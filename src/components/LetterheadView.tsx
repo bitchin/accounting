@@ -88,7 +88,7 @@ const cssStr = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').
 export function LetterheadPageStyle({ v }: { v: LetterheadView }) {
   const line = footerLine(v);
   const color = validColor(v.color);
-  const box = `font-family: var(--font-inter), system-ui, sans-serif; font-size: 7.5pt; color: #64748b; vertical-align: top; padding-top: 4mm;`;
+  const box = `font-family: var(--font-main), system-ui, sans-serif; font-size: 7.5pt; color: #64748b; vertical-align: top; padding-top: 4mm;`;
   const css = `@page { margin: 16mm 15mm 18mm 15mm;
   @bottom-left { content: ${cssStr(line)}; ${box} border-top: 0.6pt solid ${color}; }
   ${v.show.pages ? `@bottom-right { content: "Стр. " counter(page) " от " counter(pages); ${box} border-top: 0.6pt solid ${color}; white-space: nowrap; }` : ""}

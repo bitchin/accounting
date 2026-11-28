@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-main);
   --color-brand-50: #ecfdf5;
   --color-brand-100: #d1fae5;
   --color-brand-500: #10b981;
@@ -18,8 +18,9 @@ body {
     #f5f7fa;
   background-attachment: fixed;
   color: #0f172a;
-  font-family: var(--font-inter), system-ui, sans-serif;
-  font-feature-settings: "tnum" 1;
+  font-family: var(--font-main), system-ui, sans-serif;
+  /* еднакво широки цифри в таблиците; обичайните (не българските ръкописни) форми на буквите в Montserrat */
+  font-feature-settings: "tnum" 1, "locl" 0;
 }
 
 /* Печат и PDF: само документът, на лист A4 */

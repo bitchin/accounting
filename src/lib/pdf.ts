@@ -70,8 +70,20 @@ export async function withPrintPage<T>(origin: string, path: string, cookies: { 
   }
 }
 
+const SHEET_PX = 680; // ширина на текста върху A4 (210 − 2×15 mm) при 96 точки на инч
+
 /** Страницата като PDF (A4, печатните стилове; полетата и колонтитулът на бланката идват от @page). */
 export function renderPdf(origin: string, path: string, cookies: { name: string; value: string }[]) {
-  return withPrintPage(origin, path, cookies, (page) =>
-    page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, margin: { top: "16mm", bottom: "16mm", left: "15mm", right: "15mm" } }));
+  return withPrintPage(origin, path, cookies, async (page) => {
+    // широка таблица (много колони) не бива да се реже вдясно: тогава целият лист се смалява, докато се събере
+    // (при по-широк лист някои таблици минават на по-едър шрифт, затова се мери няколко пъти)
+    let scale = 1;
+    for (let i = 0; i < 4 && scale > 0.5; i++) {
+      await page.setViewportSize({ width: Math.round(SHEET_PX / scale), height: 1100 });
+      const wide = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll("table")].map((t) => t.scrollWidth)));
+      if (wide <= SHEET_PX / scale + 1) break;
+      scale = Math.max(0.5, Math.floor((SHEET_PX / wide) * 100) / 100);
+    }
+    return page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, scale, margin: { top: "16mm", bottom: "16mm", left: "15mm", right: "15mm" } });
+  });
 }

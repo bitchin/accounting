@@ -1,8 +1,10 @@
 import "server-only";
 import {
   AlignmentType, BorderStyle, LineRuleType, Document, Footer, ImageRun, Packer, PageNumber, Paragraph, ShadingType, Table, TableCell, TableLayoutType,
-  TableRow, TabStopType, TextRun, VerticalAlign, WidthType, type IBorderOptions, type ParagraphChild,
+  TableRow, TabStopType, TextRun, VerticalAlign, WidthType, CharacterSet, type IBorderOptions, type IPropertiesOptions, type ParagraphChild,
 } from "docx";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { withPrintPage } from "./pdf";
 import { extractDoc, type Block, type Border, type Cell, type DocModel, type Para, type Run } from "./doc-extract";
 import { letterheadView } from "./letterhead";
@@ -11,7 +13,20 @@ import { footerLine, validColor } from "./letterhead-types";
 // Word (.docx) от същата страница, която се печата: браузърът без прозорец я отваря в печатен изглед,
 // extractDoc я превръща в абзаци и таблици, а пакетът docx пише файла. На сървъра не трябва нищо допълнително.
 
-const FONT = "Arial";                  // има го навсякъде и е с кирилица (Inter обикновено липсва в Word)
+// Montserrat се вгражда във файла (само латиница и кирилица, ~250 KB), за да изглежда като PDF-а и на компютър без този шрифт.
+// Ако файловете липсват, документът пак се прави, а Word показва най-близкия шрифт без засечки.
+const FONT = "Montserrat";
+const FONT_DIR = join(process.cwd(), "public", "fonts", "montserrat");
+type FontOptions = NonNullable<IPropertiesOptions["fonts"]>[number];
+let fontCache: FontOptions[] | null = null;
+async function embeddedFonts(): Promise<FontOptions[]> {
+  if (fontCache) return fontCache;
+  try {
+    const [data, bold, italic, boldItalic] = await Promise.all(["Regular", "Bold", "Italic", "BoldItalic"].map((w) => readFile(join(FONT_DIR, `Montserrat-${w}.ttf`))));
+    fontCache = [{ name: FONT, data, bold, italic, boldItalic, characterSet: CharacterSet.ANSI }];
+  } catch { fontCache = []; }
+  return fontCache;
+}
 const PAGE_W = 11906, MARGIN_X = 850, MARGIN_TOP = 907, MARGIN_BOTTOM = 1020; // A4, 15/16/18 mm в twips
 const CONTENT_W = PAGE_W - 2 * MARGIN_X;
 const tw = (px: number) => Math.max(0, Math.round(px * 15));
@@ -110,6 +125,7 @@ export async function buildDocx(model: DocModel, footer?: { text: string; pages:
   }) : undefined;
   const doc = new Document({
     creator: "Счетоводство",
+    fonts: await embeddedFonts(),
     styles: { default: { document: { run: { font: FONT, size: 21 } } } },
     sections: [{
       properties: { page: { size: { width: PAGE_W, height: 16838 }, margin: { top: MARGIN_TOP, bottom: MARGIN_BOTTOM, left: MARGIN_X, right: MARGIN_X, footer: 420 } } },

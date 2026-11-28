@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Montserrat } from "next/font/google";
 import "./globals.css";
 import AppShell from "@/components/AppShell";
 import { notices } from "@/lib/tasks";
@@ -11,7 +11,8 @@ import { activeCompanyId, allowedCompanies, db } from "@/lib/db";
 import { autoBackup } from "@/lib/backup";
 import { isAccountantMode } from "@/lib/access";
 
-const inter = Inter({ subsets: ["latin", "cyrillic"], variable: "--font-inter" });
+// Montserrat с кирилица; next/font го сваля при build и го сервира от самата програма (и PDF-ите от сървъра го ползват)
+const font = Montserrat({ subsets: ["latin", "cyrillic"], variable: "--font-main", display: "swap" });
 
 export const metadata: Metadata = { title: "Счетоводство", description: "Счетоводство и заплати без счетоводни познания", manifest: "/manifest.webmanifest",
   icons: { icon: "/icon-192.png", apple: "/apple-touch-icon.png" }, appleWebApp: { capable: true, title: "Счетоводство", statusBarStyle: "default" } };
@@ -42,7 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 function Html({ children }: { children: React.ReactNode }) {
   return (
     <html lang="bg">
-      <body className={`${inter.variable} antialiased`}><ErrorReporter /><PwaRegister />{children}</body>
+      <body className={`${font.variable} antialiased`}><ErrorReporter /><PwaRegister />{children}</body>
     </html>
   );
 }
