@@ -8,6 +8,7 @@ import { ApiError } from "./api-invoices";
 import { allow, lockedFor, noteFail } from "./rate-limit";
 import { userMessage } from "./user-error";
 import { logError } from "./errlog";
+import { finishIdempotency, reserveIdempotency } from "./api-idempotency";
 
 export type ApiCtx = { pg: PGlite; key: ApiKey; companyId: string; body: Buffer; req: NextRequest; source: string };
 
@@ -36,11 +37,10 @@ export async function withApi(req: NextRequest, scope: "read" | "write", fn: (c:
   if (idem && idem.length > 200) return apiError(422, "validation", "Idempotency-Key е до 200 знака.");
   const reqHash = idem ? createHash("sha256").update(req.method + " " + req.nextUrl.pathname + req.nextUrl.search + "\n").update(body).digest("hex") : "";
   if (idem) {
-    const old = (await v.pg.query<{ req_hash: string; status: number; body: unknown }>("select req_hash, status, body from api_idem where key_id=$1 and idem=$2", [v.key.id, idem])).rows[0];
-    if (old) {
-      if (old.req_hash !== reqHash) return apiError(422, "idempotency_mismatch", "Същата Idempotency-Key е използвана с различна заявка.");
-      return json(old.body, old.status, { "idempotent-replay": "true" });
-    }
+    const reservation = await reserveIdempotency(v.pg, v.key.id, idem, reqHash);
+    if (reservation.kind === "mismatch") return apiError(422, "idempotency_mismatch", "Същата Idempotency-Key е използвана с различна заявка.");
+    if (reservation.kind === "pending") return apiError(409, "idempotency_pending", "Заявката се обработва или резултатът ѝ е неизвестен. Проверете резултата преди повторен опит.");
+    if (reservation.kind === "replay") return json(reservation.body, reservation.status, { "idempotent-replay": "true" });
   }
   let res: NextResponse;
   try {
@@ -58,8 +58,8 @@ export async function withApi(req: NextRequest, scope: "read" | "write", fn: (c:
   }
   if (idem && res.status < 500 && (res.headers.get("content-type") ?? "").includes("json")) {
     const text = await res.clone().text();
-    await v.pg.query("insert into api_idem (key_id, idem, req_hash, status, body) values ($1,$2,$3,$4,$5) on conflict do nothing", [v.key.id, idem, reqHash, res.status, text]);
-    await v.pg.query("delete from api_idem where created_at < now() - interval '30 days'");
+    await finishIdempotency(v.pg, v.key.id, idem, res.status, text);
+    await v.pg.query("delete from api_idem where status <> 0 and created_at < now() - interval '30 days'");
   }
   return res;
 }

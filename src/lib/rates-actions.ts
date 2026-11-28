@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "./access";
 import { audit, db } from "./db";
-import { ensurePayrollExt } from "./payroll-ext";
+import { ensurePayrollExt, rateOverrides } from "./payroll-ext";
 import { ratesFor, type YearRates } from "./payroll";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -20,7 +20,8 @@ export async function saveYearRates(fd: FormData) {
   const { user } = await requireRole("accountant");
   const y = Number(fd.get("year"));
   if (!(y >= 2020 && y <= 2100)) back(new Date().getFullYear(), `err=${encodeURIComponent("Невалидна година.")}`);
-  const cur = ratesFor(y);
+  const pg = await db();
+  const cur = ratesFor(y, await rateOverrides(pg));
   const v = {
     std: { employee: { doo: pct(fd, "s_e_doo"), dzpo: pct(fd, "s_e_dzpo"), zo: pct(fd, "s_e_zo") }, employer: { doo: pct(fd, "s_r_doo"), tzpb: cur.std.employer.tzpb, dzpo: pct(fd, "s_r_dzpo"), zo: pct(fd, "s_r_zo") } },
     old: { employee: { doo: pct(fd, "o_e_doo"), dzpo: 0, zo: pct(fd, "o_e_zo") }, employer: { doo: pct(fd, "o_r_doo"), tzpb: cur.old.employer.tzpb, dzpo: 0, zo: pct(fd, "o_r_zo") } },
@@ -39,7 +40,6 @@ export async function saveYearRates(fd: FormData) {
     mod[g] = c;
   }
   const data: YearRates = { ...cur, ...v, mod: Object.keys(mod).length ? mod : undefined, year: y, maxInsurable, minWage, incomeTax: cur.incomeTax, verified: fd.get("verified") === "on", note: str(fd.get("note")).slice(0, 300) || undefined };
-  const pg = await db();
   await ensurePayrollExt(pg);
   await pg.query("insert into payroll_rates (year, data, updated_by) values ($1,$2,$3) on conflict (year) do update set data=excluded.data, updated_at=now(), updated_by=excluded.updated_by",
     [y, JSON.stringify(data), user.username]);

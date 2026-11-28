@@ -51,6 +51,7 @@ export const openApi = {
         responses: {
           "201": { description: "Създадена", content: { "application/json": { schema: inv } } },
           "200": { description: "Вече съществува (същия external_id или Idempotency-Key)", content: { "application/json": { schema: inv } } },
+          "409": { description: "Конфликт или заявка със същия Idempotency-Key се обработва/е с неизвестен резултат. Проверете резултата преди нов опит." },
           "202": { description: "Е-фактурата е приета в „Получени“ и чака преглед" },
           "409": { description: "Дублиран номер или приключен месец", content: { "application/json": { schema: err } } },
           ...errors,

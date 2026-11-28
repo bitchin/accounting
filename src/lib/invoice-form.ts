@@ -35,6 +35,7 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
   let number = str(fd.get("number"));
   if (kind === "out" && !number) number = existing?.number ?? await nextDocNumber(t);
   if (!number) return { err: "Въведете номера на документа." };
+  if (kind === "out" && !/^\d{1,10}$/.test(number)) return { err: "Номерът на издадения документ трябва да е до 10 цифри." };
   if (kind === "out" && /^\d+$/.test(number)) number = number.padStart(10, "0");
   if (await duplicateNumber(t, kind, number, partyId, existing?.id)) return { err: kind === "out" ? `Вече има издаден документ с номер ${number}.` : `От този доставчик вече има въведена фактура с номер ${number}.` };
 

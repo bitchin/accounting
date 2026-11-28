@@ -30,11 +30,8 @@ export const DEFAULT_YEAR_RATES: Record<number, YearRates> = {
   2026: { year: 2026, std: STD, old: OLD, unemployment: { employee: 0.004, employer: 0.006 }, maxInsurable: 211164, minWage: 62020, incomeTax: 0.1, verified: false,
     note: "Максималният осигурителен доход е взет от 2025 г. Проверете стойността по ЗБДОО за 2026 г." },
 };
-const g = globalThis as unknown as { __rateOverrides?: Record<number, YearRates> };
-/** Записаните в базата промени на ставките (зареждат се от loadPayrollInputs). */
-export function setRateOverrides(o: Record<number, YearRates>) { g.__rateOverrides = o; }
 /** Ставките за годината: записаните в базата, иначе вградените, иначе тези на последната известна година. */
-export function ratesFor(year: number, overrides: Record<number, YearRates> | undefined = g.__rateOverrides): YearRates {
+export function ratesFor(year: number, overrides: Record<number, YearRates> = {}): YearRates {
   if (overrides?.[year]) return overrides[year];
   if (DEFAULT_YEAR_RATES[year]) return DEFAULT_YEAR_RATES[year];
   const known = Object.keys(DEFAULT_YEAR_RATES).map(Number).sort();
@@ -118,15 +115,15 @@ export type PayItem = { id?: number; employee_id: number; year: number; month: n
   type_id?: number | null; taxable?: boolean | null; insurable?: boolean | null; exempt?: number | null; in_kind?: boolean | null; tax_adj?: boolean | null;
   for_year?: number | null; for_month?: number | null; corr?: CorrDelta | null };
 export const ITEM_KINDS = { bonus: "Бонус / премия", deduction: "Удръжка (запор, щета и др.)", advance: "Аванс" } as const;
-/** Първите 3 работни дни болничен (общо заболяване) се плащат от работодателя, 70% (чл. 40, ал. 5 КСО). */
-export const SICK_EMPLOYER_DAYS = 3;
+/** Брой дни според началото на непрекъснатата неработоспособност. */
+export const sickEmployerDays = (from: string) => from < "2024-01-01" ? 3 : 2;
 
 /**
  * Видове отсъствия.
  * - paid: платен годишен отпуск (чл. 155 КТ), плаща фирмата по средното възнаграждение (чл. 177).
  * - other_paid: друг платен отпуск, който не намалява годишния (чл. 157 – сватба, кръводаряване, смърт на близък, съд; чл. 169 – учебен).
  * - unpaid: неплатен отпуск (чл. 160). До 30 работни дни в годината се зачитат за стаж без вноски, над тях не.
- * - sick: болничен лист. Причината решава кой плаща: при общо заболяване (и карантина) първите 3 работни дни от всеки лист плаща
+ * - sick: болничен лист. Причината решава кой плаща: при общо заболяване (и карантина) първите дни плаща
  *   фирмата (70%), останалите НОИ. При трудова злополука, професионална болест, гледане на болен, бременност и раждане плаща НОИ от първия ден.
  * - child: отпуск за отглеждане на дете до 2 г. (чл. 164), за бащата при раждане (чл. 163, ал. 8), при осиновяване. Плаща НОИ.
  */
@@ -135,12 +132,12 @@ export const LEAVE_KINDS: Record<LeaveKind, { label: string; short: string; tone
   paid: { label: "Платен годишен отпуск", short: "Платен отпуск", tone: "amber", payer: "Плаща фирмата по средното дневно брутно (чл. 177 КТ)." },
   other_paid: { label: "Друг платен отпуск (чл. 157, чл. 169 КТ)", short: "Друг платен", tone: "sky", payer: "Плаща фирмата по средното дневно брутно. Не намалява годишния отпуск." },
   unpaid: { label: "Неплатен отпуск", short: "Неплатен", tone: "slate", payer: "Не се плаща. До 30 работни дни в годината се зачитат за стаж." },
-  sick: { label: "Болничен лист", short: "Болничен", tone: "red", payer: "При общо заболяване първите 3 работни дни плаща фирмата (70%), после НОИ. При другите причини плаща НОИ от първия ден." },
+  sick: { label: "Болничен лист", short: "Болничен", tone: "red", payer: "При общо заболяване първите 2 работни дни плаща фирмата (70%) при приложимите условия. За болнични преди 2024 г. се прилага предишното правило." },
   child: { label: "Отпуск за дете (чл. 164, чл. 163, ал. 8 КТ)", short: "За дете", tone: "violet", payer: "Плаща НОИ. Фирмата не начислява заплата за тези дни." },
 };
 export const SICK_REASONS = ["общо заболяване", "карантина", "трудова злополука", "професионална болест", "гледане на болен член от семейството", "бременност и раждане"];
 export const CHILD_REASONS = ["отглеждане на дете до 2 г. (чл. 164)", "баща при раждане на дете (чл. 163, ал. 8)", "баща до 8 г. на детето (чл. 164в)", "осиновяване (чл. 164б)"];
-/** При кои причини първите 3 дни плаща работодателят. ПРЕДПОЛОЖЕНИЕ за карантината (по режима на общото заболяване). */
+/** При кои причини плаща работодателят. ПРЕДПОЛОЖЕНИЕ за карантината (по режима на общото заболяване). */
 export const employerPaysSick = (reason?: string | null) => !reason || reason === "общо заболяване" || reason === "карантина";
 export type LeaveIn = { employee_id: number; kind: LeaveKind; date_from: string; date_to: string; sick_reason?: string | null };
 /** Първите n работни дни от датата нататък. */
@@ -227,13 +224,22 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     const days: Record<LeaveKind, number> = { paid: 0, other_paid: 0, unpaid: 0, sick: 0, child: 0 };
     const mineLv = leaves.filter((l) => l.employee_id === e.id);
     let sickEmpDays = 0, unpaidBefore = 0;
+    const sickLeaves = mineLv.filter((l) => l.kind === "sick").sort((a, b) => a.date_from.localeCompare(b.date_from));
+    const sickStarts = new Map<LeaveIn, string>();
+    let episodeStart = "", episodeEnd = "";
+    for (const l of sickLeaves) {
+      const next = episodeEnd ? new Date(new Date(episodeEnd + "T00:00:00Z").getTime() + 864e5).toISOString().slice(0, 10) : "";
+      if (!episodeEnd || l.date_from > next) { episodeStart = l.date_from; episodeEnd = l.date_to; }
+      else if (l.date_to > episodeEnd) episodeEnd = l.date_to;
+      sickStarts.set(l, episodeStart);
+    }
     for (const l of mineLv) {
       const kind: LeaveKind = (l.kind in days ? l.kind : "unpaid") as LeaveKind;
       const a = l.date_from > first ? l.date_from : first, b = l.date_to < last ? l.date_to : last;
       if (a <= b) days[kind] += workdaysBetween(a, b);
-      // първите 3 работни дни от всеки болничен лист при общо заболяване (може да започва в предходния месец)
+      // Първите работни дни на непрекъснатия период, включително когато започва в предходен месец.
       if (kind === "sick" && !mgmt && employerPaysSick(l.sick_reason))
-        sickEmpDays += firstWorkdays(l.date_from, SICK_EMPLOYER_DAYS).filter((d) => d >= first && d <= last && d <= l.date_to).length;
+        sickEmpDays += firstWorkdays(sickStarts.get(l)!, sickEmployerDays(sickStarts.get(l)!)).filter((d) => d >= first && d <= last && d >= l.date_from && d <= l.date_to).length;
       // неплатен отпуск по-рано в годината (за лимита от 30 дни, зачитани за стаж)
       if (kind === "unpaid") {
         const ys = `${y}-01-01`, before = new Date(new Date(first + "T00:00:00Z").getTime() - 864e5).toISOString().slice(0, 10);
@@ -249,7 +255,7 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     const classAmt = Math.round((e.gross * classPct * classYears) / 100);
     const base = e.gross + classAmt;
     const daily = base / wd;
-    // болничните за сметка на работодателя не са облагаем и осигурителен доход
+    // Възнаграждението е осигурителен доход, но не е облагаем доход по ЗДДФЛ.
     const sickEmployer = Math.round(daily * 0.7 * sickEmpDays);
     const mine = items.filter((i) => i.employee_id === e.id && i.year === y && i.month === m);
     const earn = mine.filter((i) => i.kind === "bonus");
@@ -301,23 +307,23 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     // пропорционално на дните с вноски (отработени и платен отпуск). ЗА ПРОВЕРКА: при непълно работно време не се намалява по часове.
     const group = mgmt ? "1" : (e.nkpd ?? "").replace(/\D/g, "").slice(0, 1);
     const modMonth = Math.max(Y.minWage, (group && Y.mod?.[group]) || 0);
-    const insDays = worked + paidAll;
+    const insDays = worked + paidAll + sickEmpDays;
     const modFloor = insDays > 0 ? Math.round((modMonth * insDays) / wd) : 0;
     // ТЕЛК 50%+: облекчението се прилага всеки месец, ако решението важи през месеца и служителят е подал декларация (чл. 18, ал. 3)
     const telk = e.telk_from && e.telk_from <= last && (!e.telk_to || e.telk_to >= first);
     const telkRelief = telk ? Math.min(Y.telkMonthly ?? TELK_MONTHLY_DEFAULT, Math.max(0, gross - notTaxable)) : 0;
     if (telkRelief) notes.push("данъчно облекчение ТЕЛК");
-    const pay0 = calcPay(gross, { notInsurable, notTaxable, taxRelief: telkRelief, rates, extra, max: Y.maxInsurable, min: modFloor, incomeTax: Y.incomeTax });
-    const modApplied = pay0.base > Math.min(Math.max(0, gross - notInsurable), Y.maxInsurable);
+    const pay0 = calcPay(gross + sickEmployer, { notInsurable, notTaxable: notTaxable + sickEmployer, taxRelief: telkRelief, rates, extra, max: Y.maxInsurable, min: modFloor, incomeTax: Y.incomeTax });
+    const modApplied = pay0.base > Math.min(Math.max(0, gross + sickEmployer - notInsurable), Y.maxInsurable);
     if (modApplied) notes.push(`осигуровки върху минималния осигурителен доход ${(modFloor / 100).toFixed(2).replace(".", ",")} €`);
     const hours = e.hours && e.hours > 0 && e.hours < 8 ? e.hours : 8;
     if (!mgmt && e.gross < Math.round((Y.minWage * hours) / 8)) warns.push(`Заплатата по договор е под минималната за ${y} г. (${(Y.minWage / 100).toFixed(2).replace(".", ",")} € при 8 часа)`);
     const pay = taxAdj ? { ...pay0, tax: pay0.tax + taxAdj, net: pay0.net - taxAdj } : pay0;
-    const net = pay.net + sickEmployer;
-    return { ...pay, net, payable: net - deductions - advance - inKind, id: e.id, name: e.name, contractType: (e.contract_type ?? "labour") as ContractType, rates, old, leaveAvg: Math.round(leaveAvg), leaveAdj, year: y, notTaxable, notInsurable, inKind, corrections, taxAdj,
+    const net = pay.net;
+    return { ...pay, gross, net, payable: net - deductions - advance - inKind, id: e.id, name: e.name, contractType: (e.contract_type ?? "labour") as ContractType, rates, old, leaveAvg: Math.round(leaveAvg), leaveAdj, year: y, notTaxable, notInsurable, inKind, corrections, taxAdj,
       contract: e.gross, classPct, classYears, classAmt, bonus, deductions, advance,
       workdays: wd, worked, paidLeave: days.paid, unpaid: days.unpaid, sick: days.sick, sickEmployer, sickNoi: Math.max(0, days.sick - sickEmpDays), note: notes.join(", ") || "пълен месец",
       otherPaid: days.other_paid, child: days.child, unpaidStaj, modFloor: modApplied ? modFloor : 0, warn: warns.join(". ") || undefined, telkRelief,
-      cost: pay.cost + sickEmployer };
+      cost: pay.cost };
   });
 }

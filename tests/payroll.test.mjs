@@ -100,11 +100,14 @@ test("платен отпуск по средно възнаграждение (
   assert.equal(l2.gross, 200000);
 });
 
-test("болничен: 3 дни от фирмата по 70%, останалите от НОИ", () => {
+test("болничен: 2 дни от фирмата по 70%, останалите от НОИ", () => {
   const [l] = computeMonth([emp], [{ employee_id: 1, kind: "sick", date_from: "2026-11-02", date_to: "2026-11-06" }], 2026, 11, [], { rates: Y26 });
   assert.equal(l.sick, 5);
-  assert.equal(l.sickEmployer, Math.round((200000 / 21) * 0.7 * 3));
-  assert.equal(l.sickNoi, 2);
+  assert.equal(l.sickEmployer, Math.round((200000 / 21) * 0.7 * 2));
+  assert.equal(l.sickNoi, 3);
+  assert.equal(l.base, l.gross + l.sickEmployer);
+  assert.equal(l.empDoo, Math.round(l.base * Y26.std.employee.doo));
+  assert.equal(l.net, l.gross + l.sickEmployer - l.empTotal - l.tax);
 });
 
 test("роден преди 1960 г. в месечното изчисление", () => {
@@ -125,17 +128,24 @@ test("болничен при трудова злополука: НОИ плащ
   assert.equal(l.sickNoi, 5);
 });
 
-test("болничен от предходния месец: фирмата плаща само първите 3 дни на листа", () => {
+test("болничен от предходния месец и два отделни периода", () => {
   // лист от 29.10 (чт) до 04.11: 29 и 30.10 са в октомври, в ноември остава 1 ден за сметка на фирмата (02.11)
   const lv = [{ employee_id: 1, kind: "sick", sick_reason: "общо заболяване", date_from: "2026-10-29", date_to: "2026-11-04" }];
   const [l] = computeMonth([emp], lv, 2026, 11, [], { rates: Y26 });
   assert.equal(l.sick, 3);
-  assert.equal(l.sickEmployer, Math.round((200000 / 21) * 0.7 * 1));
+  assert.equal(l.sickEmployer, 0);
   // два листа в един месец: по 3 дни за всеки
   const two = [{ employee_id: 1, kind: "sick", date_from: "2026-11-02", date_to: "2026-11-04" }, { employee_id: 1, kind: "sick", date_from: "2026-11-16", date_to: "2026-11-20" }];
   const [l2] = computeMonth([emp], two, 2026, 11, [], { rates: Y26 });
-  assert.equal(l2.sickNoi, 2);
-  assert.equal(l2.sickEmployer, Math.round((200000 / 21) * 0.7 * 6));
+  assert.equal(l2.sickNoi, 4);
+  assert.equal(l2.sickEmployer, Math.round((200000 / 21) * 0.7 * 4));
+});
+
+test("продължение на болничен не започва нов период за работодателя", () => {
+  const lv = [{ employee_id: 1, kind: "sick", date_from: "2026-11-02", date_to: "2026-11-04" }, { employee_id: 1, kind: "sick", date_from: "2026-11-05", date_to: "2026-11-06" }];
+  const [l] = computeMonth([emp], lv, 2026, 11, [], { rates: Y26 });
+  assert.equal(l.sickNoi, 3);
+  assert.equal(l.sickEmployer, Math.round((200000 / 21) * 0.7 * 2));
 });
 
 test("отпуск за дете: без заплата за дните, в отделно поле", () => {

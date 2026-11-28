@@ -110,6 +110,7 @@ export async function createMove(t: Tx, v: MoveIn): Promise<number> {
         await add(l.itemId, v.warehouseId, diff, -amount);
         gl.push(["609", amount, 0], [acc(l.itemId), 0, amount]);
       } else {
+        if (!(avg > 0)) throw new StockError(`За „${items.get(l.itemId)!.name}“ няма налична оценка. Въведете доставка с обоснована цена преди инвентаризацията.`);
         const amount = Math.round(avg * diff);
         await add(l.itemId, v.warehouseId, diff, amount);
         if (amount) gl.push([acc(l.itemId), amount, 0], ["709", 0, amount]);

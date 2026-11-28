@@ -3,7 +3,7 @@ import "server-only";
 // НЕПОТВЪРДЕНО: официалните XML схеми на НОИ (Schemas_082022.zip) и номенклатурите (XLS 03/2024) не бяха достъпни.
 // CSV и XML тук са помощни: CSV за ръчно въвеждане в портала на НОИ, XML е чернова без официални имена на елементи.
 import { db } from "./db";
-import { SICK_EMPLOYER_DAYS, workdaysBetween } from "./payroll";
+import { employerPaysSick, sickEmployerDays, workdaysBetween } from "./payroll";
 import { ddmmyyyy } from "./nap-common";
 
 export type Pril9Row = {
@@ -21,7 +21,7 @@ export async function pril9Rows(id?: number): Promise<{ company: { eik: string; 
   return {
     company,
     rows: r.map((l) => {
-      const wd = workdaysBetween(l.date_from, l.date_to), emp = Math.min(SICK_EMPLOYER_DAYS, wd);
+      const wd = workdaysBetween(l.date_from, l.date_to), emp = employerPaysSick(l.sick_reason) ? Math.min(sickEmployerDays(l.date_from), wd) : 0;
       return {
         leaveId: l.id, employeeId: l.employee_id, name: l.name, egn: l.egn, sheetNo: l.sheet_no ?? "", from: l.date_from, to: l.date_to, reason: l.sick_reason ?? "общо заболяване",
         workdays: wd, employerDays: emp, noiDays: wd - emp, hours: l.hours, iban: l.iban ?? "", seniorityMonths: (l.prior_months ?? 0) + months(l.start_date, l.date_from), noiSent: l.noi_sent,

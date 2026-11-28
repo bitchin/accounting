@@ -1,7 +1,7 @@
 // Разширения на ТРЗ: видове договори, свои начисления/удръжки, корекции за минал период, щатно разписание, самоосигуряващи се.
 // Без "server-only", за да се ползва от db.ts и от проверочни скриптове.
 import type { PGlite } from "@electric-sql/pglite";
-import { computeMonth, DEFAULT_YEAR_RATES, RATES, ratesFor, setRateOverrides, type CorrDelta, type EmpIn, type LeaveIn, type MonthLine, type MonthOpts, type PayItem, type YearRates } from "./payroll";
+import { computeMonth, DEFAULT_YEAR_RATES, RATES, ratesFor, type CorrDelta, type EmpIn, type LeaveIn, type MonthLine, type MonthOpts, type PayItem, type YearRates } from "./payroll";
 
 type Q = Pick<PGlite, "query">;
 
@@ -112,7 +112,6 @@ export async function rateOverrides(pg: Q): Promise<Record<number, YearRates>> {
   await ensurePayrollExt(pg);
   const rows = (await pg.query<{ year: number; data: YearRates }>("select year, data from payroll_rates")).rows;
   const o = Object.fromEntries(rows.map((r) => [r.year, { ...r.data, year: r.year }]));
-  setRateOverrides(o);
   return o;
 }
 /** Всички години за екрана: вградените плюс записаните. */
@@ -182,7 +181,7 @@ export async function snapshotOldApproved(pg: Q) {
      and not exists (select 1 from payroll_lines l where l.year=r.year and l.month=r.month) order by 1, 2`)).rows;
   for (const { year, month } of months) {
     const inp = await loadPayrollInputs(pg, year, month);
-    const base = ratesFor(year);
+    const base = inp.opts.rates ?? ratesFor(year);
     const legacy: YearRates = { ...base, std: LEGACY_STD, old: LEGACY_STD };
     const lines = computeMonth(inp.emps, inp.leaves, year, month, inp.items, { rates: legacy, tzpb: 0.004 });
     if (lines.length) await saveSnapshot(pg, year, month, lines, true);
