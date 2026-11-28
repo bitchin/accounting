@@ -50,7 +50,7 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
   const SEL = `select i.id, i.kind, i.number, i.date::text, i.description, i.net, i.vat, i.vat_rate, p.name, p.eik, p.vat_no, p.country, i.doc_type, i.rc_type, i.protocol_no, i.partial_credit
     from invoices i join parties p on p.id=i.party_id`;
   const { rows } = await pg.query<Inv>(`${SEL}
-    where i.date between $1 and $2 ${cashRegime ? `and not (${DEFERRABLE})` : ""} order by i.date, i.id`, [first, lastD]);
+    where i.date between $1 and $2 and i.annulled_at is null ${cashRegime ? `and not (${DEFERRABLE})` : ""} order by i.date, i.id`, [first, lastD]);
   // Касова отчетност: документите, по които има плащане през месеца, с натрупаното платено преди и до края на месеца.
   const cashParts = new Map<number, { before: number; after: number; total: number }>();
   if (cashRegime) {

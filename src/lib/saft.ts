@@ -59,7 +59,7 @@ export async function buildSaft(pg: Q, { from, to, now }: SaftOpts) {
            - coalesce((select sum(case when pm.direction='in' then pm.amount else -pm.amount end) from payments pm join invoices x on x.id=pm.invoice_id where x.party_id=$1 and x.kind=$2 and pm.date < $3),0)::bigint o,
            coalesce(sum(case when i.date <= $4 then (case when i.kind='out' then i.net+i.vat else -(i.net+i.vat) end) else 0 end),0)::bigint
            - coalesce((select sum(case when pm.direction='in' then pm.amount else -pm.amount end) from payments pm join invoices x on x.id=pm.invoice_id where x.party_id=$1 and x.kind=$2 and pm.date <= $4),0)::bigint cl
-      from invoices i where i.party_id=$1 and i.kind=$2`, [pid, acc === "411" ? "out" : "in", from, to])).rows[0];
+      from invoices i where i.party_id=$1 and i.kind=$2 and i.annulled_at is null`, [pid, acc === "411" ? "out" : "in", from, to])).rows[0];
     return { o: Number(r.o), cl: Number(r.cl) };
   };
   const partyXml = async (p: (typeof parties)[number], tag: "Customer" | "Supplier") => {
@@ -109,9 +109,9 @@ ${txs.join("\n")}
   // ---- първични документи ----
   const invs = (await pg.query<{ id: number; kind: "out" | "in"; number: string; party_id: number; party: string; eik: string | null; vat_no: string | null; date: string; doc_type: string; net: number; vat: number; rc_vat: number }>(`
     select i.id, i.kind, i.number, i.party_id, p.name party, p.eik, p.vat_no, i.date::text, i.doc_type, i.net, i.vat, i.rc_vat
-    from invoices i join parties p on p.id=i.party_id where i.date between $1 and $2 order by i.date, i.id`, [from, to])).rows;
+    from invoices i join parties p on p.id=i.party_id where i.date between $1 and $2 and i.annulled_at is null order by i.date, i.id`, [from, to])).rows;
   const ilines = (await pg.query<{ invoice_id: number; pos: number; description: string; unit: string; qty: string; price: number; vat_rate: number; net: number; vat: number; category: string }>(
-    "select l.invoice_id, l.pos, l.description, l.unit, l.qty::text, l.price, l.vat_rate, l.net, l.vat, l.category from invoice_lines l join invoices i on i.id=l.invoice_id where i.date between $1 and $2 order by l.invoice_id, l.pos, l.id", [from, to])).rows;
+    "select l.invoice_id, l.pos, l.description, l.unit, l.qty::text, l.price, l.vat_rate, l.net, l.vat, l.category from invoice_lines l join invoices i on i.id=l.invoice_id where i.date between $1 and $2 and i.annulled_at is null order by l.invoice_id, l.pos, l.id", [from, to])).rows;
   const linesOf = new Map<number, typeof ilines>();
   for (const l of ilines) { if (!linesOf.has(l.invoice_id)) linesOf.set(l.invoice_id, []); linesOf.get(l.invoice_id)!.push(l); }
   const entryOf = new Map(entries.filter((e) => e.doc_type === "invoice").map((e) => [e.doc_id, e.id]));

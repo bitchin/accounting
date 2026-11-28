@@ -205,7 +205,7 @@ export async function closeVatMonth(fd: FormData) {
   const y = Number(fd.get("year")), m = Number(fd.get("month"));
   await pg.transaction(async (t) => {
     const { rows } = await t.query("select 1 from vat_periods where year=$1 and month=$2", [y, m]);
-    if (!rows.length) { await closeVat(t, y, m); await audit(t, "close", "vat", `${y}-${m}`, { year: y, month: m }); }
+    if (!rows.length) { await closeVat(t, y, m, { lock: fd.get("lock") === "on" }); await audit(t, "close", "vat", `${y}-${m}`, { year: y, month: m, lock: fd.get("lock") === "on" }); }
   });
   revalidatePath("/", "layout");
   redirect(`/vat?p=${y}-${String(m).padStart(2, "0")}&closed=1`);

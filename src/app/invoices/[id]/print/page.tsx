@@ -27,11 +27,11 @@ export default async function InvoicePrint({ params, searchParams }: { params: P
       actions={<a href={`/invoices/${i.id}/print${sp.copy ? "" : "?copy=1"}`} className="inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">{sp.copy ? "Оригинал" : "Копие"}</a>}>
       <div className="text-[13px] leading-snug text-slate-900 print:text-[10.5pt]">
         <div className="flex items-start justify-between gap-4 border-b-2 border-slate-900 pb-3">
-          <div><p className="text-2xl font-bold tracking-wide">{DOC_LABEL[i.doc_type].toUpperCase()}</p><p className="text-sm font-semibold">{label}</p></div>
+          <div><p className="text-2xl font-bold tracking-wide">{DOC_LABEL[i.doc_type].toUpperCase()}</p><p className="text-sm font-semibold">{label}</p>{i.annulled && <p className="mt-1 inline-block border-2 border-rose-600 px-2 text-lg font-bold tracking-widest text-rose-600">АНУЛИРАН</p>}</div>
           <div className="text-right">
             <p>№ <b className="text-base tabular-nums">{i.number.padStart(10, "0")}</b></p>
             <p>Дата на издаване: <b>{d(i.date)}</b></p>
-            <p>Дата на данъчното събитие: <b>{d(i.date)}</b></p>
+            <p>Дата на данъчното събитие: <b>{d(i.tax_date ?? i.date)}</b></p>
             {i.ref && <p>Към фактура № <b className="tabular-nums">{i.ref.number}</b> от {d(i.ref.date)}</p>}
           </div>
         </div>

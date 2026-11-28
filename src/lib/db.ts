@@ -209,6 +209,14 @@ create table if not exists fx_rates (date date not null, ccy text not null, rate
 create table if not exists fx_reval (id serial primary key, date date not null, note text not null default '', created_at timestamptz default now());
 create table if not exists fx_reval_lines (reval_id int not null references fx_reval(id) on delete cascade, invoice_id int, account text not null, ccy text not null, cur_amount int not null default 0, rate numeric not null, diff int not null);
 create table if not exists vat_coef_year (year int primary key, coef numeric not null, correction int not null default 0, applied_month int);
+-- документи по закона: анулиране, дата на данъчно събитие, история на подадените ДДС декларации
+alter table invoices add column if not exists tax_date date;
+alter table invoices add column if not exists annulled_at timestamptz;
+alter table invoices add column if not exists annul_reason text;
+create table if not exists vat_filings (id serial primary key, year int not null, month int not null, version int not null,
+  closed_at timestamptz not null default now(), reopened_at timestamptz, reopen_reason text, totals jsonb, prev_lock date, locked_to date);
+insert into vat_filings (year, month, version, closed_at)
+  select v.year, v.month, 1, v.closed_at from vat_periods v where not exists (select 1 from vat_filings f where f.year=v.year and f.month=v.month);
 `;
 
 type Tx = Pick<PGlite, "query">;
@@ -264,6 +272,8 @@ export type InvoiceDoc = {
   currency?: string; fxRate?: number;
   /** Покупка с право на частичен данъчен кредит (чл. 73 ЗДДС). */
   partialCredit?: boolean;
+  /** Дата на данъчното събитие (доставката), ако е различна от датата на издаване. */
+  taxDate?: string | null;
 };
 
 /** Записва редовете и обобщението във фактурата и я осчетоводява наново. */
@@ -305,10 +315,20 @@ export async function writeInvoice(t: Tx, id: number | null, v: InvoiceDoc): Pro
   for (const [i, l] of lines.entries())
     await t.query("insert into invoice_lines (invoice_id, pos, description, unit, qty, price, vat_rate, vat_reason, category, net, vat, cur_price) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
       [id, i + 1, l.description, l.unit, l.qty, l.price, l.vat_rate, l.vat_reason, l.category || s.category, l.net, l.vat, ccy === "EUR" ? null : curLines[i].price]);
-  await t.query("update invoices set currency=$2, fx_rate=$3, cur_total=$4, partial_credit=$5 where id=$1", [id, ccy, rate, curTotal, v.kind === "in" && !!v.partialCredit]);
+  await t.query("update invoices set currency=$2, fx_rate=$3, cur_total=$4, partial_credit=$5, tax_date=$6 where id=$1", [id, ccy, rate, curTotal, v.kind === "in" && !!v.partialCredit, v.taxDate && v.taxDate !== v.date ? v.taxDate : null]);
   const what = docType === "credit" ? "кредитно известие" : docType === "debit" ? "дебитно известие" : "ф-ра";
   await post(t, v.date, "invoice", id, `${v.kind === "out" ? "Продажба" : "Покупка"}: ${what} ${v.number}${rc ? " (самоначисляване)" : ""}`, postingLines(v.kind, lines, !!rc));
   return id;
+}
+
+/** Осчетоводява наново записана фактура по редовете ѝ (при възстановяване на анулирана). */
+export async function repostInvoice(t: Tx, id: number) {
+  const i = (await t.query<{ kind: "out" | "in"; number: string; date: string; doc_type: string; rc_type: string | null }>("select kind, number, date::text, doc_type, rc_type from invoices where id=$1", [id])).rows[0];
+  if (!i) return;
+  const lines = (await t.query<{ net: number; vat: number; category: string; vat_rate: number; vat_reason: string | null }>("select net, vat, category, vat_rate, vat_reason from invoice_lines where invoice_id=$1 order by pos, id", [id])).rows;
+  const what = i.doc_type === "credit" ? "кредитно известие" : i.doc_type === "debit" ? "дебитно известие" : "ф-ра";
+  const rc = i.kind === "in" && !!i.rc_type;
+  await post(t, i.date, "invoice", id, `${i.kind === "out" ? "Продажба" : "Покупка"}: ${what} ${i.number}${rc ? " (самоначисляване)" : ""}`, postingLines(i.kind, lines as Parameters<typeof postingLines>[1], rc));
 }
 
 export async function createInvoice(t: Tx, v: InvoiceDoc) {
@@ -336,6 +356,8 @@ export async function duplicateNumber(t: Tx, kind: "out" | "in", number: string,
 
 export async function createPayment(t: Tx, v: { date: string; direction: "in" | "out"; amount: number; description: string; invoiceId?: number | null; counterAccount?: string | null; vatPeriod?: [number, number]; moneyAccount?: string }) {
   // Плащане на ДДС без посочен период: приемаме, че е за предходния месец (срокът е 14-о число).
+  if (v.invoiceId && (await t.query("select 1 from invoices where id=$1 and annulled_at is not null", [v.invoiceId])).rows.length)
+    throw userError("Фактурата е анулирана. Плащане по нея не може да се записва.");
   let vp = v.vatPeriod;
   if (!vp && v.counterAccount === "4539") { const [y, m] = v.date.split("-").map(Number); vp = m === 1 ? [y - 1, 12] : [y, m - 1]; }
   const { rows } = await t.query<{ id: number }>(
@@ -556,7 +578,7 @@ export async function postPayroll(t: Tx, year: number, month: number, payDay?: s
 }
 
 /** Приключва ДДС за месеца: 4532 и 4531 се нулират, разликата отива в 4539. Връща сумата за внасяне (или отрицателна за възстановяване). */
-export async function closeVat(t: Tx, year: number, month: number): Promise<number> {
+export async function closeVat(t: Tx, year: number, month: number, opts: { lock?: boolean } = {}): Promise<number> {
   // Сумите са от справка-декларацията: отчитат касовата отчетност, вноса и частичния кредит.
   const { vatMonthQ } = await import("./vat");
   const vm = await vatMonthQ(t, year, month, "9999-12-31");
@@ -568,6 +590,8 @@ export async function closeVat(t: Tx, year: number, month: number): Promise<numb
   await post(t, last, "vat_close", year * 100 + month, `Приключване на ДДС за ${label}`,
     [["4532", sales, 0], ["4531", 0, purchases], ...(lost ? [["609", lost > 0 ? lost : 0, lost < 0 ? -lost : 0] as [string, number, number]] : []), ["4539", due < 0 ? -due : 0, due > 0 ? due : 0]]);
   await t.query("insert into vat_periods (year, month) values ($1,$2)", [year, month]);
+  const { recordFiling } = await import("./vat-filings");
+  await recordFiling(t, year, month, { decl: vm.decl, sales: vm.sales.length, purchases: vm.purchases.length }, !!opts.lock);
   return due;
 }
 

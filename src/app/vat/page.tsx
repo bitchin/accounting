@@ -9,7 +9,9 @@ import { input } from "@/lib/styles";
 import { closeVatMonth, payVat } from "@/lib/actions";
 import { reopenVat } from "@/lib/edit-actions";
 import Notice from "@/components/Notice";
-import ConfirmDelete from "@/components/ConfirmDelete";
+import ReasonForm from "@/components/ReasonForm";
+import { declDiff, vatFilings } from "@/lib/vat-filings";
+import { db } from "@/lib/db";
 import RowMenu from "@/components/RowMenu";
 import DateInput from "@/components/DateInput";
 
@@ -54,6 +56,15 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
   const left = Math.max(0, v.payable - v.paid);
   const pkey = `${y}-${String(m).padStart(2, "0")}`;
   const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const pg = await db();
+  const filings = await vatFilings(pg, y, m);
+  const current = v.closed ? filings.at(-1) : undefined;
+  const prevFiling = v.closed ? filings.at(-2) : filings.at(-1);
+  const diff = current && prevFiling ? declDiff(prevFiling.totals, current.totals, Object.fromEntries(CELLS)) : null;
+  // заплатите за месеца се осчетоводяват с последния ден: ако не са одобрени, заключването ще ги спре
+  const payrollPending = (await pg.query("select 1 from employees where start_date <= $1 and (end_date is null or end_date >= $2) limit 1", [lastDay, `${pkey}-01`])).rows.length > 0
+    && !(await pg.query("select 1 from payroll_runs where year=$1 and month=$2 and approved_at is not null", [y, m])).rows.length;
+  const lockedUntil = (await pg.query<{ d: string | null }>("select to_char(locked_until, 'YYYY-MM-DD') d from settings where id=1")).rows[0]?.d ?? null;
 
   const steps = [
     { done: v.monthEnded, label: "Край на месеца", hint: v.monthEnded ? "" : `на ${shortDate(lastDay)}` },
@@ -78,10 +89,10 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
         })}
       </div>
 
-      <Notice err={sp.err} ok={sp.reopened && "Месецът е отворен отново. Може да поправите фактурите и да го приключите пак."} />
+      <Notice err={sp.err} ok={sp.reopened && "Месецът е отворен отново. Може да поправите фактурите и да го приключите пак. Тогава ще видите какво се е променило спрямо подадената декларация."} />
       {(sp.closed || sp.paid) && (
         <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100">
-          <CheckCircle2 size={18} />{sp.paid ? "Плащането е записано в банката и в счетоводството." : "Месецът е приключен. Сумите са прехвърлени по сметка 4539."}
+          <CheckCircle2 size={18} />{sp.paid ? "Плащането е записано в банката и в счетоводството." : `Месецът е приключен. Сумите са прехвърлени по сметка 4539.${lockedUntil && lockedUntil >= lastDay ? ` Счетоводството е заключено до ${shortDate(lockedUntil)}.` : ""}`}
         </div>
       )}
 
@@ -111,10 +122,17 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
             {!v.monthEnded ? (
               <p className="flex items-start gap-2 text-sm text-slate-600"><Lock size={16} className="mt-0.5 shrink-0" />Месецът още не е свършил. До {shortDate(lastDay)} може да въвеждате фактури, после натиснете „Приключи“.</p>
             ) : !v.closed ? (
-              <form action={closeVatMonth} className="flex flex-wrap items-center gap-3">
+              <form action={closeVatMonth} className="space-y-3">
                 <input type="hidden" name="year" value={y} /><input type="hidden" name="month" value={m} />
-                <button className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"><Lock size={18} />Приключи {label(y, m).toLowerCase()}</button>
-                <span className="text-sm text-slate-500">След това фактурите за месеца не трябва да се променят.</span>
+                {prevFiling && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950 ring-1 ring-amber-100">Месецът е отворен за поправка{prevFiling.reopen_reason ? ` (${prevFiling.reopen_reason})` : ""}. След като приключите, това ще е {prevFiling.version + 1}-ва версия на декларацията и ще видите какво се е променило.</p>}
+                <label className="flex items-start gap-2 text-sm text-slate-700">
+                  <input type="checkbox" name="lock" defaultChecked={!payrollPending} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+                  <span>Заключи счетоводството до {shortDate(lastDay)}. Никой няма да може да записва, променя или трие документи с дата до тогава. Така подадените данни не се разминават със счетоводството.{payrollPending && <b className="block text-amber-800">Заплатите за месеца още не са одобрени. Одобрете ги преди да заключите.</b>}</span>
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"><Lock size={18} />Приключи {label(y, m).toLowerCase()}</button>
+                  <span className="text-sm text-slate-500">След това фактурите за месеца не трябва да се променят.</span>
+                </div>
               </form>
             ) : left > 0 ? (
               <form action={payVat} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -126,7 +144,26 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
             ) : (
               <p className="flex items-center gap-2 text-sm font-medium text-emerald-800"><CheckCircle2 size={18} />Месецът е приключен{v.payable ? " и платен" : ""}. Нищо не остава.</p>
             )}
-            {v.closed && v.paid === 0 && <div className="mt-4"><ConfirmDelete action={reopenVat} fields={{ year: y, month: m }} label="Отвори месеца отново" warning="Приключването ще се отмени." /></div>}
+            {v.closed && v.paid === 0 && <div className="mt-4"><ReasonForm action={reopenVat} fields={{ year: y, month: m }} id="reopen" icon="undo" label="Отвори месеца за поправка" confirm="Отвори месеца"
+              title={`Поправка на ${label(y, m).toLowerCase()}`} placeholder="напр. пропусната фактура от доставчик"
+              text={NOW.date > v.dueDate
+                ? "Срокът за подаване е минал. Ако декларацията вече е подадена в НАП, поправката обикновено се прави с кредитно или дебитно известие в текущия месец, а не с нова декларация за стария. Попитайте счетоводител преди да продължите. Приключването и заключването ще се отменят, а старата версия остава в историята."
+                : "До срока (14-о число) може да подадете декларацията отново, ако вече сте я подали. Приключването и заключването ще се отменят, а старата версия остава в историята."} /></div>}
+            {current && current.version > 1 && (
+              <div className="mt-5 rounded-xl bg-sky-50 p-4 text-sm text-sky-950 ring-1 ring-sky-100">
+                <p className="font-semibold">Коригирана декларация: {current.version}-ва версия</p>
+                {diff === null ? <p className="mt-1">Няма запазени суми от предишната версия за сравнение.</p> : diff.length === 0 ? <p className="mt-1">Сумите не са се променили спрямо предишната версия.</p> : (
+                  <div className="mt-2 overflow-x-auto"><table className="w-full text-left"><thead className="text-xs text-sky-800"><tr><th className="py-1 pr-3 font-medium">Клетка</th><th className="py-1 pr-3 text-right font-medium">Беше</th><th className="py-1 pr-3 text-right font-medium">Стана</th><th className="py-1 text-right font-medium">Разлика</th></tr></thead>
+                    <tbody>{diff.map((d) => <tr key={d.key} className="border-t border-sky-100"><td className="py-1 pr-3">{d.key} · {d.label}</td><td className="py-1 pr-3 text-right tabular-nums">{money(d.before)}</td><td className="py-1 pr-3 text-right tabular-nums">{money(d.after)}</td><td className="py-1 text-right font-medium tabular-nums">{money(d.after - d.before)}</td></tr>)}</tbody></table></div>
+                )}
+                <p className="mt-2">Подайте в НАП файловете от тази версия.</p>
+              </div>
+            )}
+            {filings.length > 1 && (
+              <details className="mt-4 text-sm text-slate-600"><summary className="cursor-pointer font-medium text-slate-700">История на декларацията ({filings.length} версии)</summary>
+                <ol className="mt-2 space-y-1">{filings.map((f) => <li key={f.id}>{f.version}-ва версия · приключена {shortDate(f.closed_at.slice(0, 10))}{f.reopened_at ? ` · отворена отново ${shortDate(f.reopened_at.slice(0, 10))}${f.reopen_reason ? ` (${f.reopen_reason})` : ""}` : " · текуща"}</li>)}</ol>
+              </details>
+            )}
           </div>
         </Card>
 

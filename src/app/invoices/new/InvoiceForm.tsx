@@ -21,6 +21,8 @@ export type Prefill = {
   lines?: PrefillLine[];
   rcType?: RcType | null;
   currency?: string; fxRate?: string; partialCredit?: boolean;
+  /** Дата на данъчното събитие, ако е различна от датата на документа. */
+  taxDate?: string;
 };
 /** Кредитно или дебитно известие към фактура. */
 export type NoteFor = { type: "credit" | "debit"; refId: number; refNumber: string; refDate: string; partyName: string };
@@ -49,6 +51,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
   const [rc, setRc] = useState<"" | RcType>(prefill?.rcType ?? "");
   const [ccy, setCcy] = useState(prefill?.currency ?? "EUR");
   const [fxRate, setFxRate] = useState(prefill?.fxRate ?? "");
+  const [taxOn, setTaxOn] = useState(!!prefill?.taxDate);
   const fx = ccy === "EUR" ? 1 : num(fxRate) || fxRates[ccy]?.rate || 0;
   const cm = (c: number) => ccy === "EUR" ? money(c) : `${(c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`;
   const party = parties.find((p) => String(p.id) === partyId);
@@ -145,6 +148,13 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
               <Field label="Дата"><DateInput name="date" defaultValue={prefill?.date || today} className={input} /></Field>
               <Field label="Да се плати до"><DateInput name="due" defaultValue={prefill?.due || addDaysIso(today, 14)} className={input} /></Field>
             </div>
+            {taxOn ? (
+              <Field label="Дата на данъчното събитие" hint={kind === "out" ? "Денят, в който е извършена доставката или услугата. Фактурата трябва да се издаде до 5 дни след него (чл. 113 ЗДДС). Ако е същият ден като датата на фактурата, оставете празно." : "Датата на доставката, ако е посочена отделно на фактурата."}>
+                <DateInput name="tax_date" defaultValue={prefill?.taxDate || ""} className={input} />
+              </Field>
+            ) : (
+              <button type="button" onClick={() => setTaxOn(true)} className="-mt-1 text-left text-sm font-medium text-emerald-700 hover:underline">Доставката е на друга дата? Добавете дата на данъчното събитие</button>
+            )}
             {extra}
             {!note && (
               <div className="grid grid-cols-2 gap-3">

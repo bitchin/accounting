@@ -7,7 +7,8 @@ import ConfirmDelete from "@/components/ConfirmDelete";
 import { getInvoice } from "@/lib/queries";
 import { catLabel } from "@/lib/accounts";
 import { longDate, money, shortDate } from "@/lib/format";
-import { deleteInvoice } from "@/lib/edit-actions";
+import { annulInvoice, deleteInvoice, restoreInvoice } from "@/lib/edit-actions";
+import AnnulForm from "@/components/AnnulForm";
 import Entries from "@/components/Entries";
 import Attachments from "@/components/Attachments";
 import RecurringInvoice from "./RecurringInvoice";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 const statusUi = { paid: { label: "Платена", tone: "green" as const }, open: { label: "Чака плащане", tone: "amber" as const }, overdue: { label: "Просрочена", tone: "red" as const } };
 
-export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string; saved?: string; fx?: string; attached?: string }> }) {
+export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string; saved?: string; fx?: string; attached?: string; annul?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const i = await getInvoice(Number(id));
   if (!i) notFound();
@@ -26,40 +27,58 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const left = i.net + i.vat - i.paid - i.credited;
   const isNote = i.doc_type !== "invoice";
   const docName = DOC_LABEL[i.doc_type];
+  const an = i.annulled;
+  // чл. 113, ал. 4 ЗДДС: фактурата се издава до 5 дни след данъчното събитие
+  const lateDays = i.tax_date ? Math.round((Date.parse(i.date) - Date.parse(i.tax_date)) / 86400000) : 0;
   const rateText = (r: number, reason: string | null) => (r ? `${r}%` : VAT_REASONS.find((x) => x.key === reason)?.label ?? "0%");
   return (
     <>
       <Link href={`/invoices?tab=${i.kind}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Фактури</Link>
-      <Notice err={sp.err} ok={sp.attached ? "Файлът е прикачен." : sp.saved === "recurring" ? "Фактурата ще се издава всеки месец. Новите излизат в „Повтарящи се записи“ и в задачите." : sp.fx ? "Курсовата разлика е осчетоводена." : sp.saved === "new" ? `${docName} е записан${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"}.` : sp.saved && "Промените са запазени и осчетоводени отново."} />
+      <Notice err={sp.err} ok={sp.attached ? "Файлът е прикачен." : sp.saved === "annulled" ? `${docName} е анулиран${i.doc_type === "invoice" ? "а" : "о"}. Номерът остава в поредицата.` : sp.saved === "restored" ? `${docName} е възстановен${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"} отново.` : sp.saved === "recurring" ? "Фактурата ще се издава всеки месец. Новите излизат в „Повтарящи се записи“ и в задачите." : sp.fx ? "Курсовата разлика е осчетоводена." : sp.saved === "new" ? `${docName} е записан${i.doc_type === "invoice" ? "а" : "о"} и осчетоводен${i.doc_type === "invoice" ? "а" : "о"}.` : sp.saved && "Промените са запазени и осчетоводени отново."} />
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-sm text-slate-500">{docName} № {i.number} · {i.kind === "out" ? "издаден" : "получен"} документ{i.ref && <> към <Link href={`/invoices/${i.ref.id}`} className="font-medium text-emerald-700 hover:underline">фактура {i.ref.number}</Link></>}</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">{i.party}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2">{isNote ? <Badge tone={i.doc_type === "credit" ? "slate" : "amber"}>{docName}</Badge> : <Badge tone={s.tone}>{s.label}</Badge>}{i.rc_type && <Badge tone="slate">Самоначисляване</Badge>}{i.locked && <Badge tone="slate"><Lock size={12} />ДДС месецът е приключен</Badge>}</div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">{an ? <Badge tone="red">Анулиран документ</Badge> : isNote ? <Badge tone={i.doc_type === "credit" ? "slate" : "amber"}>{docName}</Badge> : <Badge tone={s.tone}>{s.label}</Badge>}{i.rc_type && <Badge tone="slate">Самоначисляване</Badge>}{i.locked && <Badge tone="slate"><Lock size={12} />ДДС месецът е приключен</Badge>}</div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!isNote && left > 0 && <Link href={`/bank/new?invoice=${i.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><Banknote size={18} />{i.kind === "out" ? "Получих плащане" : "Платих"}</Link>}
+          {!an && !isNote && left > 0 && <Link href={`/bank/new?invoice=${i.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><Banknote size={18} />{i.kind === "out" ? "Получих плащане" : "Платих"}</Link>}
           {(i.kind === "out" || isNote) && <Link href={`/invoices/${i.id}/print`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Printer size={18} />Печат</Link>}
           {(i.kind === "out" || isNote) && <a href={`/pdf?p=${encodeURIComponent(`/invoices/${i.id}/print`)}&name=${encodeURIComponent(`${docName} ${i.number}`)}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileDown size={18} />Изтегли PDF</a>}
-          {!isNote && <Link href={`/stock/move?type=${i.kind === "out" ? "sale" : "receipt"}&invoice=${i.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">{i.kind === "out" ? "Изпиши от склада" : "Заприходи в склада"}</Link>}
-          {i.kind === "out" && <a href={`/invoices/${i.id}/ubl`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileText size={18} />Електронна фактура (XML)</a>}
+          {!an && !isNote && <Link href={`/stock/move?type=${i.kind === "out" ? "sale" : "receipt"}&invoice=${i.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">{i.kind === "out" ? "Изпиши от склада" : "Заприходи в склада"}</Link>}
+          {!an && i.kind === "out" && <a href={`/invoices/${i.id}/ubl`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileText size={18} />Електронна фактура (XML)</a>}
           {i.rc_type && <Link href={`/invoices/${i.id}/protocol`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileText size={18} />Протокол</Link>}
-          {!isNote && <Link href={`/invoices/${i.id}/note?type=credit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileMinus2 size={18} />{i.kind === "out" ? "Издай кредитно известие" : "Кредитно известие"}</Link>}
-          {!isNote && <Link href={`/invoices/${i.id}/note?type=debit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FilePlus2 size={18} />Дебитно</Link>}
-          {!i.locked && <Link href={`/invoices/${i.id}/edit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Pencil size={18} />Редактирай</Link>}
-          {!i.locked && i.payments.length === 0 && i.notes.length === 0 && <ConfirmDelete action={deleteInvoice} fields={{ id: i.id }} warning="Документът и записите му ще се изтрият." />}
+          {!an && !isNote && <Link href={`/invoices/${i.id}/note?type=credit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FileMinus2 size={18} />{i.kind === "out" ? "Издай кредитно известие" : "Кредитно известие"}</Link>}
+          {!an && !isNote && <Link href={`/invoices/${i.id}/note?type=debit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><FilePlus2 size={18} />Дебитно</Link>}
+          {!an && !i.locked && <Link href={`/invoices/${i.id}/edit`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Pencil size={18} />Редактирай</Link>}
+          {i.kind === "in" && !i.locked && i.payments.length === 0 && i.notes.length === 0 && <ConfirmDelete action={deleteInvoice} fields={{ id: i.id }} warning="Документът и записите му ще се изтрият." />}
+          {i.kind === "out" && !an && !i.locked && <AnnulForm action={annulInvoice} id={i.id} open={sp.annul === "1"} docName={docName} />}
+          {an && !i.locked && <ConfirmDelete action={restoreInvoice} fields={{ id: i.id }} label="Възстанови" warning="Документът ще се осчетоводи отново и ще влезе в дневника за продажбите." />}
         </div>
       </div>
+      {an && (
+        <div className="mb-6 rounded-2xl bg-rose-50 p-4 text-sm text-rose-950 ring-1 ring-rose-100">
+          <p className="font-semibold">Анулиран{i.annulled_on ? ` на ${longDate(i.annulled_on)}` : ""}</p>
+          <p className="mt-1">Причина: {i.annul_reason || "—"}. Документът не участва в счетоводството, в дневника за продажбите и в справките. Номерът му остава зает.</p>
+        </div>
+      )}
+      {i.kind === "out" && !an && i.locked && (
+        <p className="mb-6 text-sm text-slate-600">Месецът е приключен по ДДС, затова документът не може да се анулира. Ако има грешка, издайте кредитно известие към него.</p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <Card className="grid gap-4 p-5 sm:grid-cols-2">
             <Info label="Вид" value={catLabel(i.kind, i.category)} />
             {i.rc_type && <Info label="Самоначисляване" value={`${RC_LABEL[i.rc_type]} · протокол № ${i.protocol_no ?? "—"}`} />}
-            <Info label="Дата" value={longDate(i.date)} />
+            <Info label={i.tax_date ? "Дата на издаване" : "Дата"} value={longDate(i.date)} />
+            {i.tax_date && <Info label="Дата на данъчното събитие" value={longDate(i.tax_date)} />}
             <Info label="Падеж" value={longDate(i.due)} />
             <Info label="ЕИК / ДДС номер" value={[i.eik, i.vat_no].filter(Boolean).join(" · ") || "—"} />
           </Card>
+          {i.kind === "out" && lateDays > 5 && !an && (
+            <Explain title="Издадена след срока">Фактурата е издадена {lateDays} дни след данъчното събитие, а законът изисква до 5 дни (чл. 113, ал. 4 ЗДДС). Документът е валиден, но НАП може да наложи глоба. Издавайте фактурите по-скоро след доставката.</Explain>
+          )}
           <Card className="p-5">
             <h2 className="mb-3 font-semibold">Редове</h2>
             <div className="divide-y divide-slate-100">
@@ -77,7 +96,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
               <div className="divide-y divide-slate-100">
                 {i.notes.map((n) => (
                   <Link key={n.id} href={`/invoices/${n.id}`} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-emerald-700">
-                    <span>{n.doc_type === "credit" ? "Кредитно" : "Дебитно"} известие {n.number} · {shortDate(n.date)}</span><span className="font-medium tabular-nums">{money(n.net + n.vat)}</span>
+                    <span className={n.annulled ? "text-slate-400 line-through" : ""}>{n.doc_type === "credit" ? "Кредитно" : "Дебитно"} известие {n.number} · {shortDate(n.date)}</span>{n.annulled && <Badge tone="red">анулирано</Badge>}<span className="font-medium tabular-nums">{money(n.net + n.vat)}</span>
                   </Link>
                 ))}
               </div>

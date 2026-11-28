@@ -67,7 +67,7 @@ export async function openFxInvoices(pg: Q, date: string): Promise<OpenFx[]> {
       coalesce((select sum(amount) from payments x where x.invoice_id=i.id and x.date <= $1),0)::int paid,
       coalesce((select sum(l.diff) from fx_reval_lines l join fx_reval r on r.id=l.reval_id where l.invoice_id=i.id and r.date <= $1),0)::int reval
     from invoices i join parties p on p.id=i.party_id
-    where i.currency<>'EUR' and i.cur_total is not null and i.date <= $1 order by i.date, i.id`, [date]);
+    where i.annulled_at is null and i.currency<>'EUR' and i.cur_total is not null and i.date <= $1 order by i.date, i.id`, [date]);
   return rows.map((r) => {
     const rate = Number(r.fx_rate);
     const paidShare = r.total ? Math.min(1, r.paid / r.total) : 1; // плащанията са в евро по историческия курс

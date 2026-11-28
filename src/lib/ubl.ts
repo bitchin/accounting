@@ -4,6 +4,8 @@ export type UblParty = { name: string; eik?: string | null; vatNo?: string | nul
 export type UblLine = { description: string; unit: string; qty: number; price: number; vat_rate: number; vat_reason: string | null; net: number; vat: number };
 export type UblDoc = {
   number: string; date: string; due: string; docType: "invoice" | "credit" | "debit"; ref?: { number: string; date: string } | null;
+  /** Дата на данъчното събитие, ако е различна от датата на издаване. */
+  taxDate?: string | null;
   seller: UblParty; buyer: UblParty; lines: UblLine[]; iban?: string | null; bank?: string | null; note?: string;
   /** Обратно начисляване (покупка) не се издава от нас; за продажби в ЕС на услуги ползваме AE. */
   sellerVatRegistered: boolean;
@@ -83,7 +85,8 @@ export function ublXml(d: UblDoc) {
   <cbc:IssueDate>${d.date}</cbc:IssueDate>${credit ? "" : `
   <cbc:DueDate>${d.due}</cbc:DueDate>`}
   <cbc:${credit ? "CreditNoteTypeCode" : "InvoiceTypeCode"}>${typeCode}</cbc:${credit ? "CreditNoteTypeCode" : "InvoiceTypeCode"}>${d.note ? `
-  <cbc:Note>${esc(d.note)}</cbc:Note>` : ""}
+  <cbc:Note>${esc(d.note)}</cbc:Note>` : ""}${d.taxDate ? `
+  <cbc:TaxPointDate>${d.taxDate}</cbc:TaxPointDate>` : ""}
   <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>${d.ref ? `
   <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>${esc(d.ref.number)}</cbc:ID><cbc:IssueDate>${d.ref.date}</cbc:IssueDate></cac:InvoiceDocumentReference></cac:BillingReference>` : ""}
 ${partyXml("AccountingSupplierParty", d.seller)}

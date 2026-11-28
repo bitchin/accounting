@@ -28,14 +28,16 @@ export async function vatForMonth(y: number, m: number) {
 }
 
 /** paid включва и намалението от кредитни известия към фактурата (credited), за да е вярно „остава за плащане“ навсякъде. */
-export type InvoiceRow = { id: number; kind: "out" | "in"; number: string; party: string; country: string; date: string; due: string; description: string; category: string; net: number; vat: number; vat_rate: number; paid: number; credited: number; doc_type: "invoice" | "credit" | "debit"; rc_type: "vop" | "services" | null; status: "paid" | "open" | "overdue" };
-const CREDITED = "coalesce((select -sum(c.net+c.vat) from invoices c where c.ref_invoice_id=i.id and c.doc_type='credit'),0)::int credited";
-export async function listInvoices(kind?: "out" | "in"): Promise<InvoiceRow[]> {
+export type InvoiceRow = { id: number; kind: "out" | "in"; number: string; party: string; country: string; date: string; due: string; description: string; category: string; net: number; vat: number; vat_rate: number; paid: number; credited: number; doc_type: "invoice" | "credit" | "debit"; rc_type: "vop" | "services" | null; annulled: boolean; status: "paid" | "open" | "overdue" };
+const CREDITED = "coalesce((select -sum(c.net+c.vat) from invoices c where c.ref_invoice_id=i.id and c.doc_type='credit' and c.annulled_at is null),0)::int credited";
+/** Анулираните документи се показват само ако е поискано изрично (списъкът с фактури); навсякъде другаде ги няма. */
+export async function listInvoices(kind?: "out" | "in", opts: { withAnnulled?: boolean } = {}): Promise<InvoiceRow[]> {
   const pg = await db();
+  const where = [kind ? "i.kind=$1" : "", opts.withAnnulled ? "" : "i.annulled_at is null"].filter(Boolean);
   const { rows } = await pg.query<Omit<InvoiceRow, "status">>(`
-    select i.id, i.kind, i.number, p.name party, p.country, i.date::text, i.due::text, i.description, i.category, i.net, i.vat, i.vat_rate, i.doc_type, i.rc_type,
+    select i.id, i.kind, i.number, p.name party, p.country, i.date::text, i.due::text, i.description, i.category, i.net, i.vat, i.vat_rate, i.doc_type, i.rc_type, i.annulled_at is not null annulled,
       (coalesce((select sum(amount) from payments where invoice_id=i.id),0) + coalesce((select sum(o.amount) from offsets o where o.out_invoice_id=i.id or o.in_invoice_id=i.id),0))::int paid, ${CREDITED}
-    from invoices i join parties p on p.id=i.party_id ${kind ? "where i.kind=$1" : ""} order by i.date desc, i.id desc`, kind ? [kind] : []);
+    from invoices i join parties p on p.id=i.party_id ${where.length ? `where ${where.join(" and ")}` : ""} order by i.date desc, i.id desc`, kind ? [kind] : []);
   return rows.map((r) => ({ ...r, paid: r.paid + r.credited, status: r.paid + r.credited >= r.net + r.vat ? "paid" : r.due < NOW.date ? "overdue" : "open" }));
 }
 
@@ -134,9 +136,10 @@ export function statusToday(e: EmpIn, leaves: LeaveIn[]): "active" | "starting" 
 
 export async function getInvoice(id: number) {
   const pg = await db();
-  const r = (await pg.query<Omit<InvoiceRow, "status"> & { party_id: number; eik: string | null; vat_no: string | null; ref_invoice_id: number | null; rc_vat: number; protocol_no: string | null; vat_reason: string | null; currency: string; fx_rate: number; cur_total: number | null; partial_credit: boolean }>(`
+  const r = (await pg.query<Omit<InvoiceRow, "status"> & { party_id: number; eik: string | null; vat_no: string | null; ref_invoice_id: number | null; rc_vat: number; protocol_no: string | null; vat_reason: string | null; currency: string; fx_rate: number; cur_total: number | null; partial_credit: boolean; tax_date: string | null; annulled_on: string | null; annul_reason: string | null }>(`
     select i.id, i.kind, i.number, i.party_id, p.name party, p.country, p.eik, p.vat_no, i.date::text, i.due::text, i.description, i.category, i.net, i.vat, i.vat_rate,
       i.doc_type, i.ref_invoice_id, i.rc_type, i.rc_vat, i.protocol_no, i.vat_reason, i.currency, i.fx_rate::float fx_rate, i.cur_total, i.partial_credit,
+      to_char(i.tax_date, 'YYYY-MM-DD') tax_date, i.annulled_at is not null annulled, to_char(i.annulled_at, 'YYYY-MM-DD') annulled_on, i.annul_reason,
       (coalesce((select sum(amount) from payments where invoice_id=i.id),0) + coalesce((select sum(o.amount) from offsets o where o.out_invoice_id=i.id or o.in_invoice_id=i.id),0))::int paid, ${CREDITED}
     from invoices i join parties p on p.id=i.party_id where i.id=$1`, [id])).rows[0];
   if (!r) return null;
@@ -145,8 +148,8 @@ export async function getInvoice(id: number) {
   const lines = (await pg.query<{ pos: number; description: string; unit: string; qty: string; price: number; vat_rate: number; vat_reason: string | null; category: string; net: number; vat: number; cur_price: number | null }>(
     "select pos, description, unit, qty::text, price, vat_rate, vat_reason, category, net, vat, cur_price from invoice_lines where invoice_id=$1 order by pos, id", [id])).rows
     .map((l) => ({ ...l, qty: Number(l.qty) }));
-  const notes = (await pg.query<{ id: number; number: string; date: string; doc_type: string; net: number; vat: number }>(
-    "select id, number, date::text, doc_type, net, vat from invoices where ref_invoice_id=$1 order by date, id", [id])).rows;
+  const notes = (await pg.query<{ id: number; number: string; date: string; doc_type: string; net: number; vat: number; annulled: boolean }>(
+    "select id, number, date::text, doc_type, net, vat, annulled_at is not null annulled from invoices where ref_invoice_id=$1 order by date, id", [id])).rows;
   const ref = r.ref_invoice_id ? (await pg.query<{ id: number; number: string; date: string }>("select id, number, date::text from invoices where id=$1", [r.ref_invoice_id])).rows[0] ?? null : null;
   const payments = (await pg.query<{ id: number; date: string; amount: number; description: string }>("select id, date::text, amount, description from payments where invoice_id=$1 order by date", [id])).rows;
   const [y, m] = r.date.split("-").map(Number);

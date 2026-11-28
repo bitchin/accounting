@@ -44,6 +44,11 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
 
   const date = str(fd.get("date"));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { err: "Невалидна дата." };
+  const taxDateRaw = str(fd.get("tax_date"));
+  if (taxDateRaw && !/^\d{4}-\d{2}-\d{2}$/.test(taxDateRaw)) return { err: "Невалидна дата на данъчното събитие." };
+  const taxDate = taxDateRaw && taxDateRaw !== date ? taxDateRaw : null;
+  if (refInvoiceId && (await t.query("select 1 from invoices where id=$1 and annulled_at is not null", [refInvoiceId])).rows.length)
+    return { err: "Фактурата е анулирана. Към нея не може да се издава известие." };
 
   // Валута: цените са във валутата; курсът е ръчен или по ЕЦБ/БНБ към датата на документа.
   const currency = /^[A-Z]{3}$/.test(str(fd.get("currency"))) ? str(fd.get("currency")) : "EUR";
@@ -61,7 +66,7 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
   return {
     doc: {
       kind, number, partyId, date, due: str(fd.get("due")) || date, description: str(fd.get("description")), category: "",
-      lines, docType, refInvoiceId, rcType, protocolNo, currency, fxRate, partialCredit,
+      lines, docType, refInvoiceId, rcType, protocolNo, currency, fxRate, partialCredit, taxDate,
     },
   };
 }

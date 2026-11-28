@@ -83,7 +83,7 @@ export async function partyStatement(partyId: number, asOf: string) {
   const { rows: invoices } = await pg.query<{ id: number; kind: "out" | "in"; number: string; date: string; due: string; description: string; total: number; paid: number }>(`
     select i.id, i.kind, i.number, i.date::text, i.due::text, i.description, (i.net+i.vat)::int total,
       coalesce((select sum(amount) from payments pm where pm.invoice_id=i.id and pm.date <= $2),0)::int paid
-    from invoices i where i.party_id=$1 and i.date <= $2 order by i.date, i.id`, [partyId, asOf]);
+    from invoices i where i.party_id=$1 and i.date <= $2 and i.annulled_at is null order by i.date, i.id`, [partyId, asOf]);
   const sum = (k: "out" | "in") => invoices.filter((i) => i.kind === k).reduce((s, i) => s + i.total - i.paid, 0);
   return { party, invoices, receivable: sum("out"), payable: sum("in") };
 }
