@@ -113,3 +113,18 @@ test("е-фактура: чете CII (Factur-X / ZUGFeRD)", () => {
   assert.equal(p.lines[0].vat_cat, "AE");
   assert.equal(p.total, 30000);
 });
+
+test("е-фактура: намира XML, вграден в PDF (Factur-X)", async () => {
+  const { xmlFromPdf } = await import("../src/lib/einvoice-read.ts");
+  const { deflateSync } = await import("node:zlib");
+  const xml = ublXml({ ...base, lines: [line("Ябълки", 10, 250)] });
+  const data = deflateSync(Buffer.from(xml, "utf8"));
+  const pdf = Buffer.concat([
+    Buffer.from("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n5 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fxml /Filter /FlateDecode /Length " + data.length + " >>\nstream\n", "latin1"),
+    data, Buffer.from("\nendstream\nendobj\n%%EOF\n", "latin1"),
+  ]);
+  const got = xmlFromPdf(new Uint8Array(pdf));
+  assert.ok(got);
+  assert.equal(parseUbl(got).number, "0000000123");
+  assert.equal(xmlFromPdf(new Uint8Array(Buffer.from("%PDF-1.4\n%%EOF"))), null);
+});

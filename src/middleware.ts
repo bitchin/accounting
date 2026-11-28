@@ -3,7 +3,8 @@ import { readSession, SESSION_COOKIE } from "@/lib/session-token";
 
 // Без вход: пренасочва към /login. Тук (edge) проверяваме подписа само ако има AUTH_SECRET;
 // пълната проверка (подпис, потребител, роля) се прави на сървъра при всеки достъп до данните.
-const PUBLIC = ["/login", "/setup", "/api/log", "/api/health", "/offline"];
+// /api/v1 се пази с API ключ (src/lib/api-http.ts), не с вход.
+const PUBLIC = ["/login", "/setup", "/api/log", "/api/health", "/offline", "/api/v1"];
 
 export async function middleware(req: NextRequest) {
   if (process.env.AUTH_DISABLED === "1") return NextResponse.next();
