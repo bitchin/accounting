@@ -226,6 +226,14 @@ create table if not exists depr_lines (
   amount int not null default 0, tax_amount int not null default 0, primary key (asset_id, year, month));
 alter table journal add column if not exists doc_no text;
 alter table journal add column if not exists party_id int;
+-- аналитичност на реда: контрагент, валута и количество
+alter table journal_lines add column if not exists party_id int;
+alter table journal_lines add column if not exists currency text;
+alter table journal_lines add column if not exists qty numeric;
+-- попълване на аналитиката за по-стари записи по фактури и плащания по фактури
+update journal j set doc_no=i.number, party_id=i.party_id from invoices i where j.doc_type='invoice' and j.doc_id=i.id and j.doc_no is null;
+update journal j set doc_no=i.number, party_id=i.party_id from payments p join invoices i on i.id=p.invoice_id where j.doc_type='payment' and j.doc_id=p.id and j.doc_no is null;
+update journal_lines l set party_id=j.party_id from journal j where l.entry_id=j.id and l.party_id is null and j.party_id is not null;
 create table if not exists journal_templates (id serial primary key, name text not null, description text not null default '', lines jsonb not null);
 alter table invoices add column if not exists doc_type text not null default 'invoice';
 alter table invoices add column if not exists ref_invoice_id int;
@@ -291,7 +299,30 @@ export async function post(t: Tx, date: string, docType: string, docId: number |
   const { rows } = await t.query<{ id: number }>("insert into journal (date, doc_type, doc_id, description) values ($1,$2,$3,$4) returning id", [date, docType, docId, description]);
   for (const [acc, dr, cr] of lines) if (dr || cr)
     await t.query("insert into journal_lines (entry_id, account, debit, credit) values ($1,$2,$3,$4)", [rows[0].id, acc, dr, cr]);
+  await analytics(t, rows[0].id, docType, docId);
   await audit(t, "post", docType, docId, { date, description, amount: d });
+}
+
+/**
+ * Аналитика на записа: номер на документа и контрагент (на записа и на всеки ред), валута на документа и количество при складови движения.
+ * Попълва се сама за фактури, плащания по фактури, складови движения и протоколи по ДДС.
+ */
+async function analytics(t: Tx, entryId: number, docType: string, docId: number | null) {
+  if (!docId) return;
+  if (docType === "invoice") {
+    await t.query("update journal j set doc_no=i.number, party_id=i.party_id from invoices i where j.id=$1 and i.id=$2", [entryId, docId]);
+    await t.query("update journal_lines l set party_id=j.party_id, currency=case when i.currency is distinct from 'EUR' then i.currency end from journal j, invoices i where l.entry_id=$1 and j.id=$1 and i.id=$2", [entryId, docId]);
+  } else if (docType === "payment") {
+    await t.query("update journal j set doc_no=i.number, party_id=i.party_id from payments p join invoices i on i.id=p.invoice_id where j.id=$1 and p.id=$2", [entryId, docId]);
+    await t.query("update journal_lines l set party_id=j.party_id from journal j where l.entry_id=$1 and j.id=$1 and j.party_id is not null", [entryId]);
+  } else if (docType === "stock") {
+    await t.query("update journal set doc_no=$2 where id=$1", [entryId, String(docId)]);
+    const q = (await t.query<{ n: string; q: string | null; inv: number | null }>("select count(distinct l.item_id)::text n, sum(abs(l.qty))::text q, max(m.invoice_id) inv from stock_move_lines l join stock_moves m on m.id=l.move_id where l.move_id=$1", [docId])).rows[0];
+    if (q?.n === "1" && q.q) await t.query("update journal_lines set qty=$2 where entry_id=$1", [entryId, q.q]);
+    if (q?.inv) await t.query("update journal j set party_id=i.party_id from invoices i where j.id=$1 and i.id=$2", [entryId, q.inv]);
+  } else if (docType === "vat_protocol") {
+    await t.query("update journal j set doc_no=v.number from vat_protocols v where j.id=$1 and v.id=$2", [entryId, docId]);
+  }
 }
 
 // ---------- Заключен период и дневник на действията ----------

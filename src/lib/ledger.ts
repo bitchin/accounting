@@ -64,19 +64,27 @@ export async function trialBalancePeriod(from: string, to: string) {
 }
 
 /** Главна книга (аналитичен регистър) за сметка: начално салдо и движения с текущо салдо. */
-export async function accountCard(code: string, from: string, to: string) {
+export async function accountCard(code: string, from: string, to: string, partyId?: number) {
   const pg = await db();
   const acc = (await pg.query<{ code: string; name: string; type: string }>("select code, name, type from accounts where code=$1", [code])).rows[0];
   if (!acc) return null;
+  const pf = partyId ? " and l.party_id=$3" : "";
   const open = Number((await pg.query<{ s: number }>(
-    "select coalesce(sum(l.debit-l.credit),0)::int s from journal_lines l join journal j on j.id=l.entry_id where l.account=$1 and j.date < $2", [code, from])).rows[0].s);
-  const { rows } = await pg.query<{ entry_id: number; date: string; doc_type: string; doc_no: string | null; description: string; debit: number; credit: number; other: string | null }>(`
-    select j.id entry_id, j.date::text, j.doc_type, j.doc_no, j.description, l.debit, l.credit,
+    `select coalesce(sum(l.debit-l.credit),0)::int s from journal_lines l join journal j on j.id=l.entry_id where l.account=$1 and j.date < $2${pf}`, partyId ? [code, from, partyId] : [code, from])).rows[0].s);
+  const { rows } = await pg.query<{ entry_id: number; date: string; doc_type: string; doc_no: string | null; description: string; debit: number; credit: number; other: string | null; party: string | null; qty: string | null; currency: string | null }>(`
+    select j.id entry_id, j.date::text, j.doc_type, j.doc_no, j.description, l.debit, l.credit, p.name party, l.qty::text qty, l.currency,
       (select string_agg(distinct o.account, ', ') from journal_lines o where o.entry_id=j.id and o.account<>$1 and (case when l.debit>0 then o.credit>0 else o.debit>0 end)) other
-    from journal_lines l join journal j on j.id=l.entry_id where l.account=$1 and j.date between $2 and $3 order by j.date, j.id, l.id`, [code, from, to]);
+    from journal_lines l join journal j on j.id=l.entry_id left join parties p on p.id=l.party_id
+    where l.account=$1 and j.date between $2 and $3${partyId ? " and l.party_id=$4" : ""} order by j.date, j.id, l.id`, partyId ? [code, from, to, partyId] : [code, from, to]);
+  // разбивка по контрагенти (аналитична сметка): начално салдо, обороти и крайно салдо за всеки
+  const byParty = partyId ? [] : (await pg.query<{ id: number | null; name: string | null; open: number; debit: number; credit: number }>(`
+    select l.party_id id, p.name, coalesce(sum(case when j.date < $2 then l.debit-l.credit end),0)::int open,
+      coalesce(sum(case when j.date between $2 and $3 then l.debit end),0)::int debit, coalesce(sum(case when j.date between $2 and $3 then l.credit end),0)::int credit
+    from journal_lines l join journal j on j.id=l.entry_id left join parties p on p.id=l.party_id
+    where l.account=$1 and j.date <= $3 group by 1,2 having l.party_id is not null order by p.name`, [code, from, to])).rows.filter((r) => r.open || r.debit || r.credit);
   let run = open;
   const moves = rows.map((r) => { run += r.debit - r.credit; return { ...r, balance: run }; });
-  return { acc, open, moves, debit: rows.reduce((s, r) => s + r.debit, 0), credit: rows.reduce((s, r) => s + r.credit, 0), close: run };
+  return { acc, open, moves, byParty, debit: rows.reduce((s, r) => s + r.debit, 0), credit: rows.reduce((s, r) => s + r.credit, 0), close: run };
 }
 
 /** Справка по партньор: фактури, платено, остатък към дата. */
