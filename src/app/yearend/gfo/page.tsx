@@ -5,7 +5,8 @@ import PrintButton from "@/components/PrintButton";
 import { gfo } from "@/lib/gfo";
 import { CF_GROUPS, EQ_COLS } from "@/lib/fin-reports";
 import { ASSET_CATS } from "@/lib/assets";
-import { getCompany, NOW } from "@/lib/queries";
+import { getCompany, NOW, profitByMonth } from "@/lib/queries";
+import MonthBars from "@/components/MonthBars";
 import { money } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,7 @@ type Row = [string, number, number, ("h" | "s")?];
 
 export default async function Gfo({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
   const y = Number((await searchParams).y) || NOW.year - 1;
-  const [g, c] = await Promise.all([gfo(y), getCompany()]);
+  const [g, c, months] = await Promise.all([gfo(y), getCompany(), profitByMonth()]);
   const { cur, prev, cf, cfPrev, eq, assets } = g;
   const b = cur.balance, p = prev.balance;
   const catLabel = (k: string) => ASSET_CATS.find((x) => x.key === k)?.label ?? k;
@@ -62,6 +63,7 @@ export default async function Gfo({ searchParams }: { searchParams: Promise<{ y?
         <StatTile tone={cur.net >= 0 ? "emerald" : "rose"} label={cur.net >= 0 ? "Нетна печалба" : "Нетна загуба"} value={money(Math.abs(cur.net))} hint={change(cur.net, prev.net, g.hasPrev)} />
         <StatTile tone="sky" label="Сума на актива" value={money(b.assets)} hint={`собствен капитал ${money(b.equity)}`} />
       </div>
+      <Card className="mb-6 p-5 print:hidden"><h2 className="mb-3 text-sm font-semibold text-slate-600">Приходи и разходи по месеци, {y}</h2><MonthBars year={y} months={months} /></Card>
       <div className="space-y-6">
         <Card className="p-5 print:break-after-page print:ring-0">{head}<h2 className="mb-3 text-lg font-semibold">Счетоводен баланс към 31.12.{y}</h2><Tbl y={y} rows={balAsset} /><div className="h-4" /><Tbl y={y} rows={balLiab} />
           {b.assets !== b.total && <p className="mt-3 text-sm text-rose-700">Активът и пасивът се различават с {money(Math.abs(b.assets - b.total))}. Проверете сметките за уточнение (498).</p>}</Card>
