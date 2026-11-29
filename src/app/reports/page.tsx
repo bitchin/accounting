@@ -3,6 +3,7 @@ import { Card, Explain, PageHeader, StatTile, cx } from "@/components/ui";
 import { BarChart3, ChevronRight, Coins, FileText, Landmark, PieChart, Target, Users, type LucideIcon } from "lucide-react";
 import { byAccountForMonth, profitByMonth, NOW } from "@/lib/queries";
 import { money, monthName } from "@/lib/format";
+import MonthBars from "@/components/MonthBars";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +17,11 @@ const REPORTS: [string, string, string, LucideIcon, string][] = [
   ["/reports/art73", "Справка по чл. 73 ЗДДФЛ", "Доходи на физически лица, до 28 февруари", FileText, "bg-orange-50 text-orange-700"],
 ];
 
-export default async function Reports() {
+export default async function Reports({ searchParams }: { searchParams: Promise<{ y?: string }> }) {
+  const y = Number((await searchParams).y) || NOW.year;
   const months = await profitByMonth();
   const ym = `${NOW.year}-${String(NOW.month).padStart(2, "0")}`;
   const detail = await byAccountForMonth(ym);
-  const max = Math.max(1, ...months.flatMap((m) => [m.income, m.expense]));
   const cur = months.find((m) => m.ym === ym) ?? { income: 0, expense: 0 };
   const profit = cur.income - cur.expense;
   return (
@@ -45,18 +46,10 @@ export default async function Reports() {
         <p className={cx("mt-1 text-3xl font-semibold tabular-nums", profit < 0 && "text-rose-600")}>{money(profit)}</p>
         <p className="mt-1 text-sm text-slate-500">{money(cur.income)} приходи − {money(cur.expense)} разходи, без ДДС</p>
 
-        <div className="mt-6 flex items-end gap-4 md:gap-8" style={{ height: 180 }}>
-          {months.map((m) => (
-            <div key={m.ym} className="flex flex-1 flex-col items-center gap-2">
-              <div className="flex w-full max-w-28 flex-1 items-end justify-center gap-1.5">
-                <div title={money(m.income)} className="w-1/2 rounded-t-md bg-gradient-to-t from-emerald-600 to-emerald-400" style={{ height: `${(m.income / max) * 100}%` }} />
-                <div title={money(m.expense)} className="w-1/2 rounded-t-md bg-gradient-to-t from-amber-400 to-amber-200" style={{ height: `${(m.expense / max) * 100}%` }} />
-              </div>
-              <span className="text-xs font-medium text-slate-500">{monthName(Number(m.ym.slice(5)) - 1).slice(0, 3)}</span>
-            </div>
-          ))}
+        <div className="mt-6">
+          <div className="mb-3 flex gap-2">{[NOW.year - 2, NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/reports?y=${x}`} className={cx("rounded-xl px-3.5 py-1.5 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>
+          <MonthBars year={y} months={months} />
         </div>
-        <div className="mt-3 flex gap-4 text-xs text-slate-500"><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />Приходи</span><span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-amber-300" />Разходи</span></div>
       </Card>
 
       <div className="grid gap-6 md:grid-cols-[1fr_320px]">
