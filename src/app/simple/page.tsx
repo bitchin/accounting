@@ -10,6 +10,7 @@ import { activeCompanyId, db, listCompanies } from "@/lib/db";
 import { ensureInbox } from "@/lib/inbox";
 import { longDate, money, monthName } from "@/lib/format";
 import { guideNeeds } from "@/lib/guide";
+import { monthSteps } from "@/lib/month-close";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export default async function Simple() {
     getCompany(), listInvoices(), payrollMonth(y, m), vatMonth(py, pm, today), vatMonth(y, m, today), declarations(py, pm),
     companyDeadlines(entry, today, 10, 45), pg.query<{ n: number }>("select count(*)::int n from inbox_docs where status='pending'").then((r) => r.rows[0].n),
   ]);
-  const [prevPay, needs] = await Promise.all([payrollMonth(py, pm), guideNeeds()]);
+  const [prevPay, needs, cl] = await Promise.all([payrollMonth(py, pm), guideNeeds(), monthSteps(py, pm)]);
   const month = inv.filter((i) => i.date.startsWith(ym));
   const sales = month.filter((i) => i.kind === "out"), buys = month.filter((i) => i.kind === "in");
   const sum = (l: typeof inv) => l.reduce((s, i) => s + i.net, 0);
@@ -54,7 +55,7 @@ export default async function Simple() {
         <p className="mt-1 text-slate-600">Три стъпки всеки месец. Качвате документите и отбелязвате отсъствията, а програмата смята ДДС, заплатите и осигуровките и ви казва какво да подадете и до кога.</p>
       </div>
 
-      <Link href="/month" className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-slate-900 p-4 text-white hover:bg-slate-800"><span><span className="block font-semibold">Приключване на месеца</span><span className="block text-sm text-slate-300">Водим ви стъпка по стъпка, за да не пропуснете нищо</span></span><ArrowRight size={20} /></Link>
+      <MonthCard cl={cl} py={py} pm={pm} />
 
       <ol className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {steps.map((s) => (
@@ -241,5 +242,23 @@ function Result({ title, due, done, amount, steps, links, note }: {
       )}
       {note && <p className="mt-3 text-xs text-slate-500">{note}</p>}
     </div>
+  );
+}
+
+type Cl = Awaited<ReturnType<typeof monthSteps>>;
+function MonthCard({ cl, py, pm }: { cl: Cl; py: number; pm: number }) {
+  const steps = cl.steps.filter((s) => s.status !== "na");
+  const done = steps.filter((s) => s.status === "done").length;
+  const next = steps.find((s) => s.status !== "done");
+  const href = `/month?p=${py}-${pad(pm)}`;
+  return (
+    <Card className="relative mb-8 overflow-hidden p-5 md:p-6">
+      <span className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-slate-700 to-emerald-400" />
+      <p className="text-sm font-medium text-slate-500">Приключване на {monthName(pm - 1)} {py}</p>
+      <h2 className="mt-1 text-lg font-semibold">{cl.locked ? "Месецът е приключен и заключен" : next ? next.question : "Всичко е готово, остава да заключите месеца"}</h2>
+      <div className="mt-3 flex gap-1.5">{steps.map((s) => <span key={s.key} title={s.title} className={cx("h-2.5 flex-1 rounded-full", s.status === "done" ? "bg-emerald-500" : s.status === "warn" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
+      <p className="mt-2 text-sm text-slate-600">{done} от {steps.length} стъпки са готови{next && !cl.locked ? ` · следва: ${next.title.toLowerCase()}` : ""}. Водим ви стъпка по стъпка, за да не пропуснете нищо.</p>
+      {!cl.locked && <Link href={href} className="mt-4 inline-flex h-12 items-center gap-2 rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800">{done === 0 ? "Започни приключването" : "Продължи приключването"}<ArrowRight size={18} /></Link>}
+    </Card>
   );
 }
