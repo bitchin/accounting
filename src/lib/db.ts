@@ -167,6 +167,8 @@ alter table parties add column if not exists bank text;
 alter table parties add column if not exists pay_days int;
 alter table parties add column if not exists default_category text;
 alter table parties add column if not exists note text;
+-- запомнени правила за контиране на банкови редове без фактура (по IBAN или име на насрещната страна)
+create table if not exists bank_rules (id serial primary key, rule_key text not null, direction text not null, account text not null, uses int not null default 1, updated_at timestamptz default now(), unique (rule_key, direction));
 -- номер на касовата бележка (фискален бон) при плащане в брой или с карта
 alter table payments add column if not exists receipt_no text;
 -- протоколи по чл. 117 ЗДДС без фактура: лични нужди (чл. 6, ал. 3) и корекция на данъчен кредит при брак и липси (чл. 79)

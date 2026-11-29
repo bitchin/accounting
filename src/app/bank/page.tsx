@@ -26,7 +26,7 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
   const total = accounts.reduce((s, a) => s + a.balance, 0);
   return (
     <>
-      <PageHeader title="Банка" subtitle={cur ? `${cur.name}${cur.iban ? ` · ${cur.iban}` : ""}` : "Разплащателна сметка в евро"} action={<div className="flex flex-wrap gap-2"><ExcelLink r="payments" params={{ acc: code }} /><ButtonLink href="/bank/import" variant="secondary"><Upload size={18} />Качи извлечение</ButtonLink><ButtonLink href={`/bank/new?acc=${code}`}><Plus size={18} />Ново плащане</ButtonLink></div>} />
+      <PageHeader title="Банка" subtitle={cur ? `${cur.name}${cur.iban ? ` · ${cur.iban}` : ""}` : "Разплащателна сметка в евро"} action={<div className="flex flex-wrap gap-2"><ExcelLink r="payments" params={{ acc: code }} /><ButtonLink href="/bank/import" variant="secondary"><Upload size={18} />Качи извлечение</ButtonLink><ButtonLink href="/bank/pay-suppliers" variant="secondary">Плати доставчици</ButtonLink><ButtonLink href={`/bank/new?acc=${code}`}><Plus size={18} />Ново плащане</ButtonLink></div>} />
       {imported && <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100"><CheckCircle2 size={18} />Записах {imported} плащания от извлечението. Фактурите са отбелязани като платени.</div>}
       <Notice ok={sp.deleted && "Плащането е изтрито, а записите му са премахнати."} />
       {accounts.length > 1 && (

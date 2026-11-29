@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "./db";
 import { listInvoices } from "./queries";
 import type { StatementLine } from "./statement";
+import { ruleKey } from "./bank-rules";
+import { accountName } from "./accounts";
 
 export type OpenInvoice = { id: number; kind: "out" | "in"; number: string; party: string; left: number; label: string };
 export type Suggestion = {
@@ -41,6 +43,7 @@ export async function suggest(lines: StatementLine[]): Promise<{ open: OpenInvoi
   const open = await openInvoices();
   const { rows: existing } = await pg.query<{ date: string; direction: string; amount: number }>("select date::text, direction, amount from payments");
   const seen = new Set(existing.map((p) => `${p.date}|${p.direction}|${p.amount}`));
+  const learned = new Map((await pg.query<{ rule_key: string; direction: string; account: string }>("select rule_key, direction, account from bank_rules")).rows.map((r) => [`${r.rule_key}|${r.direction}`, r.account]));
 
   const suggestions = lines.map((l): Suggestion => {
     const key = `${l.date}|${l.direction}|${l.amount}`;
@@ -67,7 +70,8 @@ export async function suggest(lines: StatementLine[]): Promise<{ open: OpenInvoi
       if (name && !amt)
         return { dup: false, invoiceId: i.id, confidence: "low", account: "", reason: l.amount < i.left ? "Фирмата съвпада, но сумата е частична (напр. аванс). Проверете." : "Фирмата съвпада, но сумата е различна. Проверете." };
     }
-    const r = ruleAccount(l);
+    const rk = ruleKey(l), memo = rk ? learned.get(`${rk}|${l.direction}`) : undefined;
+    const r = memo ? { account: memo, reason: `Запомнено: предишния път тази фирма е осчетоводена като „${accountName(memo)}“.` } : ruleAccount(l);
     return { dup: false, invoiceId: null, confidence: null, ...r };
   });
   return { open, suggestions };
