@@ -28,6 +28,8 @@ export async function saveInvoice(fd: FormData) {
     id = await createInvoice(t, r.doc);
     if (r.doc.kind === "out" && (r.doc.docType ?? "invoice") === "invoice" && fd.get("auto_stock") === "on") await syncInvoiceStock(t, id, r.doc.date, Number(fd.get("warehouse_id")) || null);
     await setInvoiceCostCenter(t, id, fd);
+    const fromDoc = Number(fd.get("from_doc")) || 0;
+    if (fromDoc) await t.query("update sales_docs set invoice_id=$2, status=case when kind='proforma' then 'платена' else status end where id=$1 and invoice_id is null", [fromDoc, id]);
     const scan = Number(fd.get("scan_attachment")) || 0;
     if (scan) { await ensureAttachments(t); await t.query("update attachments set entity_id=$2 where id=$1 and entity='invoice' and entity_id=0", [scan, id]); }
     await audit(t, "create", "invoice", id, { number: r.doc.number, date: r.doc.date, kind: r.doc.kind });

@@ -24,6 +24,8 @@ export type Prefill = {
   currency?: string; fxRate?: string; partialCredit?: boolean;
   /** Дата на данъчното събитие, ако е различна от датата на документа. */
   taxDate?: string;
+  /** Фактурата се прави от оферта, поръчка или проформа с този номер. */
+  fromDoc?: number;
 };
 /** Кредитно или дебитно известие към фактура. */
 export type NoteFor = { type: "credit" | "debit"; refId: number; refNumber: string; refDate: string; partyName: string };
@@ -102,6 +104,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
     <form action={editId ? updateInvoice : saveInvoice}>
       {editId && <input type="hidden" name="id" value={editId} />}
       <input type="hidden" name="kind" value={kind} />
+      {prefill?.fromDoc && <input type="hidden" name="from_doc" value={prefill.fromDoc} />}
       {note && <><input type="hidden" name="doc_type" value={note.type} /><input type="hidden" name="ref_invoice_id" value={note.refId} /></>}
       <Link href={back} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />{editId || note ? "Назад" : "Фактури"}</Link>
       <h1 className="mb-4 text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>

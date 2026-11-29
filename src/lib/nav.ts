@@ -21,6 +21,7 @@ export const NAV: NavGroup[] = [
   {
     key: "docs", step: 1, title: "Продажби и покупки", text: "Всичко започва от документа: фактура, бележка, договор", items: [
       { href: "/invoices", label: "Фактури", text: "Издадени и получени фактури, известия, протоколи", icon: FileText, main: true },
+      { href: "/sales-docs", label: "Оферти и поръчки", text: "Оферта, поръчка, проформа и стокова разписка", icon: FileText },
       { href: "/invoices/scan", label: "Снимай фактура", text: "Програмата я разчита и попълва вместо вас", icon: Camera },
       { href: "/einvoices", label: "Е-фактури", text: "Изпращане и получаване на фактури като XML (UBL, Peppol, CII)", icon: FileCode2, main: true },
       { href: "/inbox", label: "Документи за счетоводителя", text: "Качване на документи и одобряване от счетоводителя", icon: Inbox },
