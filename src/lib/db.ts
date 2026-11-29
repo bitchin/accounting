@@ -157,6 +157,16 @@ create table if not exists leaves (
   date_from date not null, date_to date not null, note text);
 create table if not exists payroll_runs (year int not null, month int not null, approved_at timestamptz, primary key (year, month));
 create table if not exists vat_periods (year int not null, month int not null, closed_at timestamptz default now(), primary key (year, month));
+-- картон на контрагента: адрес, имейл, телефон, МОЛ, IBAN и банка, срок на плащане, категория по подразбиране
+alter table parties add column if not exists address text;
+alter table parties add column if not exists email text;
+alter table parties add column if not exists phone text;
+alter table parties add column if not exists mol text;
+alter table parties add column if not exists iban text;
+alter table parties add column if not exists bank text;
+alter table parties add column if not exists pay_days int;
+alter table parties add column if not exists default_category text;
+alter table parties add column if not exists note text;
 -- номер на касовата бележка (фискален бон) при плащане в брой или с карта
 alter table payments add column if not exists receipt_no text;
 -- протоколи по чл. 117 ЗДДС без фактура: лични нужди (чл. 6, ал. 3) и корекция на данъчен кредит при брак и липси (чл. 79)

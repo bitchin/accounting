@@ -44,7 +44,7 @@ export async function listInvoices(kind?: "out" | "in", opts: { withAnnulled?: b
 
 export async function listParties() {
   const pg = await db();
-  return (await pg.query<{ id: number; name: string; country: string }>("select id, name, country from parties order by name")).rows;
+  return (await pg.query<{ id: number; name: string; country: string; pay_days: number | null; default_category: string | null }>("select id, name, country, pay_days, default_category from parties order by name")).rows;
 }
 
 export type PaymentRow = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_number: string | null; party: string | null };
@@ -173,10 +173,13 @@ export async function getPayment(id: number) {
   return r ? { ...r, entries: await docEntries("payment", id) } : null;
 }
 
-export async function listPartiesFull() {
+export type PartyFull = { id: number; name: string; eik: string | null; vat_no: string | null; country: string; invoices: number; address: string | null; email: string | null; phone: string | null;
+  mol: string | null; iban: string | null; bank: string | null; pay_days: number | null; default_category: string | null; note: string | null };
+export async function listPartiesFull(): Promise<PartyFull[]> {
   const pg = await db();
-  return (await pg.query<{ id: number; name: string; eik: string | null; vat_no: string | null; country: string; invoices: number }>(`
-    select p.id, p.name, p.eik, p.vat_no, p.country, (select count(*) from invoices i where i.party_id=p.id)::int invoices from parties p order by p.name`)).rows;
+  return (await pg.query<PartyFull>(`
+    select p.id, p.name, p.eik, p.vat_no, p.country, (select count(*) from invoices i where i.party_id=p.id)::int invoices,
+      p.address, p.email, p.phone, p.mol, p.iban, p.bank, p.pay_days, p.default_category, p.note from parties p order by p.name`)).rows;
 }
 
 // ---------- Дълготрайни активи ----------

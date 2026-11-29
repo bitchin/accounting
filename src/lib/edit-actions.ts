@@ -183,8 +183,14 @@ export async function saveParty(fd: FormData) {
   const here = id ? `/parties/${id}` : "/parties/new";
   if (vals[3] === "BG" && vals[1] !== (prev?.eik ?? "")) { const e = checkEik(vals[1]); if (e) back(here, e); }
   if (vals[2] !== (prev?.vat_no ?? "")) { const e = checkVatNo(vals[2], vals[3] === "BG" ? vals[1] : undefined); if (e) back(here, e); }
-  if (id) await pg.query("update parties set name=$2, eik=$3, vat_no=$4, country=$5 where id=$1", [id, ...vals]);
-  else await pg.query("insert into parties (name, eik, vat_no, country) values ($1,$2,$3,$4)", vals);
+  const iban = str(fd.get("iban")).replace(/\s/g, "").toUpperCase();
+  if (iban) { const e = checkIban(iban); if (e) back(here, e); }
+  const payDays = Math.round(Number(str(fd.get("pay_days")))) ;
+  const extra = [str(fd.get("address")) || null, str(fd.get("email")) || null, str(fd.get("phone")) || null, str(fd.get("mol")) || null, iban || null, str(fd.get("bank")) || null,
+    payDays >= 0 && payDays <= 365 && str(fd.get("pay_days")) !== "" ? payDays : null, str(fd.get("default_category")) || null, str(fd.get("note")) || null];
+  const cols = "address=$6, email=$7, phone=$8, mol=$9, iban=$10, bank=$11, pay_days=$12, default_category=$13, note=$14";
+  if (id) await pg.query(`update parties set name=$2, eik=$3, vat_no=$4, country=$5, ${cols} where id=$1`, [id, ...vals, ...extra]);
+  else await pg.query("insert into parties (name, eik, vat_no, country, address, email, phone, mol, iban, bank, pay_days, default_category, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)", [...vals, ...extra]);
   done("/parties?saved=1");
 }
 

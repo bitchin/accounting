@@ -38,7 +38,7 @@ let seq = 1;
 const newLine = (p: Partial<L> = {}): L => ({ k: seq++, description: "", unit: "бр.", qty: "1", price: "", rate: "20", category: "", ...p });
 
 export default function InvoiceForm({ kind: initial, parties, prefill, banner, editId, vatRegistered = true, nextNumber, note, docLabel, extra, fxRates = {}, partialCreditOn = false }: {
-  kind: "out" | "in"; parties: { id: number; name: string; country: string }[]; prefill?: Prefill; banner?: React.ReactNode; editId?: number;
+  kind: "out" | "in"; parties: { id: number; name: string; country: string; pay_days?: number | null; default_category?: string | null }[]; prefill?: Prefill; banner?: React.ReactNode; editId?: number;
   vatRegistered?: boolean; nextNumber?: string; note?: NoteFor; docLabel?: string; extra?: React.ReactNode;
   /** Последни курсове за попълване (единици валута за 1 €). */
   fxRates?: Record<string, { rate: number; date: string }>;
@@ -57,7 +57,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
   const party = parties.find((p) => String(p.id) === partyId);
   const eu = party ? party.country !== "BG" : partyId === "" && foreign;
   const cats = kind === "out" ? INCOME_CATS : EXPENSE_CATS;
-  const defCat = prefill?.category || cats[0].key;
+  const defCat = prefill?.category || (party?.default_category && cats.some((c) => c.key === party.default_category) ? party.default_category : "") || cats[0].key;
   const [lines, setLines] = useState<L[]>(() => prefill?.lines?.length
     ? prefill.lines.map((l) => newLine({ description: l.description, unit: l.unit || "бр.", qty: l.qty || "1", price: l.price, rate: toRateKey(l.rate, l.reason), category: l.category }))
     : [newLine({ description: prefill?.description ?? "", price: prefill?.price ?? "",
@@ -146,7 +146,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
             )}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Дата"><DateInput name="date" defaultValue={prefill?.date || today} className={input} /></Field>
-              <Field label="Да се плати до"><DateInput name="due" defaultValue={prefill?.due || addDaysIso(today, 14)} className={input} /></Field>
+              <Field label="Да се плати до"><DateInput key={partyId} name="due" defaultValue={prefill?.due || addDaysIso(today, party?.pay_days ?? 14)} className={input} /></Field>
             </div>
             {taxOn ? (
               <Field label="Дата на данъчното събитие" hint={kind === "out" ? "Денят, в който е извършена доставката или услугата. Фактурата трябва да се издаде до 5 дни след него (чл. 113 ЗДДС). Ако е същият ден като датата на фактурата, оставете празно." : "Датата на доставката, ако е посочена отделно на фактурата."}>
@@ -220,7 +220,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
                       </label>
                     )}
                     <label className="text-xs text-slate-500">Вид
-                      <select name="line_cat" className={input + " mt-1"} value={l.category || defCat} onChange={(e) => set(l.k, { category: e.target.value })} key={kind}>{cats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
+                      <select name="line_cat" className={input + " mt-1"} value={l.category || defCat} onChange={(e) => set(l.k, { category: e.target.value })} key={kind + partyId}>{cats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
                     </label>
                   </div>
                   {(l.category || defCat) === "advance" && <p className="mt-2 text-xs text-slate-500 sm:pl-7">Аванс: при авансова фактура цената е положителна. В окончателната фактура добавете ред „Приспадане на аванс по фактура № …“ с вид „Аванс“ и цена с минус, например -500. ДДС върху аванса се приспада автоматично.</p>}
