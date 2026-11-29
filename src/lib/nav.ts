@@ -78,7 +78,7 @@ export const NAV: NavGroup[] = [
     key: "year", step: 6, title: "Годишно приключване", text: "Данъци на фирмата, ГФО, ЗКПО, разпределяне на печалбата", items: [
       { href: "/taxes", label: "Данъци на фирмата", text: "Данък върху разходите, авансови вноски, дивиденти", icon: Scale, main: true },
       { href: "/payroll/annual-tax", label: "Годишен данък на служителите", text: "Преизчисляване по чл. 49 ЗДДФЛ и служебни бележки", icon: Wallet, acc: true },
-      { href: "/yearend", label: "Годишно приключване", text: "Пълен ГФО със сравнителни данни, баланс, ОПР, ЗКПО", icon: BarChart3, main: true, acc: true },
+      { href: "/yearend", label: "Годишно приключване", text: "Пълен ГФО със сравнителни данни, баланс, ОПР, ЗКПО", icon: BarChart3, main: true },
       { href: "/yearend/zkpo", label: "Годишна декларация по ЗКПО", text: "Декларация по чл. 92: данъчна печалба, данък, авансови вноски", icon: Scale, acc: true },
     ],
   },
