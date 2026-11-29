@@ -197,6 +197,8 @@ alter table employees add column if not exists class_pct numeric not null defaul
 alter table employees add column if not exists iban text;
 alter table leaves add column if not exists sheet_no text;
 alter table leaves add column if not exists sheet_issued_on date;
+alter table leaves add column if not exists inbound_no text;
+alter table leaves add column if not exists inbound_on date;
 alter table leaves add column if not exists sick_reason text;
 alter table leaves add column if not exists noi_sent date;
 create table if not exists pay_items (

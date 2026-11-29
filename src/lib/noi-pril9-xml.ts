@@ -9,7 +9,7 @@ export const NOI_TP: Record<number, string> = {
 
 export type Pril9Month = { year: number; month: number; fromDay: number; toDay: number; days: number };
 export type Pril9Doc = {
-  sheetNo: string; issuedOn: string | null; from: string; to: string; egn: string; idType: 0 | 2; name: string;
+  sheetNo: string; issuedOn: string | null; inboundNo: string; inboundOn: string | null; from: string; to: string; egn: string; idType: 0 | 2; name: string;
   months: Pril9Month[]; dayHours: number; seniorityMonths: number; iban: string;
 };
 export type Pril9Input = {
@@ -60,7 +60,7 @@ function doc(i: Pril9Input, d: Pril9Doc, n: number) {
     `${el("Anketa", 0)}<AnketaSickLeave>${emptyMonth(true)}</AnketaSickLeave>${el("OrderNumberAnketa")}${dt("DateAnketa", null)}${el("AnketaCode")}` +
     `${el("LeaveWithPay", 0)}<LeaveWithPaySickLeave>${emptyMonth(false)}</LeaveWithPaySickLeave>${el("OrderLeaveWithPay")}${dt("DateOrderLeaveWithPay", null)}` +
     `${el("ChildDataFlag", 0)}<ChildData><BChildData/>${el("FlagTwins", 9)}${el("CountTwins")}${["ChildFlagAlive", "ChildFlagAdopted", "ChildFlagKindergarden", "ChildFlagMotherhood", "ChildFlagStepFamily", "FlagMissingParentsRights", "FlagRestrictedParentsRights", "FlagStepParent", "ChildFlagStepFamilyStopped"].map((f) => el(f, 0)).join("")}</ChildData>` +
-    `${el("FlagOtherCircumstances", 0)}${el("OtherCircumstances")}${dt("DateOtherCircumstances", null)}${el("NumberInEmployerRegistry")}${dt("DateInEmployerRegistry", null)}` +
+    `${el("FlagOtherCircumstances", 0)}${el("OtherCircumstances")}${dt("DateOtherCircumstances", null)}${el("NumberInEmployerRegistry", d.inboundNo)}${dt("DateInEmployerRegistry", d.inboundOn)}` +
     `${el("BankAccountDeclared", hasIban ? 0 : 9)}${el("FlagBankAccount", hasIban ? 0 : 9)}${bank("", d.iban)}</Certificates>` +
     `<CertificateChanges>${el("InsuredIsDead", 0)}${dt("InsuredDateDead", null)}${dt("A2InsuranceTerminationDate", null)}${el("A2LeaveWithPay", 0)}<A2LeaveWithPaySickLeave>${emptyMonth(false)}</A2LeaveWithPaySickLeave>${el("A2OrderLeaveWithPay")}${dt("A2DateOrderLeaveWithPay", null)}` +
     `${el("ChildFlagAlive2", 0)}${dt("ChildDeathDate", null)}${dt("TerminationDateFromDeclaration", null)}${["A2ChildFlagAdopted", "A2ChildFlagKindergarden", "A2ChildFlagMotherhood", "A2ChildFlagStepFamily", "A2FlagMissingParentsRights", "A2FlagRestrictedParentsRights", "A2FlagStepParent", "A2ChildFlagStepFamilyStopped", "FamilyMemberIsDead"].map((f) => el(f, 0)).join("")}${dt("FamilyMemberDateDead", null)}` +

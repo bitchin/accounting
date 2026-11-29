@@ -12,7 +12,7 @@ try { execFileSync("xmllint", ["--version"], { stdio: "ignore" }); } catch { has
 
 const base = { eik: "205123457", companyName: "ПРИМЕР ООД", tp: 10, region: "Кюстендил", subRegion: "Кюстендил", city: "Кюстендил", postcode: "2500", address: "ул. Примерна 1", phone: "", email: "",
   repName: "Иван Петров Георгиев", repPosition: "Управител", source: "205123457", now: new Date("2026-11-29T10:20:30") };
-const doc = (o = {}) => ({ sheetNo: "A1B2C3D4E5F6", issuedOn: "2026-11-26", from: "2026-11-26", to: "2026-12-04", egn: "8001015009", idType: 0, name: "Мария Иванова Петрова",
+const doc = (o = {}) => ({ sheetNo: "A1B2C3D4E5F6", issuedOn: "2026-11-26", inboundNo: "17", inboundOn: "2026-11-27", from: "2026-11-26", to: "2026-12-04", egn: "8001015009", idType: 0, name: "Мария Иванова Петрова",
   months: [{ year: 2026, month: 11, fromDay: 26, toDay: 30, days: 3 }, { year: 2026, month: 12, fromDay: 1, toDay: 4, days: 4 }], dayHours: 8, seniorityMonths: 30, iban: "BG80BNBG96611020345678", ...o });
 
 test("splitName", () => {

@@ -116,7 +116,7 @@ export async function saveSickIssueDate(fd: FormData) {
   const pg = await db();
   const id = Number(fd.get("id"));
   const date = str(fd.get("sheet_issued_on"));
-  await pg.query("update leaves set sheet_issued_on=$2::date where id=$1 and kind='sick'", [id, date || null]);
+  await pg.query("update leaves set sheet_issued_on=$2::date, inbound_no=$3, inbound_on=$4::date where id=$1 and kind='sick'", [id, date || null, str(fd.get("inbound_no")).slice(0, 15) || null, str(fd.get("inbound_on")) || null]);
   done(`/payroll/noi?id=${id}`);
 }
 

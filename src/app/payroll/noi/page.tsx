@@ -53,7 +53,9 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
             <form action={saveSickIssueDate} className="mt-3 flex flex-wrap items-end gap-2 print:hidden">
               <input type="hidden" name="id" value={r.leaveId} />
               <label className="text-sm">Дата на издаване на болничния<DateInput name="sheet_issued_on" defaultValue={r.sheetIssuedOn ?? ""} className="mt-1 h-10 rounded-lg border border-slate-300 px-3" /></label>
-              <button className="h-10 rounded-lg bg-slate-100 px-3 text-sm font-semibold">Запази датата</button>
+              <label className="text-sm">Входящ № при фирмата<input name="inbound_no" defaultValue={r.inboundNo} maxLength={15} className="mt-1 h-10 w-32 rounded-lg border border-slate-300 px-3" /></label>
+              <label className="text-sm">Дата на представяне при фирмата<DateInput name="inbound_on" defaultValue={r.inboundOn ?? ""} className="mt-1 h-10 rounded-lg border border-slate-300 px-3" /></label>
+              <button className="h-10 rounded-lg bg-slate-100 px-3 text-sm font-semibold">Запази</button>
             </form>
             {!r.sheetIssuedOn && <p className="mt-2 text-sm text-amber-800">Датата на издаване липсва и е необходима по XML схемата на НОИ.</p>}
             {r.seniorityMonths < 6 && <p className="mt-3 text-sm text-amber-800">Проверете осигурителния стаж за общо заболяване и майчинство и приложимите изключения. Показаният ориентировъчен стаж не доказва право на обезщетение.</p>}
