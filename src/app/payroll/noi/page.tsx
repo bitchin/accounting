@@ -2,9 +2,11 @@ import Link from "next/link";
 import { ArrowLeft, Download, ExternalLink, FileWarning } from "lucide-react";
 import { Card, Explain, PageHeader } from "@/components/ui";
 import PrintButton from "@/components/PrintButton";
-import { pril9Rows } from "@/lib/noi-pril9";
+import { pril9Problems, pril9Rows } from "@/lib/noi-pril9";
 import { markNoiSent, saveSickIssueDate } from "@/lib/hr-actions";
 import DateInput from "@/components/DateInput";
+import { db } from "@/lib/db";
+import { napCodes } from "@/lib/nap-codes";
 import { NOW } from "@/lib/queries";
 import { longDate, shortDate } from "@/lib/format";
 
@@ -16,6 +18,8 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const id = Number(sp.id) || undefined;
   const d = await pril9Rows(id);
+  const nc = await napCodes(await db());
+  const problems = pril9Problems(d, nc.noi_ro ?? 0);
   const q = id ? `?id=${id}` : "";
   return (
     <>
@@ -26,9 +30,10 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
       <PageHeader title="Болнични към НОИ (Приложение 9)" subtitle="Данните, които фирмата подава в НОИ, за да изплати НОИ обезщетението" />
       <div className="mb-4 flex flex-wrap gap-2 print:hidden">
         <a href={`/payroll/noi/file${q}${q ? "&" : "?"}f=csv`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={16} />Таблица (CSV)</a>
-        <a href={`/payroll/noi/file${q}${q ? "&" : "?"}f=xml`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={16} />XML чернова</a>
+        <a href={`/payroll/noi/file${q}${q ? "&" : "?"}f=xml`} className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={16} />XML за НОИ</a>
         <a href="https://ebenefits.nssi.bg" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-emerald-700 hover:underline">Портал на НОИ<ExternalLink size={14} /></a>
       </div>
+      {d.rows.length > 0 && problems.length > 0 && <div className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-100 print:hidden"><p className="font-semibold">Преди да изтеглите XML за НОИ, оправете:</p><ul className="mt-1 list-disc pl-5">{problems.map((t) => <li key={t}>{t}</li>)}</ul></div>}
       {d.rows.length === 0 && <Card className="p-5 text-sm text-slate-600">Няма болнични за подаване. Всички са отбелязани като подадени.</Card>}
       <div className="space-y-4">
         {d.rows.map((r) => (
@@ -57,7 +62,7 @@ export default async function Pril9({ searchParams }: { searchParams: Promise<{ 
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Explain title="Как се подава">Приложение 9 се подава в НОИ до 10-о число на месеца след болничния: онлайн с електронен подпис в портала на НОИ или на хартия в териториалното поделение. Данните са изброени по-горе.</Explain>
-        <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-100"><FileWarning size={18} className="mt-0.5 shrink-0" /><p>Дните са ориентировъчни и не отчитат всички условия за право на обезщетение и индивидуални работни графици. Проверете ги преди подаване. XML файлът е чернова и не се приема от НОИ без преобразуване към официалната схема.</p></div>
+        <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950 ring-1 ring-amber-100"><FileWarning size={18} className="mt-0.5 shrink-0" /><p>Дните са ориентировъчни и не отчитат всички условия за право на обезщетение и индивидуални работни графици. Проверете ги преди подаване. XML файлът е по официалната схема на НОИ, но още не е приет от тях: проверете го в „Проверка на файл“ на портала преди да го подадете.</p></div>
       </div>
     </>
   );

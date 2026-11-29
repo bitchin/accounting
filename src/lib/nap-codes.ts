@@ -9,14 +9,15 @@ alter table settings add column if not exists kid text;
 alter table settings add column if not exists ekatte text;
 alter table settings add column if not exists manager_egn text;
 alter table settings add column if not exists city text;
-alter table settings add column if not exists postcode text;`);
+alter table settings add column if not exists postcode text;
+alter table settings add column if not exists noi_ro int;`);
   ready.add(pg);
 }
-export type NapCodes = { kid: string; ekatte: string; manager_egn: string; city: string; postcode: string };
+export type NapCodes = { kid: string; ekatte: string; manager_egn: string; city: string; postcode: string; noi_ro: number | null };
 export async function napCodes(pg: PGlite | Transaction): Promise<NapCodes> {
   await ensureNapCodes(pg);
-  const r = (await pg.query<Partial<NapCodes>>("select kid, ekatte, manager_egn, city, postcode from settings limit 1")).rows[0] ?? {};
-  return { kid: r.kid ?? "", ekatte: r.ekatte ?? "", manager_egn: r.manager_egn ?? "", city: r.city ?? "", postcode: r.postcode ?? "" };
+  const r = (await pg.query<Partial<NapCodes>>("select kid, ekatte, manager_egn, city, postcode, noi_ro from settings limit 1")).rows[0] ?? {};
+  return { kid: r.kid ?? "", ekatte: r.ekatte ?? "", manager_egn: r.manager_egn ?? "", city: r.city ?? "", postcode: r.postcode ?? "", noi_ro: r.noi_ro ?? null };
 }
 export async function employeeNkpd(pg: PGlite | Transaction): Promise<Map<number, string>> {
   await ensureNapCodes(pg);

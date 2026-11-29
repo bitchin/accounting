@@ -90,9 +90,10 @@ export async function saveNapCodes(fd: FormData) {
   if (ekatte && !/^\d{5}$/.test(ekatte)) redirect(`/settings?err=${encodeURIComponent("ЕКАТТЕ е 5 цифри, напр. 68134 за София.")}`);
   if (egn && !/^\d{10}$/.test(egn)) redirect(`/settings?err=${encodeURIComponent("ЕГН на управителя трябва да е 10 цифри.")}`);
   if (postcode && !/^\d{4}$/.test(postcode)) redirect(`/settings?err=${encodeURIComponent("Пощенският код е 4 цифри.")}`);
+  const tp = Number(v("noi_ro")) || null;
   const pg = await db();
   await ensureNapCodes(pg);
-  await pg.query("update settings set kid=$1, ekatte=$2, manager_egn=$3, city=$4, postcode=$5", [kid.replace(".", ""), ekatte, egn, v("city"), postcode]);
+  await pg.query("update settings set kid=$1, ekatte=$2, manager_egn=$3, city=$4, postcode=$5, noi_ro=$6", [kid.replace(".", ""), ekatte, egn, v("city"), postcode, tp]);
   revalidatePath("/", "layout");
   redirect("/settings?saved=1");
 }

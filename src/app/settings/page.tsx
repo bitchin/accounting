@@ -7,6 +7,7 @@ import CompanyFields from "@/components/CompanyFields";
 import { getCompany } from "@/lib/queries";
 import { saveNapCodes, saveSettings, setOnboardingHidden } from "@/lib/company-actions";
 import { napCodes } from "@/lib/nap-codes";
+import { NOI_TP } from "@/lib/noi-pril9-xml";
 import { saveNextInvoiceNo } from "@/lib/invoice-actions";
 import { nextInvoiceNumber } from "@/lib/invoice-queries";
 import { input } from "@/lib/styles";
@@ -50,6 +51,8 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <label className="text-sm">Град<input name="city" defaultValue={nc.city} className={input + " mt-1"} /></label>
             <label className="text-sm">Пощенски код<input name="postcode" defaultValue={nc.postcode} inputMode="numeric" className={input + " mt-1"} /></label>
             <label className="text-sm sm:col-span-2">ЕГН на управителя (подава VIES декларацията)<input name="manager_egn" defaultValue={nc.manager_egn} inputMode="numeric" className={input + " mt-1"} /></label>
+            <label className="text-sm sm:col-span-2">Териториално поделение на НОИ (за болничните, Приложение 9)
+              <select name="noi_ro" defaultValue={nc.noi_ro ?? ""} className={input + " mt-1"}><option value="">— изберете —</option>{Object.entries(NOI_TP).map(([k, n]) => <option key={k} value={k}>{k} · {n}</option>)}</select></label>
             <button className="h-11 rounded-xl bg-white text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50 sm:col-span-2 sm:w-auto sm:px-6">Запази кодовете</button>
           </form>
         </Card>

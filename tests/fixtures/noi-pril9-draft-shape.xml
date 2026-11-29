@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<Prilojenie9 version="draft">
-  <Osiguritel eik="205123456" name="Пример" address="" manager="" phone="" />
-  <Bolnichen sheet="123" egn="8001015503" name="Примерно лице" from="2026-11-02" to="2026-11-06" reason="общо заболяване" workdays="5" employerDays="2" noiDays="3" hours="8" iban="" seniorityMonths="12" />
-</Prilojenie9>

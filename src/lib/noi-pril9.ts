@@ -4,6 +4,8 @@ import "server-only";
 import { db } from "./db";
 import { employerPaysSick, firstWorkdays, sickEmployerDays, sickEpisodeStarts, workdaysBetween } from "./payroll";
 import { ddmmyyyy } from "./nap-common";
+import { ensureNapCodes, napCodes } from "./nap-codes";
+import { NOI_TP, pril9Xml, type Pril9Doc, type Pril9Month } from "./noi-pril9-xml";
 
 export type Pril9Row = {
   leaveId: number; employeeId: number; name: string; egn: string; sheetNo: string; sheetIssuedOn: string | null; from: string; to: string; reason: string;
@@ -39,15 +41,46 @@ export function pril9Csv(d: Awaited<ReturnType<typeof pril9Rows>>) {
     .map((r) => r.map(q).join(";")).join("\r\n");
 }
 
-const x = (s: string | number) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-export function pril9XmlDraft(d: Awaited<ReturnType<typeof pril9Rows>>) {
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!-- ЧЕРНОВА. Структурата НЕ е по официалната схема на НОИ (Schemas_082022.zip). Не я подавайте без проверка
-     в https://ebenefits.nssi.bg/ISEODD_FileCheck082022 и без преобразуване към официалния формат. -->
-<Prilojenie9 version="draft">
-  <Osiguritel eik="${x(d.company.eik)}" name="${x(d.company.name)}" address="${x(d.company.address)}" manager="${x(d.company.manager)}" phone="${x(d.company.phone)}" />
-${d.rows.map((r) => `  <Bolnichen sheet="${x(r.sheetNo)}" egn="${x(r.egn)}" name="${x(r.name)}" from="${r.from}" to="${r.to}" reason="${x(r.reason)}"
-    workdays="${r.workdays}" employerDays="${r.employerDays}" noiDays="${r.noiDays}" hours="${r.hours}" iban="${x(r.iban)}" seniorityMonths="${r.seniorityMonths}" />`).join("\n")}
-</Prilojenie9>
-`;
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+function monthsOf(from: string, to: string): Pril9Month[] {
+  const out: Pril9Month[] = [];
+  let [y, m] = from.split("-").map(Number);
+  const [y2, m2] = to.split("-").map(Number);
+  while (y * 12 + m <= y2 * 12 + m2) {
+    const first = `${y}-${String(m).padStart(2, "0")}-01`, last = `${y}-${String(m).padStart(2, "0")}-${String(lastDay(y, m)).padStart(2, "0")}`;
+    const a = from > first ? from : first, b = to < last ? to : last;
+    out.push({ year: y, month: m, fromDay: Number(a.slice(8, 10)), toDay: Number(b.slice(8, 10)), days: workdaysBetween(a, b) });
+    if (++m > 12) { m = 1; y++; }
+  }
+  return out;
+}
+
+/** Липсващи данни за валиден файл (показват се на страницата преди изтегляне). */
+export function pril9Problems(d: Awaited<ReturnType<typeof pril9Rows>>, tp: number): string[] {
+  const p: string[] = [];
+  if (!NOI_TP[tp]) p.push("Не е избрано териториално поделение на НОИ (Настройки → Кодове за НАП и НОИ).");
+  if (!/^\d{9,13}$/.test(d.company.eik)) p.push("ЕИК на фирмата трябва да е 9–13 цифри.");
+  if (!d.company.manager) p.push("Липсва управител/длъжностно лице (Настройки).");
+  for (const r of d.rows) {
+    if (r.sheetNo.length !== 12) p.push(`${r.name}: номерът на болничния лист трябва да е точно 12 знака (сега „${r.sheetNo}“).`);
+    if (!/^\d{10}$/.test(r.egn)) p.push(`${r.name}: ЕГН/ЛНЧ трябва да е 10 цифри.`);
+  }
+  return p;
+}
+
+export async function pril9XmlFile(d: Awaited<ReturnType<typeof pril9Rows>>): Promise<string> {
+  const pg = await db();
+  await ensureNapCodes(pg);
+  const nc = await napCodes(pg);
+  const tp = Number((await pg.query<{ noi_ro: number | null }>("select noi_ro from settings where id=1")).rows[0]?.noi_ro) || 0;
+  const city = nc.city || "—";
+  const region = (NOI_TP[tp] ?? city).replace(/^София-.*/, "София");
+  const docs: Pril9Doc[] = d.rows.map((r) => ({
+    sheetNo: r.sheetNo, issuedOn: r.sheetIssuedOn, from: r.from, to: r.to, egn: r.egn, idType: /^\d{10}$/.test(r.egn) ? 0 : 2, name: r.name,
+    months: monthsOf(r.from, r.to), dayHours: r.hours, seniorityMonths: r.seniorityMonths, iban: r.iban,
+  }));
+  return pril9Xml({
+    eik: d.company.eik, companyName: d.company.name, tp, region, subRegion: city, city, postcode: nc.postcode, address: d.company.address || city,
+    phone: d.company.phone ?? "", email: d.company.email ?? "", repName: d.company.manager, repPosition: "Управител", source: d.company.eik, now: new Date(), docs,
+  });
 }
