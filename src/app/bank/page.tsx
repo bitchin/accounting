@@ -11,13 +11,15 @@ import { money, monthName, shortDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function Bank({ searchParams }: { searchParams: Promise<{ imported?: string; deleted?: string; acc?: string }> }) {
+export default async function Bank({ searchParams }: { searchParams: Promise<{ imported?: string; deleted?: string; acc?: string; unmatched?: string; p?: string }> }) {
   const sp = await searchParams;
   const imported = sp.imported;
   const accounts = await listBankAccounts();
   const cur = accounts.find((a) => a.code === sp.acc) ?? accounts[0];
   const code = cur?.code ?? "503";
-  const list = await listPayments(code);
+  const all = await listPayments(code);
+  // ?unmatched=1&p=2026-10: само плащанията без фактура и без посочена сметка за месеца (от „Приключване на месеца“)
+  const list = sp.unmatched ? all.filter((x) => !(x as { invoice_id?: number | null }).invoice_id && (!x.counter_account || x.counter_account === "498") && (!sp.p || x.date.startsWith(sp.p))) : all;
   const ym = NOW.date.slice(0, 7);
   const nov = list.filter((p) => p.date.startsWith(ym));
   const inSum = nov.filter((p) => p.direction === "in").reduce((s, p) => s + p.amount, 0);
@@ -28,6 +30,7 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
     <>
       <PageHeader title="Банка" subtitle={cur ? `${cur.name}${cur.iban ? ` · ${cur.iban}` : ""}` : "Разплащателна сметка в евро"} action={<div className="flex flex-wrap gap-2"><ExcelLink r="payments" params={{ acc: code }} /><ButtonLink href="/bank/import" variant="secondary"><Upload size={18} />Качи извлечение</ButtonLink><ButtonLink href="/bank/pay-suppliers" variant="secondary">Плати доставчици</ButtonLink><ButtonLink href={`/bank/new?acc=${code}`}><Plus size={18} />Ново плащане</ButtonLink></div>} />
       {imported && <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100"><CheckCircle2 size={18} />Записах {imported} плащания от извлечението. Фактурите са отбелязани като платени.</div>}
+      {sp.unmatched && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">Показани са само плащанията, които още не са свързани с фактура или сметка. Отворете плащане и изберете към какво е. <Link href="/bank" className="font-medium underline">Покажи всички</Link></div>}
       <Notice ok={sp.deleted && "Плащането е изтрито, а записите му са премахнати."} />
       {accounts.length > 1 && (
         <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0">

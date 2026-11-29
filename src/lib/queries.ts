@@ -47,14 +47,14 @@ export async function listParties() {
   return (await pg.query<{ id: number; name: string; country: string; pay_days: number | null; default_category: string | null; discount_pct: number }>("select id, name, country, pay_days, default_category, discount_pct::float8 discount_pct from parties order by name")).rows;
 }
 
-export type PaymentRow = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_number: string | null; party: string | null };
+export type PaymentRow = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_number: string | null; party: string | null; counter_account?: string | null };
 export async function listPayments(moneyAccount: string = "503"): Promise<PaymentRow[]> {
   const pg = await db();
   // прехвърлянията между собствени сметки (банка, каса, други банкови сметки) се виждат и от двете страни, с обърната посока
   return (await pg.query<PaymentRow>(`
     select pm.id, pm.date::text,
       case when pm.money_account=$1 then pm.direction when pm.direction='in' then 'out' else 'in' end direction,
-      pm.amount, pm.description, i.number invoice_number, p.name party
+      pm.amount, pm.description, i.number invoice_number, p.name party, pm.counter_account, pm.invoice_id
     from payments pm left join invoices i on i.id=pm.invoice_id left join parties p on p.id=i.party_id
     where pm.money_account=$1 or (pm.money_account like '50%' and pm.counter_account=$1) order by pm.date desc, pm.id desc`, [moneyAccount])).rows;
 }

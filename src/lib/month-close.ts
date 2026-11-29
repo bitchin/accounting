@@ -45,6 +45,9 @@ export async function monthSteps(y: number, m: number) {
     one("select count(*)::int n from assets where acquired_on <= $2 and (disposed_on is null or disposed_on >= $1)", [from, to]),
     one("select count(*)::int n from depr_lines where year=$1 and month=$2", [y, m]),
   ]);
+  // плащания без фактура и без посочена сметка отиват в 498 „за уточняване“ – това са несъпоставените движения
+  const unm = (await pg.query<{ n: number; s: number }>("select count(*)::int n, coalesce(sum(amount),0)::int s from payments where date between $1 and $2 and invoice_id is null and (counter_account is null or counter_account='498')", [from, to])).rows[0];
+  const unmatched = Number(unm.n), unmatchedSum = Number(unm.s);
   const confirmed = new Set((await pg.query<{ step: string }>("select step from month_confirm where period=$1", [period])).rows.map((r) => r.step));
   const S: MonthStep[] = [];
   const ymQ = `?p=${period}`;
@@ -59,13 +62,15 @@ export async function monthSteps(y: number, m: number) {
     status: confirmed.has("docs") && pending === 0 ? "done" : pending > 0 ? "warn" : "todo",
   });
   S.push({
-    key: "bank", title: "Банка", critical: true, confirmable: true, confirmed: confirmed.has("bank"),
+    key: "bank", title: "Банка", critical: true, confirmable: true, confirmed: confirmed.has("bank"), blocked: unmatched > 0,
     question: "Качихте ли банковото извлечение за месеца и сходи ли салдото с банката?",
     what: "От извлечението програмата отчита плащанията по фактурите и таксите. Така длъжниците и доставчиците показват верни суми.",
     after: "Без извлечение фактурите остават „неплатени“ и ще получите напомняния за вече платени суми.",
-    facts: [bankMoves ? `${bankMoves} банкови движения за месеца` : "Няма банкови движения за месеца"], problems: bankMoves === 0 ? ["Няма нито едно движение по банкова сметка. Ако фирмата има банкова сметка, качете извлечението."] : [],
-    links: [{ href: "/bank/import", label: "Качи извлечение", primary: bankMoves === 0 }, { href: "/bank", label: "Банка" }],
-    status: confirmed.has("bank") ? "done" : bankMoves === 0 ? "warn" : "todo",
+    facts: [bankMoves ? `${bankMoves} банкови движения за месеца` : "Няма банкови движения за месеца", ...(unmatched === 0 && bankMoves > 0 ? ["Всички плащания са свързани с фактура или сметка"] : [])],
+    problems: [...(bankMoves === 0 ? ["Няма нито едно движение по банкова сметка. Ако фирмата има банкова сметка, качете извлечението."] : []),
+      ...(unmatched > 0 ? [`${unmatched} плащания (общо ${eur(unmatchedSum)}) не са свързани с фактура. Покажете към коя фактура или сметка са.`] : [])],
+    links: [{ href: unmatched > 0 ? `/bank?unmatched=1&p=${period}` : "/bank/import", label: unmatched > 0 ? "Свържи плащанията" : "Качи извлечение", primary: bankMoves === 0 || unmatched > 0 }, ...(unmatched > 0 ? [{ href: "/bank/import", label: "Качи извлечение" }] : []), { href: "/bank", label: "Банка" }],
+    status: unmatched > 0 || bankMoves === 0 ? "warn" : confirmed.has("bank") ? "done" : "todo",
   });
   S.push({
     key: "cash", title: "Каса", critical: false, confirmable: true, confirmed: confirmed.has("cash"),
