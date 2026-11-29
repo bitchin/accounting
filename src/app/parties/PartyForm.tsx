@@ -1,3 +1,4 @@
+import EikLookup from "./EikLookup";
 import { input } from "@/lib/styles";
 import { saveParty } from "@/lib/edit-actions";
 import { EXPENSE_CATS, INCOME_CATS } from "@/lib/accounts";
@@ -16,6 +17,7 @@ export default function PartyForm({ p }: { p?: Partial<PartyFull> & { id: number
         <F label="ЕИК"><input name="eik" defaultValue={p?.eik ?? ""} inputMode="numeric" className={input} /></F>
         <F label="ДДС номер"><input name="vat_no" defaultValue={p?.vat_no ?? ""} placeholder="напр. BG123456789" className={input} /></F>
       </div>
+      <EikLookup />
       <F label="Държава" hint="За фирма от ЕС с ДДС номер продажбите са без ДДС и влизат във VIES.">
         <select name="country" defaultValue={p?.country === "BG" || !p ? "BG" : "EU"} className={input}>
           <option value="BG">България</option><option value="EU">Друга държава в ЕС</option>
