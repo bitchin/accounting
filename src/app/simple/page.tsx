@@ -54,6 +54,8 @@ export default async function Simple() {
         <p className="mt-1 text-slate-600">Три стъпки всеки месец. Качвате документите и отбелязвате отсъствията, а програмата смята ДДС, заплатите и осигуровките и ви казва какво да подадете и до кога.</p>
       </div>
 
+      <Link href="/month" className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-slate-900 p-4 text-white hover:bg-slate-800"><span><span className="block font-semibold">Приключване на месеца</span><span className="block text-sm text-slate-300">Водим ви стъпка по стъпка, за да не пропуснете нищо</span></span><ArrowRight size={20} /></Link>
+
       <ol className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {steps.map((s) => (
           <li key={s.n} className={cx("flex items-start gap-3 rounded-2xl p-4 ring-1", s.done ? "bg-emerald-50 ring-emerald-100" : "bg-white ring-slate-200")}>

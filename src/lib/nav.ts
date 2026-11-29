@@ -65,6 +65,7 @@ export const NAV: NavGroup[] = [
   },
   {
     key: "month", step: 5, title: "Месечно приключване", text: "До 14-о ДДС, до 25-о заплатите; после заключвате месеца", items: [
+      { href: "/month", label: "Приключване на месеца", text: "Стъпка по стъпка: документи, банка, заплати, ДДС и заключване без да пропуснете нещо", icon: ListChecks, main: true },
       { href: "/vat", label: "ДДС", text: "Дневници, декларация, VIES и плащане до 14-о", icon: Percent, main: true, vat: true },
       { href: "/vat/import", label: "Внос извън ЕС", text: "ДДС по митнически декларации", icon: Percent, acc: true, vat: true },
       { href: "/vat/settings", label: "Особени режими по ДДС", text: "Касова отчетност, частичен кредит, коефициент по чл. 73", icon: Percent, acc: true, vat: true },
