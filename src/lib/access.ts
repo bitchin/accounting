@@ -48,5 +48,5 @@ export async function isAccountantMode(): Promise<boolean> {
   if (v === "1") return true;
   if (v === "0") return false;
   if (authDisabled()) return true;
-  try { return (await currentRole()).role === "accountant"; } catch { return false; }
+  try { const { role, user } = await currentRole(); return role === "accountant" || !!user.admin; } catch { return false; } // главният собственик по подразбиране вижда цялото меню
 }
