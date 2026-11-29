@@ -12,7 +12,9 @@ export const atLeast = (r: Role | null | undefined, min: Role) => !!r && RANK[r]
 
 /** totp: ключът за двуфакторния вход (ако е включен); totpPending: ключ, който още не е потвърден с код; totpLast: последният използван код. */
 export type UserRec = { username: string; name: string; salt: string; hash: string; v: number; admin?: boolean; roles: Record<string, Role>; createdAt: string;
-  totp?: string; totpPending?: string; totpLast?: number };
+  totp?: string; totpPending?: string; totpLast?: number;
+  /** Забранени раздели по фирми (ключове от modules.ts). Липсва = достъп до всички. */
+  denied?: Record<string, string[]> };
 export type User = Omit<UserRec, "salt" | "hash" | "totp" | "totpPending" | "totpLast"> & { has2fa: boolean };
 
 /** AUTH_DISABLED=1 изключва входа: всеки е собственик (за тестове и локална работа). */
@@ -105,6 +107,12 @@ export async function getUser(): Promise<User | null> {
 }
 
 /** Ролята на потребителя във фирмата. Администраторът (първият собственик) е собственик навсякъде. */
+/** Забранените раздели на потребителя във фирмата. Собственикът и главният собственик нямат ограничения. */
+export function deniedIn(u: Pick<User, "admin" | "roles" | "denied"> | null, companyId: string): string[] {
+  if (!u || u.admin || u.roles[companyId] === "owner") return [];
+  return u.denied?.[companyId] ?? [];
+}
+
 export function roleIn(u: Pick<User, "admin" | "roles"> | null, companyId: string): Role | null {
   if (!u) return null;
   if (u.admin) return "owner";

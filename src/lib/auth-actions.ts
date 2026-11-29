@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { checkPassword, createFirstUser, getUser, hasUsers, PENDING_COOKIE, pendingToken, readPending, hashPassword, listUsers, normUser, passwordProblem, saveUsers, sessionCookie, sessionToken, ROLES, type Role, type UserRec } from "./auth";
 import { listCompanies } from "./db";
+import { MODULES } from "./modules";
 import { ACC_MODE_COOKIE, currentRole, requireRole } from "./access";
 import { clearFails, clientIp, lockedFor, noteFail } from "./rate-limit";
 import { logError } from "./errlog";
@@ -151,6 +152,20 @@ export async function setUserRole(fd: FormData) {
   if (!u) back("/users", "Няма такъв потребител.");
   if (u!.admin) back("/users", "Главният собственик има достъп до всички фирми.");
   if (role in ROLES) u!.roles[companyId] = role as Role; else delete u!.roles[companyId];
+  saveUsers(list);
+  redirect("/users?saved=1");
+}
+
+export async function setUserModules(fd: FormData) {
+  const { companyId } = await requireRole("owner");
+  const username = str(fd.get("username"));
+  const list = listUsers(), u = list.find((x) => x.username === username);
+  if (!u) back("/users", "Няма такъв потребител.");
+  if (u!.admin || u!.roles[companyId] === "owner") back("/users", "Собственикът има достъп до всички раздели.");
+  const open = fd.getAll("open").map(String);
+  const denied = MODULES.map((m) => m.key as string).filter((k) => !open.includes(k));
+  u!.denied = { ...(u!.denied ?? {}) };
+  if (denied.length) u!.denied[companyId] = denied; else delete u!.denied[companyId];
   saveUsers(list);
   redirect("/users?saved=1");
 }

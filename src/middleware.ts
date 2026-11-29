@@ -7,11 +7,15 @@ import { readSession, SESSION_COOKIE } from "@/lib/session-token";
 const PUBLIC = ["/login", "/setup", "/api/log", "/api/health", "/offline", "/api/v1"];
 
 export async function middleware(req: NextRequest) {
-  if (process.env.AUTH_DISABLED === "1") return NextResponse.next();
+  // адресът се подава на сървъра, за да може да се проверят правата по раздели (и за действията от формите)
+  const headers = new Headers(req.headers);
+  headers.set("x-pathname", req.nextUrl.pathname);
+  const next = () => NextResponse.next({ request: { headers } });
+  if (process.env.AUTH_DISABLED === "1") return next();
   const { pathname, search } = req.nextUrl;
-  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
+  if (PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"))) return next();
   const s = await readSession(req.cookies.get(SESSION_COOKIE)?.value, process.env.AUTH_SECRET || undefined);
-  if (s) return NextResponse.next();
+  if (s) return next();
   if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Не сте влезли." }, { status: 401 });
   // зад Apache proxy сървърът слуша на 127.0.0.1, затова домейнът идва от X-Forwarded-Host (протоколът е https;
   // X-Forwarded-Proto не помага, Next.js сам го слага на http)

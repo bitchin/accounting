@@ -3,10 +3,11 @@ import { Badge, Card, Explain, PageHeader } from "@/components/ui";
 import Notice from "@/components/Notice";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { input } from "@/lib/styles";
-import { authDisabled, listUsers, roleIn, ROLES, strip, type Role } from "@/lib/auth";
+import { authDisabled, deniedIn, listUsers, roleIn, ROLES, strip, type Role } from "@/lib/auth";
 import { currentRole } from "@/lib/access";
 import { listCompanies } from "@/lib/db";
-import { addUser, cancel2fa, changeOwnPassword, confirm2fa, disable2fa, removeUser, resetPassword, setUserRole, start2fa } from "@/lib/auth-actions";
+import { addUser, cancel2fa, changeOwnPassword, confirm2fa, disable2fa, removeUser, resetPassword, setUserModules, setUserRole, start2fa } from "@/lib/auth-actions";
+import { MODULES } from "@/lib/modules";
 import { groupSecret, otpauthUrl } from "@/lib/totp";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,21 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
                         )}
                         {user.admin && <ConfirmDelete small action={removeUser} fields={{ username: u.username }} label="Изтрий потребителя" warning="Изтриване на потребителя?" />}
                       </div>
+                    )}
+                    {!me && !u.admin && r && r !== "owner" && (
+                      <details>
+                        <summary className="cursor-pointer text-sm font-medium text-slate-600">Достъп до раздели{deniedIn(u, companyId).length > 0 && ` (${MODULES.length - deniedIn(u, companyId).length} от ${MODULES.length})`}…</summary>
+                        <form action={setUserModules} className="mt-2 space-y-2">
+                          <input type="hidden" name="username" value={u.username} />
+                          {MODULES.map((m) => (
+                            <label key={m.key} className="flex items-start gap-2 text-sm">
+                              <input type="checkbox" name="open" value={m.key} defaultChecked={!deniedIn(u, companyId).includes(m.key)} className="mt-1 h-4 w-4" />
+                              <span><span className="font-medium">{m.label}</span> <span className="text-slate-500">– {m.hint}</span></span>
+                            </label>
+                          ))}
+                          <button className="h-11 rounded-xl px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Запази достъпа</button>
+                        </form>
+                      </details>
                     )}
                     {!me && user.admin && (
                       <details>

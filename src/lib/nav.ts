@@ -1,3 +1,4 @@
+import { deniedModule } from "./modules";
 // Навигацията, подредена по бизнес процесите: документи → пари → хора → имущество → месечно → годишно → отчети → настройки.
 import {
   AlarmClock, Archive, FileCode2, KeyRound, ArrowLeftRight, BarChart3, BookOpen, Boxes, Bug, Building2, CalendarClock, Camera, Coins, FileSignature, FileText,
@@ -113,10 +114,13 @@ export const NAV: NavGroup[] = [
 
 export const ALL_NAV = NAV.flatMap((g) => g.items);
 
-export type NavMode = { acc: boolean; vat: boolean };
+/** deny: забранени за потребителя раздели (ключове от modules.ts) – не се показват в менюто. */
+export type NavMode = { acc: boolean; vat: boolean; deny?: string[] };
 /** Менюто според режима: собственикът вижда само това, което му трябва. Пълното меню е в режим за счетоводител. */
+const allowed = (i: NavItem, mode: NavMode) => !mode.deny?.length || !deniedModule(i.href.split("#")[0], mode.deny);
+export const navAllowed = allowed;
 export function navFor(mode: NavMode): NavGroup[] {
-  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (mode.acc || !i.acc) && (mode.vat || !i.vat)) })).filter((g) => g.items.length);
+  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (mode.acc || !i.acc) && (mode.vat || !i.vat) && allowed(i, mode)) })).filter((g) => g.items.length);
 }
 export function hiddenCount(mode: NavMode) {
   return ALL_NAV.length - navFor(mode).reduce((n, g) => n + g.items.length, 0);

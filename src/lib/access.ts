@@ -3,7 +3,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { activeCompanyId } from "./db";
 import { userError } from "./user-error";
-import { atLeast, authDisabled, getUser, roleIn, ROLES, type Role, type User } from "./auth";
+import { atLeast, authDisabled, deniedIn, getUser, roleIn, ROLES, type Role, type User } from "./auth";
+import { deniedModule, moduleLabel } from "./modules";
+import { headers } from "next/headers";
 
 /** Ролята на влезлия потребител в активната фирма. */
 export async function currentRole(): Promise<{ user: User; role: Role; companyId: string }> {
@@ -20,7 +22,18 @@ export async function requireRole(min: Role = "accountant") {
   const r = await currentRole();
   if (!atLeast(r.role, min))
     throw userError(`Нямате права за това действие. Вашата роля е „${ROLES[r.role]}“, а е нужна поне „${ROLES[min]}“.`);
+  const m = await deniedHere(r.user, r.companyId);
+  if (m) throw userError(`Нямате достъп до раздел „${moduleLabel(m)}“. Помолете собственика да ви го даде от „Потребители“.`);
   return r;
+}
+
+/** Разделът на текущата заявка, ако е забранен за потребителя във фирмата. */
+export async function deniedHere(user: User, companyId: string) {
+  const denied = deniedIn(user, companyId);
+  if (!denied.length) return null;
+  let path = "";
+  try { path = (await headers()).get("x-pathname") ?? ""; } catch { return null; }
+  return deniedModule(path, denied);
 }
 
 /** Проверка без грешка (за показване/скриване на бутони). */
