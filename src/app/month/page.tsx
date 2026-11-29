@@ -61,7 +61,7 @@ function StepView({ s, n, total, period, next, prev, base }: { s: MonthStep; n: 
       {s.status === "done" && <p className="mt-4 flex items-center gap-2 font-medium text-emerald-700"><CheckCircle2 size={20} />Тази стъпка е готова.</p>}
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         {s.links.filter((l) => l.primary).map((l) => <Link key={l.href} href={l.href} className={big + " bg-emerald-600 text-white hover:bg-emerald-700"}>Направи го: {l.label}</Link>)}
-        {s.confirmable && !s.blocked && (
+        {s.confirmable && !s.blocked && s.status !== "done" && (
           <>
             <form action={setMonthConfirm} className="contents"><input type="hidden" name="period" value={period} /><input type="hidden" name="step" value={s.key} /><input type="hidden" name="on" value="1" /><input type="hidden" name="next" value={next} />
               <button className={big + (s.links.some((l) => l.primary) ? " ring-1 ring-slate-300 hover:bg-slate-50" : " bg-emerald-600 text-white hover:bg-emerald-700")}>Готово, всичко е направено</button>

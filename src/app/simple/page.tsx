@@ -52,11 +52,12 @@ export default async function Simple() {
       <div className="mb-6">
         <p className="text-sm text-slate-500">{longDate(today)}</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">{co.name || "Моята фирма"} · {monthName(m - 1)}</h1>
-        <p className="mt-1 text-slate-600">Три стъпки всеки месец. Качвате документите и отбелязвате отсъствията, а програмата смята ДДС, заплатите и осигуровките и ви казва какво да подадете и до кога.</p>
+        <p className="mt-1 text-slate-600">Всеки месец има две неща: първо приключвате изминалия месец стъпка по стъпка, а през текущия само качвате документите и отбелязвате отсъствията. ДДС, заплатите и осигуровките програмата смята сама.</p>
       </div>
 
       <MonthCard cl={cl} py={py} pm={pm} />
 
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Текущият месец · {monthName(m - 1)}</h2>
       <ol className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {steps.map((s) => (
           <li key={s.n} className={cx("flex items-start gap-3 rounded-2xl p-4 ring-1", s.done ? "bg-emerald-50 ring-emerald-100" : "bg-white ring-slate-200")}>
@@ -254,7 +255,7 @@ function MonthCard({ cl, py, pm }: { cl: Cl; py: number; pm: number }) {
   return (
     <Card className="relative mb-8 overflow-hidden p-5 md:p-6">
       <span className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-slate-700 to-emerald-400" />
-      <p className="text-sm font-medium text-slate-500">Приключване на {monthName(pm - 1)} {py}</p>
+      <p className="text-sm font-medium text-slate-500">Приключване на изминалия месец · {monthName(pm - 1)} {py}</p>
       <h2 className="mt-1 text-lg font-semibold">{cl.locked ? "Месецът е приключен и заключен" : next ? next.question : "Всичко е готово, остава да заключите месеца"}</h2>
       <div className="mt-3 flex gap-1.5">{steps.map((s) => <span key={s.key} title={s.title} className={cx("h-2.5 flex-1 rounded-full", s.status === "done" ? "bg-emerald-500" : s.status === "warn" ? "bg-amber-400" : "bg-slate-200")} />)}</div>
       <p className="mt-2 text-sm text-slate-600">{done} от {steps.length} стъпки са готови{next && !cl.locked ? ` · следва: ${next.title.toLowerCase()}` : ""}. Водим ви стъпка по стъпка, за да не пропуснете нищо.</p>

@@ -24,7 +24,7 @@ export default async function Onboarding({ welcome, force }: { welcome?: boolean
         </div>
       </div>
       <ol className="mt-4 divide-y divide-slate-100">
-        {o.steps.map((s) => (
+        {o.steps.filter((s) => !s.done).map((s) => (
           <li key={s.key}>
             <Link href={s.href} className="flex items-center gap-3 py-3 hover:bg-slate-50/70">
               {s.done ? <CheckCircle2 size={20} className="shrink-0 text-emerald-600" /> : <Circle size={20} className={"shrink-0 " + (s === next ? "text-violet-500" : "text-slate-300")} />}
@@ -37,6 +37,12 @@ export default async function Onboarding({ welcome, force }: { welcome?: boolean
           </li>
         ))}
       </ol>
+      {done > 0 && (
+        <details className="mt-2 text-sm text-slate-600">
+          <summary className="cursor-pointer py-2 font-medium"><CheckCircle2 size={16} className="mr-1.5 inline text-emerald-600" />{done} готови стъпки</summary>
+          <ul className="space-y-1 pb-1 pl-6">{o.steps.filter((s) => s.done).map((s) => <li key={s.key}><Link href={s.href} className="hover:underline">{s.title}</Link></li>)}</ul>
+        </details>
+      )}
       <form action={setOnboardingHidden} className="mt-2 text-right">
         <input type="hidden" name="hidden" value="1" />
         <button className="text-sm font-medium text-slate-500 hover:text-slate-800">Скрий първите стъпки</button>

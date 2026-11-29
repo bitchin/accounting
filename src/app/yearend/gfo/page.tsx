@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { Card, Explain, PageHeader, cx } from "@/components/ui";
+import { Card, Explain, PageHeader, StatTile, cx } from "@/components/ui";
 import PrintButton from "@/components/PrintButton";
 import { gfo } from "@/lib/gfo";
 import { CF_GROUPS, EQ_COLS } from "@/lib/fin-reports";
@@ -56,6 +56,12 @@ export default async function Gfo({ searchParams }: { searchParams: Promise<{ y?
       <div className="mb-4 flex gap-2 print:hidden">{[NOW.year - 2, NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/yearend/gfo?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>
       {!cur.closed && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-100 print:hidden">Годината не е приключена, затова цифрите са предварителни. Приключете я от „Годишно приключване“, преди да подадете отчета.</p>}
       {!g.hasPrev && <p className="mb-4 rounded-xl bg-sky-50 p-4 text-sm text-sky-900 ring-1 ring-sky-100 print:hidden">За {y - 1} в програмата няма записи, затова сравнителната колона е нулева. Ако имате отчет за предходната година, цифрите ѝ трябва да се въведат като начални салда.</p>}
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 print:hidden">
+        <StatTile tone="emerald" label="Приходи" value={money(cur.totalIncome)} hint={change(cur.totalIncome, prev.totalIncome, g.hasPrev)} />
+        <StatTile tone="amber" label="Разходи" value={money(cur.totalExp)} hint={change(cur.totalExp, prev.totalExp, g.hasPrev)} />
+        <StatTile tone={cur.net >= 0 ? "emerald" : "rose"} label={cur.net >= 0 ? "Нетна печалба" : "Нетна загуба"} value={money(Math.abs(cur.net))} hint={change(cur.net, prev.net, g.hasPrev)} />
+        <StatTile tone="sky" label="Сума на актива" value={money(b.assets)} hint={`собствен капитал ${money(b.equity)}`} />
+      </div>
       <div className="space-y-6">
         <Card className="p-5 print:break-after-page print:ring-0">{head}<h2 className="mb-3 text-lg font-semibold">Счетоводен баланс към 31.12.{y}</h2><Tbl y={y} rows={balAsset} /><div className="h-4" /><Tbl y={y} rows={balLiab} />
           {b.assets !== b.total && <p className="mt-3 text-sm text-rose-700">Активът и пасивът се различават с {money(Math.abs(b.assets - b.total))}. Проверете сметките за уточнение (498).</p>}</Card>
@@ -83,6 +89,12 @@ export default async function Gfo({ searchParams }: { searchParams: Promise<{ y?
       <div className="mt-6 print:hidden"><Explain title="Какво подавате">Годишният финансов отчет се подава до 30 септември в Търговския регистър (ЕИК) по електронен път с КЕП; за дружествата с ограничена отговорност е нужно и решение на собственика за одобрение. Тази страница подрежда цифрите по образеца – проверката и подписването са от счетоводителя или управителя.</Explain></div>
     </>
   );
+}
+
+function change(a: number, b: number, has: boolean) {
+  if (!has || b === 0) return "няма сравнение с предходната година";
+  const p = Math.round(((a - b) / Math.abs(b)) * 100);
+  return `${p >= 0 ? "+" : "−"}${Math.abs(p)}% спрямо предходната година`;
 }
 
 function Tbl({ rows, y }: { rows: Row[]; y: number }) {
