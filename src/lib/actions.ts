@@ -9,6 +9,7 @@ import { readInvoiceForm } from "./invoice-form";
 import { setInvoiceCostCenter } from "./costcenters";
 import { logError } from "./errlog";
 import { ruleKey } from "./bank-rules";
+import { StockError, syncInvoiceStock } from "./stock-core";
 
 const cents = (v: FormDataEntryValue | null) => Math.round(parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) * 100) || 0;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -20,16 +21,17 @@ export async function saveInvoice(fd: FormData) {
   const ref = Number(fd.get("ref_invoice_id")) || 0;
   const backUrl = ref ? `/invoices/${ref}/note?type=${str(fd.get("doc_type"))}` : `/invoices/new${kind === "in" ? "?kind=in" : ""}`;
   let err = "", id = 0;
-  await pg.transaction(async (t) => {
+  try { await pg.transaction(async (t) => {
     if (await vatLocked(t, str(fd.get("date")))) { err = "Месецът е приключен по ДДС. Изберете дата в отворен месец или първо отворете месеца в раздел ДДС."; return; }
     const r = await readInvoiceForm(t, fd);
     if (!r.doc) { err = r.err ?? "Грешка във формата."; return; }
     id = await createInvoice(t, r.doc);
+    if (r.doc.kind === "out" && (r.doc.docType ?? "invoice") === "invoice" && fd.get("auto_stock") === "on") await syncInvoiceStock(t, id, r.doc.date, Number(fd.get("warehouse_id")) || null);
     await setInvoiceCostCenter(t, id, fd);
     const scan = Number(fd.get("scan_attachment")) || 0;
     if (scan) { await ensureAttachments(t); await t.query("update attachments set entity_id=$2 where id=$1 and entity='invoice' and entity_id=0", [scan, id]); }
     await audit(t, "create", "invoice", id, { number: r.doc.number, date: r.doc.date, kind: r.doc.kind });
-  });
+  }); } catch (e) { if (e instanceof StockError) err = e.message; else throw e; }
   if (err) redirect(`${backUrl}${backUrl.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
   revalidatePath("/", "layout");
   redirect(`/invoices/${id}?saved=new`);

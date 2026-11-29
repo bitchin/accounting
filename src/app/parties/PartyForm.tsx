@@ -39,6 +39,9 @@ export default function PartyForm({ p }: { p?: Partial<PartyFull> & { id: number
           </select>
         </F>
       </div>
+      <F label="Отстъпка на клиента, %" hint="Предлага се автоматично на редовете с артикул от склада в нова фактура към тази фирма (търговска отстъпка).">
+        <input name="discount_pct" defaultValue={p?.discount_pct ? String(p.discount_pct).replace(".", ",") : ""} inputMode="decimal" className={input} />
+      </F>
       <F label="Бележка"><input name="note" defaultValue={p?.note ?? ""} className={input} /></F>
       <button className="h-11 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white hover:bg-emerald-700">Запази</button>
     </form>

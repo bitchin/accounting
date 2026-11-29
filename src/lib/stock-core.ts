@@ -38,7 +38,7 @@ async function outValue(t: Tx, itemId: number, wh: number, qty: number, name: st
 export const fmtQ = (q: number) => q.toLocaleString("bg-BG", { maximumFractionDigits: 3 });
 
 export type MoveLineIn = { itemId: number; qty: number; unitCost?: number; counted?: number };
-export type MoveIn = { date: string; type: MoveType; warehouseId: number; toWarehouseId?: number | null; invoiceId?: number | null; source?: "invoice" | "401" | "498"; note?: string;
+export type MoveIn = { date: string; type: MoveType; warehouseId: number; toWarehouseId?: number | null; invoiceId?: number | null; source?: "invoice" | "401" | "498" | "auto"; note?: string;
   lines: MoveLineIn[]; output?: { itemId: number; qty: number } };
 
 /** Създава движение, записва редовете и го осчетоводява. Хвърля StockError при грешка. */
@@ -120,6 +120,20 @@ export async function createMove(t: Tx, v: MoveIn): Promise<number> {
   }
   if (gl.length) await post(t, v.date, "stock", id, `${label} №${id}${v.note ? `: ${v.note}` : ""}`, gl);
   return id;
+}
+
+/**
+ * Автоматично изписване от склада по редовете на издадена фактура (артикул на реда).
+ * Предишното автоматично изписване по същата фактура се връща, за да е вярна наличността при редакция.
+ * Хвърля StockError, ако няма наличност или има по-нови движения.
+ */
+export async function syncInvoiceStock(t: Tx, invoiceId: number, date: string, warehouseId: number | null) {
+  const old = (await t.query<{ id: number }>("select id from stock_moves where invoice_id=$1 and source='auto' order by id desc", [invoiceId])).rows;
+  for (const m of old) await deleteMove(t, m.id);
+  if (!warehouseId) return null;
+  const lines = (await t.query<{ item_id: number; qty: string }>("select item_id, sum(qty)::text qty from invoice_lines where invoice_id=$1 and item_id is not null group by item_id", [invoiceId])).rows;
+  if (!lines.length) return null;
+  return createMove(t, { date, type: "sale", warehouseId, invoiceId, source: "auto", note: "по фактура", lines: lines.map((l) => ({ itemId: l.item_id, qty: Number(l.qty) })) });
 }
 
 /** Изтрива движение, ако след него няма по-нови движения на същите артикули. */

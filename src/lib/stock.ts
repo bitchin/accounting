@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "./db";
 import type { ItemType, MoveType } from "./stock-core";
 
-export type StockItem = { id: number; code: string; name: string; unit: string; type: ItemType; price: number; vat_rate: number; min_qty: number; qty: number; value: number; moves: number };
+export type StockItem = { id: number; code: string; name: string; unit: string; type: ItemType; price: number; vat_rate: number; min_qty: number; qty: number; value: number; moves: number; barcode: string | null };
 export type Warehouse = { id: number; name: string };
 
 export async function listWarehouses(): Promise<Warehouse[]> {
@@ -13,7 +13,7 @@ export async function listWarehouses(): Promise<Warehouse[]> {
 /** Артикули с наличност и стойност (общо или за един склад) към дата. */
 export async function listItems(opts: { warehouseId?: number; date?: string } = {}): Promise<StockItem[]> {
   const pg = await db();
-  return (await pg.query<StockItem>(`select i.id, i.code, i.name, i.unit, i.type, i.price, i.vat_rate, i.min_qty::float8 min_qty,
+  return (await pg.query<StockItem>(`select i.id, i.code, i.name, i.unit, i.type, i.price, i.vat_rate, i.min_qty::float8 min_qty, i.barcode,
       coalesce(sum(l.qty) filter (where ok), 0)::float8 qty, coalesce(sum(l.amount) filter (where ok), 0)::int value, count(l.id)::int moves
     from stock_items i
     left join lateral (select l.*, ($1::int is null or l.warehouse_id=$1) and ($2::date is null or m.date <= $2) ok

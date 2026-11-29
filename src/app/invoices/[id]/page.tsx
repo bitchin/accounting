@@ -87,7 +87,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <div className="divide-y divide-slate-100">
               {i.lines.map((l) => (
                 <div key={l.pos} className="flex items-start justify-between gap-3 py-2.5 text-sm">
-                  <div className="min-w-0"><p className="font-medium">{l.description}</p><p className="text-slate-500">{String(l.qty).replace(".", ",")} {l.unit} × {money(l.price)} · ДДС {rateText(l.vat_rate, l.vat_reason)}</p></div>
+                  <div className="min-w-0"><p className="font-medium">{l.description}</p><p className="text-slate-500">{String(l.qty).replace(".", ",")} {l.unit} × {money(l.price)}{l.discount_pct ? ` − ${String(l.discount_pct).replace(".", ",")}%` : ""} · ДДС {rateText(l.vat_rate, l.vat_reason)}</p></div>
                   <span className="shrink-0 font-medium tabular-nums">{money(l.net)}</span>
                 </div>
               ))}

@@ -4,6 +4,7 @@ import { addDaysIso, todayIso } from "@/lib/format";
 import { nextInvoiceNumber } from "@/lib/invoice-queries";
 import Notice from "@/components/Notice";
 import { fxFormProps } from "@/lib/fx-form";
+import { stockFormProps } from "@/lib/stock-form";
 import InvoiceForm from "./InvoiceForm";
 import CostCenterSelect from "@/components/CostCenterSelect";
 
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function NewInvoice({ searchParams }: { searchParams: Promise<{ kind?: string; err?: string; advance?: string }> }) {
   const sp = await searchParams;
   let kind: "out" | "in" = sp.kind === "in" ? "in" : "out";
-  const [parties, c, next, fxp] = await Promise.all([listParties(), getCompany(), nextInvoiceNumber(), fxFormProps()]);
+  const [parties, c, next, fxp, stk] = await Promise.all([listParties(), getCompany(), nextInvoiceNumber(), fxFormProps(), stockFormProps()]);
   // Окончателна фактура след авансова: същият контрагент и ред за приспадане на аванса (с минус).
   let prefill: Prefill | undefined;
   const adv = sp.advance ? await getInvoice(Number(sp.advance)) : null;
@@ -30,5 +31,5 @@ export default async function NewInvoice({ searchParams }: { searchParams: Promi
       ],
     };
   }
-  return <InvoiceForm kind={kind} parties={parties} prefill={prefill} {...fxp} vatRegistered={c.vat_registered} nextNumber={next} banner={<Notice err={sp.err} />} extra={<CostCenterSelect />} />;
+  return <InvoiceForm kind={kind} parties={parties} prefill={prefill} {...fxp} {...stk} vatRegistered={c.vat_registered} nextNumber={next} banner={<Notice err={sp.err} />} extra={<CostCenterSelect />} />;
 }

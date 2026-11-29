@@ -18,21 +18,22 @@ export async function saveItem(fd: FormData) {
   const id = Number(fd.get("id")) || 0;
   const url = id ? `/stock/items/${id}` : "/stock/items/new";
   const v = { code: str(fd.get("code")), name: str(fd.get("name")), unit: str(fd.get("unit")) || "бр.", type: str(fd.get("type")), price: cents(fd.get("price")),
-    vat: Number(fd.get("vat_rate") ?? 20), min: num(fd.get("min_qty")) || 0 };
+    vat: Number(fd.get("vat_rate") ?? 20), min: num(fd.get("min_qty")) || 0, barcode: str(fd.get("barcode")).replace(/\s/g, "") || null };
   if (!v.name) back(url, "Въведете наименование.");
   if (!(v.type in ITEM_TYPES)) back(url, "Изберете вид: стока, материал или продукция.");
   if (![0, 9, 20].includes(v.vat)) back(url, "Ставката на ДДС трябва да е 0, 9 или 20%.");
   if (v.min < 0) back(url, "Минималното количество не може да е отрицателно.");
+  if (v.barcode && (await pg.query("select 1 from stock_items where barcode=$1 and id<>$2", [v.barcode, id])).rows.length) back(url, "Друг артикул вече има този баркод.");
   if (id) {
     const used = (await pg.query("select 1 from stock_move_lines where item_id=$1 limit 1", [id])).rows.length > 0;
     const old = (await pg.query<{ type: string }>("select type from stock_items where id=$1", [id])).rows[0];
     if (!old) redirect("/stock");
     if (used && old.type !== v.type) back(url, "Артикулът вече има движения и видът му (сметката) не може да се смени.");
-    await pg.query("update stock_items set code=$2, name=$3, unit=$4, type=$5, price=$6, vat_rate=$7, min_qty=$8 where id=$1", [id, v.code, v.name, v.unit, v.type, v.price, v.vat, v.min]);
+    await pg.query("update stock_items set code=$2, name=$3, unit=$4, type=$5, price=$6, vat_rate=$7, min_qty=$8, barcode=$9 where id=$1", [id, v.code, v.name, v.unit, v.type, v.price, v.vat, v.min, v.barcode]);
     done(`/stock/items/${id}?saved=1`);
   }
   const code = v.code || String(Number((await pg.query<{ n: number }>("select count(*)::int n from stock_items")).rows[0].n) + 1).padStart(4, "0");
-  const nid = (await pg.query<{ id: number }>("insert into stock_items (code, name, unit, type, price, vat_rate, min_qty) values ($1,$2,$3,$4,$5,$6,$7) returning id", [code, v.name, v.unit, v.type, v.price, v.vat, v.min])).rows[0].id;
+  const nid = (await pg.query<{ id: number }>("insert into stock_items (code, name, unit, type, price, vat_rate, min_qty, barcode) values ($1,$2,$3,$4,$5,$6,$7,$8) returning id", [code, v.name, v.unit, v.type, v.price, v.vat, v.min, v.barcode])).rows[0].id;
   done(`/stock/items/${nid}?saved=1`);
 }
 

@@ -44,7 +44,7 @@ export async function listInvoices(kind?: "out" | "in", opts: { withAnnulled?: b
 
 export async function listParties() {
   const pg = await db();
-  return (await pg.query<{ id: number; name: string; country: string; pay_days: number | null; default_category: string | null }>("select id, name, country, pay_days, default_category from parties order by name")).rows;
+  return (await pg.query<{ id: number; name: string; country: string; pay_days: number | null; default_category: string | null; discount_pct: number }>("select id, name, country, pay_days, default_category, discount_pct::float8 discount_pct from parties order by name")).rows;
 }
 
 export type PaymentRow = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_number: string | null; party: string | null };
@@ -146,9 +146,9 @@ export async function getInvoice(id: number) {
   if (!r) return null;
   // paid тук е само платеното по банка/каса; credited е отделно.
   const status: InvoiceRow["status"] = r.paid + r.credited >= r.net + r.vat ? "paid" : r.due < NOW.date ? "overdue" : "open";
-  const lines = (await pg.query<{ pos: number; description: string; unit: string; qty: string; price: number; vat_rate: number; vat_reason: string | null; category: string; net: number; vat: number; cur_price: number | null }>(
-    "select pos, description, unit, qty::text, price, vat_rate, vat_reason, category, net, vat, cur_price from invoice_lines where invoice_id=$1 order by pos, id", [id])).rows
-    .map((l) => ({ ...l, qty: Number(l.qty) }));
+  const lines = (await pg.query<{ pos: number; description: string; unit: string; qty: string; price: number; vat_rate: number; vat_reason: string | null; category: string; net: number; vat: number; cur_price: number | null; item_id: number | null; discount_pct: string }>(
+    "select pos, description, unit, qty::text, price, vat_rate, vat_reason, category, net, vat, cur_price, item_id, discount_pct::text from invoice_lines where invoice_id=$1 order by pos, id", [id])).rows
+    .map((l) => ({ ...l, qty: Number(l.qty), discount_pct: Number(l.discount_pct) }));
   const notes = (await pg.query<{ id: number; number: string; date: string; doc_type: string; net: number; vat: number; annulled: boolean }>(
     "select id, number, date::text, doc_type, net, vat, annulled_at is not null annulled from invoices where ref_invoice_id=$1 order by date, id", [id])).rows;
   const ref = r.ref_invoice_id ? (await pg.query<{ id: number; number: string; date: string }>("select id, number, date::text from invoices where id=$1", [r.ref_invoice_id])).rows[0] ?? null : null;
@@ -174,12 +174,12 @@ export async function getPayment(id: number) {
 }
 
 export type PartyFull = { id: number; name: string; eik: string | null; vat_no: string | null; country: string; invoices: number; address: string | null; email: string | null; phone: string | null;
-  mol: string | null; iban: string | null; bank: string | null; pay_days: number | null; default_category: string | null; note: string | null };
+  mol: string | null; iban: string | null; bank: string | null; pay_days: number | null; default_category: string | null; note: string | null; discount_pct: number };
 export async function listPartiesFull(): Promise<PartyFull[]> {
   const pg = await db();
   return (await pg.query<PartyFull>(`
     select p.id, p.name, p.eik, p.vat_no, p.country, (select count(*) from invoices i where i.party_id=p.id)::int invoices,
-      p.address, p.email, p.phone, p.mol, p.iban, p.bank, p.pay_days, p.default_category, p.note from parties p order by p.name`)).rows;
+      p.address, p.email, p.phone, p.mol, p.iban, p.bank, p.pay_days, p.default_category, p.note, p.discount_pct::float8 discount_pct from parties p order by p.name`)).rows;
 }
 
 // ---------- Дълготрайни активи ----------

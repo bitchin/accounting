@@ -27,7 +27,9 @@ export const RC_EU: RcType[] = ["vop", "services"];
 /** Аванс: редът с вид „advance“ може да е с отрицателна цена (приспадане на аванса в окончателната фактура). */
 export const ADVANCE_CAT = "advance";
 
-export type LineIn = { description: string; unit: string; qty: number; price: number; vat_rate: number; vat_reason: VatReason | null; category: string };
+export type LineIn = { description: string; unit: string; qty: number; price: number; vat_rate: number; vat_reason: VatReason | null; category: string;
+  /** Артикул от склада (за автоматично изписване) и търговска отстъпка в проценти от цената на реда. */
+  item_id?: number | null; discount?: number };
 export type Line = LineIn & { net: number; vat: number };
 
 export const lineNet = (qty: number, price: number) => Math.round(qty * price);
@@ -35,7 +37,9 @@ export const lineNet = (qty: number, price: number) => Math.round(qty * price);
 /** Изчислява основа и ДДС на всеки ред. sign = -1 за кредитно известие. */
 export function calcLines(lines: LineIn[], sign: 1 | -1 = 1): Line[] {
   return lines.map((l) => {
-    const net = sign * (l.category === ADVANCE_CAT ? lineNet(l.qty, l.price) : Math.abs(lineNet(l.qty, l.price)));
+    const base = l.category === ADVANCE_CAT ? lineNet(l.qty, l.price) : Math.abs(lineNet(l.qty, l.price));
+    const d = Math.min(100, Math.max(0, l.discount ?? 0));
+    const net = sign * Math.round(d ? (base * (100 - d)) / 100 : base);
     // закръгляне симетрично спрямо нулата: кредитното известие и приспаднатият аванс обръщат точно сумите на оригинала
     const vat = Math.sign(net) * Math.round((Math.abs(net) * l.vat_rate) / 100);
     return { ...l, vat_reason: l.vat_rate === 0 ? l.vat_reason ?? "other0" : null, net, vat };
@@ -90,6 +94,7 @@ export function postingLines(kind: "out" | "in", lines: Line[], reverseCharge = 
 /** Чете редове от FormData: полета line_desc, line_unit, line_qty, line_price, line_rate, line_reason, line_cat (повтарят се). */
 export function linesFromForm(fd: FormData, defaults: { category: string; rate?: number; reason?: VatReason | null }): LineIn[] {
   const all = (k: string) => fd.getAll(k).map((v) => String(v ?? "").trim());
+  const itemIds = all("line_item"), discs = all("line_disc");
   const desc = all("line_desc"), unit = all("line_unit"), qty = all("line_qty"), price = all("line_price"), rate = all("line_rate"), reason = all("line_reason"), cat = all("line_cat");
   const num = (s: string) => parseFloat(s.replace(/\s/g, "").replace(",", ".")) || 0;
   const out: LineIn[] = [];
@@ -102,6 +107,8 @@ export function linesFromForm(fd: FormData, defaults: { category: string; rate?:
       vat_rate: [20, 9, 0].includes(r) ? r : 20,
       vat_reason: r === 0 ? ((defaults.reason ?? reason[i] ?? "other0") as VatReason) : null,
       category: cat[i] || defaults.category,
+      item_id: Number(itemIds[i]) > 0 ? Number(itemIds[i]) : null,
+      discount: Math.min(100, Math.max(0, parseFloat((discs[i] ?? "").replace(",", ".")) || 0)),
     });
   }
   return out;

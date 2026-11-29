@@ -9,6 +9,7 @@ import { ensureNapCodes } from "./nap-codes";
 import { assertNotReversed, assertOpen, audit, db, postPayment, repostInvoice, unpost, vatLocked, writeInvoice } from "./db";
 import { readInvoiceForm } from "./invoice-form";
 import { setInvoiceCostCenter } from "./costcenters";
+import { StockError, syncInvoiceStock } from "./stock-core";
 import { calcLines, summarize, type DocType } from "./invoice-lines";
 import { CASH_OTHER, PAY_OTHER } from "./accounts";
 import { checkEgn, checkEik, checkIban, checkVatNo } from "./validate";
@@ -33,7 +34,7 @@ export async function updateInvoice(fd: FormData) {
   if (!old) back("/invoices", "Фактурата не съществува.");
   const date = str(fd.get("date"));
   let err = "";
-  await pg.transaction(async (t) => {
+  try { await pg.transaction(async (t) => {
     if (await vatLocked(t, old.date) || await vatLocked(t, date)) { err = LOCKED; return; }
     if ((await t.query("select 1 from invoices where id=$1 and annulled_at is not null", [id])).rows.length) { err = "Документът е анулиран и не се редактира. Възстановете го или издайте нов."; return; }
     const r = await readInvoiceForm(t, fd, { id, ...old });
@@ -43,9 +44,10 @@ export async function updateInvoice(fd: FormData) {
     const s = summarize(lines);
     if ((prev.net !== s.net || prev.category !== s.category) && (await t.query("select 1 from assets where invoice_id=$1", [id])).rows.length) { err = "По фактурата е заведен дълготраен актив. Сума и вид не може да се променят, докато активът съществува."; return; }
     await writeInvoice(t, id, r.doc);
+    if (old.kind === "out" && old.doc_type === "invoice") await syncInvoiceStock(t, id, r.doc.date, fd.get("auto_stock") === "on" ? Number(fd.get("warehouse_id")) || null : null);
     await setInvoiceCostCenter(t, id, fd);
     await audit(t, "update", "invoice", id, { number: r.doc.number, date: r.doc.date });
-  });
+  }); } catch (e) { if (e instanceof StockError) err = e.message; else throw e; }
   if (err) back(`${url}/edit`, err);
   done(`${url}?saved=1`);
 }
@@ -84,7 +86,7 @@ export async function annulInvoice(fd: FormData) {
   const url = `/invoices/${id}`;
   if (!reason) back(url, "Напишете накратко защо анулирате документа. Причината се пази в дневника.");
   let err = "";
-  await pg.transaction(async (t) => {
+  try { await pg.transaction(async (t) => {
     const r = (await t.query<{ date: string; kind: string; number: string; annulled: boolean }>("select date::text, kind, number, annulled_at is not null annulled from invoices where id=$1", [id])).rows[0];
     if (!r) { err = "Документът не съществува."; return; }
     if (r.annulled) return;
@@ -92,10 +94,11 @@ export async function annulInvoice(fd: FormData) {
     if (await vatLocked(t, r.date)) { err = "Месецът е приключен по ДДС и документът вероятно е деклариран. Вместо анулиране издайте кредитно известие към него. Ако декларацията още не е подадена, първо отворете месеца в раздел ДДС."; return; }
     err = await invoiceBlockers(t, id);
     if (err) return;
+    await syncInvoiceStock(t, id, r.date, null);
     await unpost(t, "invoice", id);
     await t.query("update invoices set annulled_at=now(), annul_reason=$2 where id=$1", [id, reason]);
     await audit(t, "annul", "invoice", id, { number: r.number, date: r.date, reason });
-  });
+  }); } catch (e) { if (e instanceof StockError) err = e.message; else throw e; }
   if (err) back(url, err);
   done(`${url}?saved=annulled`);
 }
@@ -187,10 +190,11 @@ export async function saveParty(fd: FormData) {
   if (iban) { const e = checkIban(iban); if (e) back(here, e); }
   const payDays = Math.round(Number(str(fd.get("pay_days")))) ;
   const extra = [str(fd.get("address")) || null, str(fd.get("email")) || null, str(fd.get("phone")) || null, str(fd.get("mol")) || null, iban || null, str(fd.get("bank")) || null,
-    payDays >= 0 && payDays <= 365 && str(fd.get("pay_days")) !== "" ? payDays : null, str(fd.get("default_category")) || null, str(fd.get("note")) || null];
-  const cols = "address=$6, email=$7, phone=$8, mol=$9, iban=$10, bank=$11, pay_days=$12, default_category=$13, note=$14";
+    payDays >= 0 && payDays <= 365 && str(fd.get("pay_days")) !== "" ? payDays : null, str(fd.get("default_category")) || null, str(fd.get("note")) || null,
+    Math.min(100, Math.max(0, parseFloat(str(fd.get("discount_pct")).replace(",", ".")) || 0))];
+  const cols = "address=$6, email=$7, phone=$8, mol=$9, iban=$10, bank=$11, pay_days=$12, default_category=$13, note=$14, discount_pct=$15";
   if (id) await pg.query(`update parties set name=$2, eik=$3, vat_no=$4, country=$5, ${cols} where id=$1`, [id, ...vals, ...extra]);
-  else await pg.query("insert into parties (name, eik, vat_no, country, address, email, phone, mol, iban, bank, pay_days, default_category, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)", [...vals, ...extra]);
+  else await pg.query("insert into parties (name, eik, vat_no, country, address, email, phone, mol, iban, bank, pay_days, default_category, note, discount_pct) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", [...vals, ...extra]);
   done("/parties?saved=1");
 }
 

@@ -15,3 +15,9 @@ test("пълно кредитно известие обръща точно ос�
     assert.equal(line[2], debit);
   }
 });
+
+test("търговска отстъпка намалява основата на реда и ДДС се смята върху нея", () => {
+  const l = calcLines([{ description: "Сок", unit: "бр.", qty: 10, price: 1000, vat_rate: 20, vat_reason: null, category: "goods", discount: 10 }]);
+  assert.equal(l[0].net, 9000);
+  assert.equal(l[0].vat, 1800);
+});

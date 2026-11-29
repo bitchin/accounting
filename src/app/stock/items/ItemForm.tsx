@@ -25,6 +25,7 @@ export default function ItemForm({ item }: { item?: StockItem | null }) {
       </fieldset>
       <label className="block text-sm">Продажна цена без ДДС (€)<input name="price" inputMode="decimal" defaultValue={item ? (item.price / 100).toFixed(2) : ""} className={input + " mt-1"} /></label>
       <label className="block text-sm">ДДС<select name="vat_rate" defaultValue={item?.vat_rate ?? 20} className={input + " mt-1"}><option value={20}>20%</option><option value={9}>9%</option><option value={0}>0%</option></select></label>
+      <label className="block text-sm sm:col-span-2">Баркод (по желание)<input name="barcode" defaultValue={item?.barcode ?? ""} inputMode="numeric" placeholder="сканирайте или въведете; ползва се при фактуриране" className={input + " mt-1"} /></label>
       <label className="block text-sm sm:col-span-2">Минимално количество<input name="min_qty" inputMode="decimal" defaultValue={item?.min_qty || ""} placeholder="ще ви предупредим, когато наличността падне под него" className={input + " mt-1"} /></label>
       <button className="h-12 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700 sm:col-span-2">Запиши</button>
     </form>

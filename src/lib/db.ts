@@ -169,6 +169,8 @@ alter table parties add column if not exists default_category text;
 alter table parties add column if not exists note text;
 -- запомнени правила за контиране на банкови редове без фактура (по IBAN или име на насрещната страна)
 create table if not exists bank_rules (id serial primary key, rule_key text not null, direction text not null, account text not null, uses int not null default 1, updated_at timestamptz default now(), unique (rule_key, direction));
+-- артикул и отстъпка на ред от фактура; баркод на артикул; отстъпка по подразбиране за клиент
+alter table parties add column if not exists discount_pct numeric not null default 0;
 -- номер на касовата бележка (фискален бон) при плащане в брой или с карта
 alter table payments add column if not exists receipt_no text;
 -- протоколи по чл. 117 ЗДДС без фактура: лични нужди (чл. 6, ал. 3) и корекция на данъчен кредит при брак и липси (чл. 79)
@@ -252,6 +254,10 @@ alter table invoices add column if not exists fx_rate numeric not null default 1
 alter table invoices add column if not exists cur_total int;
 alter table invoices add column if not exists partial_credit boolean not null default false;
 alter table invoice_lines add column if not exists cur_price int;
+-- артикул и отстъпка на ред от фактура; баркод на артикул
+alter table invoice_lines add column if not exists item_id int;
+alter table invoice_lines add column if not exists discount_pct numeric not null default 0;
+alter table stock_items add column if not exists barcode text;
 alter table settings add column if not exists vat_cash boolean not null default false;
 alter table settings add column if not exists vat_coef numeric;
 create table if not exists fx_rates (date date not null, ccy text not null, rate numeric not null, source text not null default 'ръчно', primary key (date, ccy));
@@ -370,8 +376,8 @@ export async function writeInvoice(t: Tx, id: number | null, v: InvoiceDoc): Pro
       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning id`, vals)).rows[0].id;
   }
   for (const [i, l] of lines.entries())
-    await t.query("insert into invoice_lines (invoice_id, pos, description, unit, qty, price, vat_rate, vat_reason, category, net, vat, cur_price) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
-      [id, i + 1, l.description, l.unit, l.qty, l.price, l.vat_rate, l.vat_reason, l.category || s.category, l.net, l.vat, ccy === "EUR" ? null : curLines[i].price]);
+    await t.query("insert into invoice_lines (invoice_id, pos, description, unit, qty, price, vat_rate, vat_reason, category, net, vat, cur_price, item_id, discount_pct) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",
+      [id, i + 1, l.description, l.unit, l.qty, l.price, l.vat_rate, l.vat_reason, l.category || s.category, l.net, l.vat, ccy === "EUR" ? null : curLines[i].price, l.item_id ?? null, l.discount ?? 0]);
   await t.query("update invoices set currency=$2, fx_rate=$3, cur_total=$4, partial_credit=$5, tax_date=$6 where id=$1", [id, ccy, rate, curTotal, v.kind === "in" && !!v.partialCredit, v.taxDate && v.taxDate !== v.date ? v.taxDate : null]);
   const what = docType === "credit" ? "кредитно известие" : docType === "debit" ? "дебитно известие" : "ф-ра";
   await post(t, v.date, "invoice", id, `${v.kind === "out" ? "Продажба" : "Покупка"}: ${what} ${v.number}${rc ? " (самоначисляване)" : ""}`, postingLines(v.kind, lines, !!rc));
