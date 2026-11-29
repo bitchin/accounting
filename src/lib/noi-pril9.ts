@@ -4,6 +4,7 @@ import "server-only";
 import { db } from "./db";
 import { employerPaysSick, firstWorkdays, sickEmployerDays, sickEpisodeStarts, workdaysBetween } from "./payroll";
 import { ddmmyyyy } from "./nap-common";
+import { checkEik } from "./validate";
 import { ensureNapCodes, napCodes } from "./nap-codes";
 import { NOI_TP, pril9Xml, type Pril9Doc, type Pril9Month } from "./noi-pril9-xml";
 
@@ -59,7 +60,7 @@ function monthsOf(from: string, to: string): Pril9Month[] {
 export function pril9Problems(d: Awaited<ReturnType<typeof pril9Rows>>, tp: number): string[] {
   const p: string[] = [];
   if (!NOI_TP[tp]) p.push("Не е избрано териториално поделение на НОИ (Настройки → Кодове за НАП и НОИ).");
-  if (!/^\d{9,13}$/.test(d.company.eik)) p.push("ЕИК на фирмата трябва да е 9–13 цифри.");
+  { const e = checkEik(d.company.eik); if (e || !d.company.eik) p.push(`ЕИК на фирмата: ${e ?? "липсва"}`); }
   if (!d.company.manager) p.push("Липсва управител/длъжностно лице (Настройки).");
   for (const r of d.rows) {
     if (r.sheetNo.length !== 12) p.push(`${r.name}: номерът на болничния лист трябва да е точно 12 знака (сега „${r.sheetNo}“).`);
