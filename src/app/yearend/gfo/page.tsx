@@ -87,7 +87,7 @@ export default async function Gfo({ searchParams }: { searchParams: Promise<{ y?
 
 function Tbl({ rows, y }: { rows: Row[]; y: number }) {
   return (
-    <table className="w-full text-sm"><thead><tr className="text-left text-xs text-slate-500"><th className="py-1 font-medium">Показател</th><th className="w-28 text-right font-medium">{y}</th><th className="w-28 text-right font-medium">{y - 1}</th></tr></thead>
-      <tbody>{rows.map(([l, a, b, k], i) => <tr key={i} className={cx("border-t border-slate-100", k && "font-semibold", k === "h" && "bg-slate-50")}><td className="whitespace-pre py-1.5 pr-3">{l}</td><td className="text-right tabular-nums">{a < 0 ? "−" : ""}{money(Math.abs(a))}</td><td className="text-right tabular-nums text-slate-600">{b < 0 ? "−" : ""}{money(Math.abs(b))}</td></tr>)}</tbody></table>
+    <table className="w-full table-fixed text-sm"><thead><tr className="text-left text-xs text-slate-500"><th className="py-1 font-medium">Показател</th><th className="w-24 text-right font-medium sm:w-28">{y}</th><th className="w-24 text-right font-medium sm:w-28">{y - 1}</th></tr></thead>
+      <tbody>{rows.map(([l, a, b, k], i) => <tr key={i} className={cx("border-t border-slate-100", k && "font-semibold", k === "h" && "bg-slate-50")}><td className="whitespace-pre-wrap break-words py-1.5 pr-2">{l}</td><td className="text-right tabular-nums">{a < 0 ? "−" : ""}{money(Math.abs(a))}</td><td className="text-right tabular-nums text-slate-600">{b < 0 ? "−" : ""}{money(Math.abs(b))}</td></tr>)}</tbody></table>
   );
 }
