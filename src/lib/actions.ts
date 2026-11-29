@@ -59,6 +59,8 @@ export async function savePayment(fd: FormData) {
       if (!description) description = `${direction === "in" ? "Плащане от клиент" : "Плащане към доставчик"}, ф-ра ${rows[0].number}`;
     }
     const pid = await createPayment(t, { date: str(fd.get("date")), direction, amount, description: description || "Плащане", invoiceId, counterAccount: invoiceId ? null : str(fd.get("account")) || "498", moneyAccount: bankAcc });
+    const receipt = str(fd.get("receipt_no")).slice(0, 40);
+    if (receipt) await t.query("update payments set receipt_no=$2 where id=$1", [pid, receipt]);
     await audit(t, "create", "payment", pid, { date: str(fd.get("date")), direction, amount, invoiceId });
   });
   revalidatePath("/", "layout");

@@ -6,7 +6,8 @@ import { Sparkles, ListChecks } from "lucide-react";
 import { AlertTriangle, ArrowRight, Camera, CalendarClock, CheckCircle2, Landmark, TrendingDown, TrendingUp, Upload } from "lucide-react";
 import { Card, Badge, cx } from "@/components/ui";
 import { type Task } from "@/lib/data";
-import { getCompany, listEmployees, listInvoices, nextDeprMonth, payrollMonth, sickToReport, saldo, vatForMonth, NOW } from "@/lib/queries";
+import { thresholdState, VAT_THRESHOLD } from "@/lib/vat-threshold";
+import { getCompany, listEmployees, monthlyTurnover, listInvoices, nextDeprMonth, payrollMonth, sickToReport, saldo, vatForMonth, NOW } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 import { daysLabel, daysLeft, longDate, money, monthName, todayIso } from "@/lib/format";
@@ -34,6 +35,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ w
       why: `Договорът с ${e.name} е прекратен от ${e.end_date!.split("-").reverse().join(".")}. НАП трябва да знае до 7 дни.`, ifNot: "Глоба за фирмата.", action: "Към уведомлението", href: `/employees/${e.id}/notice?kind=end` });
   }
   const tasks: Task[] = tasks0;
+  if (!company.vat_registered) {
+    const th = thresholdState(await monthlyTurnover(), NOW.date);
+    if (th.level !== "ok") tasks.unshift({ id: "vat-threshold", title: th.level === "over" ? "Оборотът надхвърли прага: регистрирайте се по ДДС" : "Наближавате прага за регистрация по ДДС",
+      due: th.deadline ?? NOW.date, tone: th.level === "over" ? "urgent" : "soon", amount: th.turnover,
+      why: `Оборотът за последните 12 месеца е ${money(th.turnover)} от ${money(VAT_THRESHOLD)}.${th.level === "over" ? " При надвишаване заявлението за регистрация се подава до 7 дни след края на месеца (чл. 96 ЗДДС)." : ""}`,
+      ifNot: "Глоба и ДДС, който се дължи от датата на задължителната регистрация, дори да не сте го начислили на клиентите.", action: "Към ДДС", href: "/vat" });
+  }
   for (const e of starting) tasks.push({ id: "s" + e.id, title: `Подайте уведомление за ${e.name.split(" ")[0]}`, due: new Date(new Date(e.start_date).getTime() - 864e5).toISOString().slice(0, 10), tone: "urgent",
     why: `${e.name} започва работа на ${e.start_date.split("-").reverse().join(".")}. Държавата трябва да знае за договора, преди да започне.`,
     ifNot: "Глоба за работа без регистриран договор, и за фирмата, и за служителя.", action: "Към уведомлението", href: `/employees/${e.id}/notice` });

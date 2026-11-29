@@ -2,8 +2,9 @@ import Link from "next/link";
 import ExcelLink from "@/components/ExcelLink";
 import { CheckCircle2, Download, FileWarning, Lock } from "lucide-react";
 import { Badge, Card, Explain, PageHeader, cx } from "@/components/ui";
+import { thresholdState, VAT_THRESHOLD } from "@/lib/vat-threshold";
 import { vatMonth, vatPeriods } from "@/lib/vat";
-import { NOW, getCompany } from "@/lib/queries";
+import { NOW, getCompany, monthlyTurnover } from "@/lib/queries";
 import { daysLabel, daysLeft, longDate, money, monthName, shortDate } from "@/lib/format";
 import { input } from "@/lib/styles";
 import { closeVatMonth, payVat } from "@/lib/actions";
@@ -271,7 +272,8 @@ function Journal({ rows, empty }: { rows: { seq: number; invoiceId: number; link
   );
 }
 
-function NotRegistered() {
+async function NotRegistered() {
+  const th = thresholdState(await monthlyTurnover(), NOW.date);
   return (
     <>
       <PageHeader title="ДДС" subtitle="Фирмата не е регистрирана по ДДС" />
@@ -279,6 +281,11 @@ function NotRegistered() {
         <Card className="space-y-3 p-5 text-sm text-slate-700 md:p-6">
           <p className="text-base font-semibold text-slate-900">Няма дневници и декларация по ДДС</p>
           <p>Във „Данни за фирмата“ е отбелязано, че фирмата не е регистрирана по ДДС. Затова издадените фактури са без ДДС и на тях пише „Основание: чл. 113, ал. 9 ЗДДС“. ДДС по получените фактури е част от разхода и не се приспада.</p>
+          <div className={cx("rounded-xl p-4 ring-1", th.level === "over" ? "bg-rose-50 ring-rose-100" : th.level === "near" ? "bg-amber-50 ring-amber-100" : "bg-slate-50 ring-slate-200")}>
+            <p className="font-semibold">Оборот за последните 12 месеца: {money(th.turnover)} от {money(VAT_THRESHOLD)}</p>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"><div className={cx("h-full", th.level === "over" ? "bg-rose-500" : th.level === "near" ? "bg-amber-400" : "bg-emerald-500")} style={{ width: `${Math.min(100, Math.round(th.share * 100))}%` }} /></div>
+            <p className="mt-2 text-xs text-slate-600">{th.level === "over" ? `Прагът е надхвърлен${th.exceededMonth ? ` през ${th.exceededMonth.split("-").reverse().join(".")}` : ""}. Подайте заявление за регистрация най-късно до ${th.deadline?.split("-").reverse().join(".")}.` : th.level === "near" ? "Наближавате прага. Подгответе регистрацията и проверявайте оборота всеки месец." : "Засега сте под прага. Сметката включва облагаемите продажби без освободените."} ЗА ПРОВЕРКА от счетоводител.</p>
+          </div>
           <p>Не подавате месечна справка-декларация и дневници в НАП и не плащате ДДС до 14-о число.</p>
           <p><b>Кога става задължително.</b> Ако оборотът ви за последните 12 месеца надхвърли 51 130 € (100 000 лв.), трябва да подадете заявление за регистрация до 7 дни. Покупка на услуги от фирма в ЕС също може да ви задължи да се регистрирате.</p>
           <Link href="/settings" className="inline-flex h-11 items-center rounded-xl bg-white px-4 font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Към данните за фирмата</Link>

@@ -157,6 +157,8 @@ create table if not exists leaves (
   date_from date not null, date_to date not null, note text);
 create table if not exists payroll_runs (year int not null, month int not null, approved_at timestamptz, primary key (year, month));
 create table if not exists vat_periods (year int not null, month int not null, closed_at timestamptz default now(), primary key (year, month));
+-- номер на касовата бележка (фискален бон) при плащане в брой или с карта
+alter table payments add column if not exists receipt_no text;
 -- протоколи по чл. 117 ЗДДС без фактура: лични нужди (чл. 6, ал. 3) и корекция на данъчен кредит при брак и липси (чл. 79)
 create table if not exists vat_protocols (id serial primary key, kind text not null check (kind in ('personal','art79')), number text not null, date date not null,
   description text not null, base int not null, vat_rate int not null default 20, vat int not null, account text not null default '609', note text, created_at timestamptz default now());

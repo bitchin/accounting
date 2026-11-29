@@ -55,6 +55,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
                     </select></div>
                 )}
                 <div><label className="mb-1.5 block text-sm font-medium">Описание</label><input name="description" defaultValue={p.description} className={input} /></div>
+                {(p.money_account === "501" ? p.direction === "in" : false) && <div><label className="mb-1.5 block text-sm font-medium">Номер на касовата бележка</label><input name="receipt_no" defaultValue={p.receipt_no ?? ""} className={input} placeholder="фискален бон (по желание)" />{!p.receipt_no && <p className="mt-1 text-xs text-amber-800">Няма записан номер. При плащане в брой обикновено се издава фискален бон (Наредба Н-18).</p>}</div>}
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className="mb-1.5 block text-sm font-medium">Сума, EUR</label><input name="amount" defaultValue={(p.amount / 100).toFixed(2)} inputMode="decimal" className={input} /></div>
                   <div><label className="mb-1.5 block text-sm font-medium">Дата</label><DateInput name="date" defaultValue={p.date} className={input} /></div>

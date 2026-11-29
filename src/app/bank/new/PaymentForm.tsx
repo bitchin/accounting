@@ -83,6 +83,12 @@ export default function PaymentForm({ open, preselect, cash, err, accounts = [],
             <div><label className="mb-1.5 block text-sm font-medium">Сума, EUR</label><input name="amount" required inputMode="decimal" className={input} value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
             <div><label className="mb-1.5 block text-sm font-medium">Дата</label><DateInput name="date" defaultValue={todayIso()} className={input} /></div>
           </div>
+          {cash && (mode === "invoice" ? sel?.kind === "out" : direction === "in") && (
+            <div className="space-y-2 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-100">
+              <p className="text-sm text-amber-950">Получавате пари в брой. Обикновено трябва да издадете <b>касова бележка от фискално устройство</b> (Наредба Н-18). Без нея рискувате глоба при проверка, дори да има фактура.</p>
+              <div><label className="mb-1.5 block text-sm font-medium">Номер на касовата бележка</label><input name="receipt_no" className={input} placeholder="напр. 0001234 (по желание)" /></div>
+            </div>
+          )}
           {big && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Плащания от 10 000 лв. (5 112,92 €) нагоре по закон се правят само по банка.</p>}
           <button className="h-12 w-full rounded-xl bg-emerald-600 text-base font-semibold text-white transition hover:bg-emerald-700 sm:w-auto sm:px-8">Запиши плащането</button>
         </Card>

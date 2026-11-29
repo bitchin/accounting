@@ -140,7 +140,7 @@ export async function updatePayment(fd: FormData) {
       const acc = str(fd.get("account"));
       if (acc && (PAY_OTHER.some((o) => o.account === acc) || CASH_OTHER.some((o) => o.account === acc) || ["421", "501", "503"].includes(acc) || /^50\d+$/.test(acc))) counter = acc;
     }
-    await t.query("update payments set date=$2, amount=$3, description=$4, invoice_id=$5, counter_account=$6 where id=$1", [id, date, amount, description, invoiceId, counter]);
+    await t.query("update payments set date=$2, amount=$3, description=$4, invoice_id=$5, counter_account=$6, receipt_no=$7 where id=$1", [id, date, amount, description, invoiceId, counter, str(fd.get("receipt_no")).slice(0, 40) || null]);
     await unpost(t, "payment", id);
     await postPayment(t, id, { date, direction: p.direction, amount, description, invoiceId, counterAccount: counter, moneyAccount: p.money_account });
     await audit(t, "update", "payment", id, { date, amount, description });

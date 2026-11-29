@@ -167,8 +167,8 @@ export async function docEntries(docType: string, docId: number) {
 
 export async function getPayment(id: number) {
   const pg = await db();
-  const r = (await pg.query<{ id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_id: number | null; counter_account: string | null; invoice_number: string | null; party: string | null; money_account: string }>(`
-    select pm.id, pm.money_account, pm.date::text, pm.direction, pm.amount, pm.description, pm.invoice_id, pm.counter_account, i.number invoice_number, p.name party
+  const r = (await pg.query<{ id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_id: number | null; counter_account: string | null; invoice_number: string | null; party: string | null; money_account: string; receipt_no: string | null }>(`
+    select pm.id, pm.money_account, pm.receipt_no, pm.date::text, pm.direction, pm.amount, pm.description, pm.invoice_id, pm.counter_account, i.number invoice_number, p.name party
     from payments pm left join invoices i on i.id=pm.invoice_id left join parties p on p.id=i.party_id where pm.id=$1`, [id])).rows[0];
   return r ? { ...r, entries: await docEntries("payment", id) } : null;
 }
@@ -246,4 +246,12 @@ export async function employeeLeaveInfo(e: EmployeeRow) {
     if (!avgDaily) { const wd = workdaysBetween(`${e.end_date.slice(0, 7)}-01`, new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)); avgDaily = e.gross / Math.max(1, wd); }
   }
   return { ...bal, avgDaily };
+}
+
+/** Облагаем оборот по месеци (издадени фактури и известия без анулираните) за проследяване на прага за регистрация по ДДС. */
+export async function monthlyTurnover(): Promise<Record<string, number>> {
+  const pg = await db();
+  const rows = (await pg.query<{ m: string; s: number }>(
+    "select to_char(date,'YYYY-MM') m, sum(net)::int s from invoices where kind='out' and annulled_at is null and doc_type in ('invoice','credit','debit') and coalesce(vat_reason,'') not in ('exempt') group by 1")).rows;
+  return Object.fromEntries(rows.map((r) => [r.m, r.s]));
 }
