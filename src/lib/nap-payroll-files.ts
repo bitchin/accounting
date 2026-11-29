@@ -73,15 +73,15 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
     const f = [
       I(m), I(y), T(co.eik), T(e.egn), idType(e.egn), T(family), T(initials), mg ? "10" : "01",
       I(from), I(to), "0", "0", "0", "0", "0", "0", "0", "0",
-      T(`${String(Math.min(99, daysIns)).padStart(2, "0")}${mg ? "00" : `8${Math.min(9, e.hours)}`}`),
+      T(String(Math.min(9999, daysIns)).padStart(4, "0")), // 19 дни в осигуряване – общо (Character =4)
       // 20 дни с вноски, 21 временна неработоспособност (вкл. бременност и раждане), 22 отглеждане на дете, 23 без вноски за стаж,
       // 24 неплатен отпуск, зачетен за стаж, 25 ВН за сметка на работодателя. НЕПОТВЪРДЕНО: къде отиват дните за бременност и раждане.
       I(paidDays), I(l.sick), I(l.child ?? 0), "0", I(unpaidStaj), I(sickEmp),
-      I(mg ? 0 : paidDays * e.hours), "0" /* 27 часове извънреден труд */, ((nkpd.get(l.id) ?? "").replace(/\D/g, "").slice(0, 4) || "0") /* 28 НКПД група: число, без кавички [nap-specs 2.2] */, T(codes.kid) /* 29 КИД */, "0", T(""),
+      I(mg ? 0 : paidDays * e.hours), "0" /* 27 часове извънреден труд */, ((nkpd.get(l.id) ?? "").replace(/\D/g, "").slice(0, 1) || "0") /* 28 пореден № на квалификационната група (=1 цифра, първата от кода по НКПД), без кавички */, T(codes.kid) /* 29 КИД */, "01" /* 30 пореден № на основната дейност (=2) */, T("0000") /* 31 сумирано изчисляване, 4 позиции */,
       M(0), M(0), M(l.base),
       P(R.employer.doo), P(R.employee.doo), P(R.employer.zo), P(R.employee.zo), P(R.employer.tzpb),
       M(0), M(0), P(R.employer.dzpo), P(R.employee.dzpo), M(0), M(0),
-      M(l.gross), M(0), M(taxable), M(l.tax), M(l.net - l.sickEmployer), "0", opts.correction ? "1" : "0", T(""),
+      M(l.gross), M(0), M(taxable), M(l.tax), M(l.net - l.sickEmployer), "0", opts.correction ? "1" : "0", T(co.eik) /* 53 флаг за източник: ЕИК на подаващия/разработчика */,
     ];
     if (f.length !== 53) throw new Error(`обр. 1: ${f.length} полета вместо 53`);
     recs.push(f.join(","));
@@ -94,11 +94,11 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
     const f = [
       I(m), I(y), T(co.eik), T(c.egn), idType(c.egn), T(family), T(initials), "14",
       I(d), I(d), "0", "0", "0", "0", "0", "0", "0", "0",
-      T("0000"), "0", "0", "0", "0", "0", "0", "0", "0", "0", T(""), "0", T(""),
+      T("0000"), "0", "0", "0", "0", "0", "0", "0", "0", "0", T(""), "01", T("0000"),
       M(0), M(0), M(x.base),
       P(CIVIL.employer.pension), P(CIVIL.employee.pension), P(CIVIL.employer.zo), P(CIVIL.employee.zo), M(0),
       M(0), M(0), P(CIVIL.employer.dzpo), P(CIVIL.employee.dzpo), M(0), M(0),
-      M(c.amount), M(0), M(x.taxable - x.empTotal), M(x.tax), M(x.net), "0", "0", T(""),
+      M(c.amount), M(0), M(x.taxable - x.empTotal), M(x.tax), M(x.net), "0", "0", T(co.eik),
     ];
     if (f.length !== 53) throw new Error(`обр. 1: ${f.length} полета вместо 53`);
     recs.push(f.join(","));
@@ -136,7 +136,7 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
   blocks.splice(4);
   while (blocks.length < 4) blocks.push(blank);
   const q = (s: string) => (s ? T(s) : "");
-  const f6 = [q(co.eik), q(co.name), "", q(co.email), q(co.phone), "", ...blocks.flat(), q("")];
+  const f6 = [q(co.eik), q(co.name), "0" /* 3 член на осигурителна каса */, q(co.email), q(co.phone), "", ...blocks.flat(), q("")];
   if (f6.length !== 59) throw new Error(`обр. 6: ${f6.length} полета вместо 59`);
   const d6 = f6.join(",") + CRLF + EOF_MARK;
   return { d1, d6, count: recs.length, corrections: corrItems.length };
@@ -149,17 +149,18 @@ export async function payrollFiles(y: number, m: number, opts: { correction?: bo
 export async function selfInsuredFile(y: number, m: number) {
   const pg = await db();
   const { people } = await selfInsuredMonth(pg, y, m);
+  const eik = (await pg.query<{ eik: string }>("select eik from settings where id=1")).rows[0]?.eik ?? "";
   const recs = people.filter((p) => p.saved).map((p) => {
     const { family, initials } = splitName(p.name);
     const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
     const f = [
       I(m), I(y), T(p.egn), T(p.egn), /^\d{10}$/.test(p.egn) ? "0" : "2", T(family), T(initials), "12",
       "1", I(last), "0", "0", "0", "0", "0", "0", "0", "0",
-      T(`${String(last).padStart(2, "0")}00`), "0", "0", "0", "0", "0", "0", "0", "0", "0", T(""), "0", T(""),
+      T(String(last).padStart(4, "0")), "0", "0", "0", "0", "0", "0", "0", "0", "0", T(""), "01", T("0000"),
       M(0), M(0), M(p.x.base),
       P(SELF_RATES.pension + (p.ozm ? SELF_RATES.ozm : 0)), M(0), P(SELF_RATES.zo), M(0), M(0),
       M(0), M(0), P(SELF_RATES.dzpo), M(0), M(0), M(0),
-      M(0), M(0), M(0), M(0), M(0), "0", "0", T(""),
+      M(0), M(0), M(0), M(0), M(0), "0", "0", T(eik),
     ];
     if (f.length !== 53) throw new Error(`обр. 1: ${f.length} полета вместо 53`);
     return f.join(",");

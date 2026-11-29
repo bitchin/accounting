@@ -288,8 +288,10 @@ export function checkPayrollFiles(f: { d1: string; d6?: string }, year: number, 
     const key = `${egn}/${at(8)}`;
     if (seen.has(key)) out.push({ file: F1, line, level: "error", msg: `${name} е два пъти с един и същ вид осигурен ${at(8)}.` });
     seen.add(key);
-    if (p.quoted[27] || !/^\d{1,4}$/.test(at(28))) out.push({ file: F1, line, field: "28", level: "error", msg: `Поле 28 (група по НКПД) трябва да е число без кавички, а е ${p.quoted[27] ? `"${at(28)}"` : `„${at(28)}“`}.` });
-    if (!/^\d{4}$/.test(at(19))) out.push({ file: F1, line, field: "19", level: "error", msg: `Поле 19 („${at(19)}“) трябва да е 4 цифри: дни, работно време и часове.` });
+    if (p.quoted[27] || !/^\d$/.test(at(28))) out.push({ file: F1, line, field: "28", level: "error", msg: `Поле 28 (пореден номер на квалификационната група по НКПД) трябва да е една цифра без кавички, а е ${p.quoted[27] ? `"${at(28)}"` : `„${at(28)}“`}.` });
+    if (!/^\d{4}$/.test(at(31))) out.push({ file: F1, line, field: "31", level: "error", msg: `Поле 31 („${at(31)}“, код за сумирано изчисляване на работното време) трябва да има 4 позиции.` });
+    if (!/^\d{9}(\d{1,4})?$/.test(at(53))) out.push({ file: F1, line, field: "53", level: "error", msg: "Поле 53 (флаг за източник) е задължително: ЕИК на подаващия или на разработчика на софтуера (9, 10 или 13 цифри)." });
+    if (!/^\d{4}$/.test(at(19))) out.push({ file: F1, line, field: "19", level: "error", msg: `Поле 19 („${at(19)}“) трябва да са 4 цифри: общо дни в осигуряване.` });
     const from = Number(at(9)), to = Number(at(10)), last = new Date(Date.UTC(year, month, 0)).getUTCDate();
     if (!(from >= 1 && to >= from && to <= last)) out.push({ file: F1, line, field: "9", level: "error", msg: `Периодът от ${at(9)} до ${at(10)} число не е в месеца.` });
     const c = (n: number) => toCents(at(n) || "0.00");
