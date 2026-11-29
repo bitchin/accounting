@@ -157,6 +157,9 @@ create table if not exists leaves (
   date_from date not null, date_to date not null, note text);
 create table if not exists payroll_runs (year int not null, month int not null, approved_at timestamptz, primary key (year, month));
 create table if not exists vat_periods (year int not null, month int not null, closed_at timestamptz default now(), primary key (year, month));
+-- протоколи по чл. 117 ЗДДС без фактура: лични нужди (чл. 6, ал. 3) и корекция на данъчен кредит при брак и липси (чл. 79)
+create table if not exists vat_protocols (id serial primary key, kind text not null check (kind in ('personal','art79')), number text not null, date date not null,
+  description text not null, base int not null, vat_rate int not null default 20, vat int not null, account text not null default '609', note text, created_at timestamptz default now());
 alter table payments add column if not exists vat_year int;
 alter table employees add column if not exists end_date date;
 alter table employees add column if not exists end_reason text;
@@ -380,7 +383,8 @@ export async function nextDocNumber(t: Tx): Promise<string> {
   const { rows } = await t.query<{ n: string | null; s: string | null }>(`
     select greatest(
       (select max(number::bigint) from invoices where kind='out' and number ~ '^[0-9]{1,18}$'),
-      (select max(protocol_no::bigint) from invoices where protocol_no ~ '^[0-9]{1,18}$'))::text n,
+      (select max(protocol_no::bigint) from invoices where protocol_no ~ '^[0-9]{1,18}$'),
+      (select max(number::bigint) from vat_protocols where number ~ '^[0-9]{1,18}$'))::text n,
       (select next_invoice_no::text from settings where id=1) s`);
   const next = Math.max(Number(rows[0].n ?? 0) + 1, Number(rows[0].s ?? 0));
   return String(next || 1).padStart(10, "0");

@@ -13,6 +13,10 @@ export type SaleRow = {
   /** Анулиран документ: стои в дневника с нулеви суми, за да няма пропуск в номерацията. */
   annulled?: boolean;
   c10: number; c20: number; c11: number; c21: number; c12: number; c22: number; c13: number; c24: number; c14: number; c15: number; c16: number; c19: number;
+  /** Кл. 23: ДДС за доставки за лични нужди (чл. 6, ал. 3 и чл. 9, ал. 3). */
+  c23: number;
+  /** Протокол без фактура (лични нужди, чл. 79): адрес на документа. */
+  link?: string;
 };
 export type PurchaseRow = {
   seq: number; docType: string; number: string; date: string; partyId: string; partyName: string; description: string; invoiceId: number;
@@ -79,7 +83,7 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
   const linesOf = (r: Inv): Ln[] => lnBy.get(r.id) ?? [{ invoice_id: r.id, net: r.net, vat: r.vat, vat_rate: r.vat_rate, vat_reason: r.vat_rate === 0 ? (r.kind === "out" && r.country !== "BG" ? "vod" : "exempt") : null }];
   const pid = (r: Inv) => r.vat_no || r.eik || "";
   const base = (r: Inv, docType: string, number: string) => ({ docType, number, date: r.date, partyId: pid(r), partyName: r.name, description: r.description, invoiceId: r.id });
-  const zero = { c10: 0, c20: 0, c11: 0, c21: 0, c12: 0, c22: 0, c13: 0, c24: 0, c14: 0, c15: 0, c16: 0, c19: 0 };
+  const zero = { c10: 0, c20: 0, c11: 0, c21: 0, c12: 0, c22: 0, c13: 0, c24: 0, c14: 0, c15: 0, c16: 0, c19: 0, c23: 0 };
 
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const sales: SaleRow[] = [];
@@ -96,15 +100,31 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
     sales.push(s);
   }
   // Протоколи за самоначисляване: влизат и в дневника за продажбите (кл. 12 и 22).
+  // При вътрешно обратно начисляване (чл. 163а) доставката е в страната: кл. 11 и 21 (или 13 и 24 при 9%). ЗА ПРОВЕРКА: кодът в 02-27 / 03-45 не се попълва.
   for (const r of rows.filter((r) => r.kind === "in" && r.rc_type)) {
     const s: SaleRow = { seq: 0, ...base(r, "09", r.protocol_no ?? r.number), ...zero };
-    for (const l of linesOf(r)) { s.c12 += l.net; s.c22 += l.vat; }
+    for (const l of linesOf(r)) {
+      if (r.rc_type !== "163a") { s.c12 += l.net; s.c22 += l.vat; }
+      else if (l.vat_rate === 9) { s.c13 += l.net; s.c24 += l.vat; }
+      else { s.c11 += l.net; s.c21 += l.vat; }
+    }
+    sales.push(s);
+  }
+  // Протоколи по чл. 117 без фактура: лични нужди (основата в кл. 11 или 13, данъкът в кл. 23) и корекция по чл. 79 (кл. 11/21 или 13/24).
+  const own = (await pg.query<{ vat_no: string; eik: string; name: string }>("select vat_no, eik, name from settings where id=1")).rows[0];
+  const { rows: prot } = await pg.query<{ id: number; kind: string; number: string; date: string; description: string; base: number; vat_rate: number; vat: number }>(
+    "select id, kind, number, date::text, description, base, vat_rate, vat from vat_protocols where date between $1 and $2 order by date, id", [first, lastD]);
+  for (const p of prot) {
+    const s: SaleRow = { seq: 0, docType: "09", number: p.number, date: p.date, partyId: own?.vat_no || own?.eik || "", partyName: own?.name ?? "", description: p.description,
+      invoiceId: 1e9 + p.id, link: `/vat/protocols/${p.id}`, ...zero };
+    if (p.vat_rate === 9) s.c13 = p.base; else s.c11 = p.base;
+    if (p.kind === "personal") s.c23 = p.vat; else if (p.vat_rate === 9) s.c24 = p.vat; else s.c21 = p.vat;
     sales.push(s);
   }
   // Анулираните през месеца издадени документи: в дневника с празни суми (номерът е зает) [lgr, nap-specs.md 1.6]
   const { rows: ann } = await pg.query<Inv>(`${SEL} where i.kind='out' and i.annulled_at is not null and i.date between $1 and $2 order by i.date, i.id`, [first, lastD]);
   for (const r of ann) sales.push({ seq: 0, ...base(r, CODE[r.doc_type], r.number), ...zero, description: "АНУЛИРАН", annulled: true });
-  for (const s of sales) { s.c10 = s.c11 + s.c12 + s.c13 + s.c14 + s.c15 + s.c16; s.c20 = s.c21 + s.c22 + s.c24; }
+  for (const s of sales) { s.c10 = s.c11 + s.c12 + s.c13 + s.c14 + s.c15 + s.c16; s.c20 = s.c21 + s.c22 + s.c23 + s.c24; }
   sales.sort((a, b) => a.date.localeCompare(b.date) || a.invoiceId - b.invoiceId).forEach((s, i) => { s.seq = i + 1; });
 
   const purchases: PurchaseRow[] = rows.filter((r) => r.kind === "in").map((r, i) => {
@@ -127,7 +147,7 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
   const sum = <T,>(a: T[], k: keyof T) => a.reduce((t, r) => t + (r[k] as number), 0);
   const d: Record<string, number> = {
     "01-01": sum(sales, "c10"), "01-20": sum(sales, "c20"), "01-11": sum(sales, "c11"), "01-21": sum(sales, "c21"),
-    "01-12": sum(sales, "c12"), "01-22": sum(sales, "c22"), "01-13": sum(sales, "c13"), "01-24": sum(sales, "c24"),
+    "01-12": sum(sales, "c12"), "01-22": sum(sales, "c22"), "01-23": sum(sales, "c23"), "01-13": sum(sales, "c13"), "01-24": sum(sales, "c24"),
     "01-14": sum(sales, "c14"), "01-15": sum(sales, "c15"), "01-16": sum(sales, "c16"), "01-19": sum(sales, "c19"),
     "01-30": sum(purchases, "c30"), "01-31": sum(purchases, "c31"), "01-41": sum(purchases, "c41"),
     "01-32": sum(purchases, "c32"), "01-42": sum(purchases, "c42"),

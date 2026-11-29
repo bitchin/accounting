@@ -182,6 +182,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
 
       {v.cashRegime && <p className="mb-4 rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-100">Фирмата прилага касова отчетност (чл. 151а ЗДДС): фактурите за доставки в страната влизат в дневниците в месеца, в който са платени, и само за платената част.</p>}
       <div className="mb-4 flex flex-wrap gap-2 text-sm">
+        <Link href="/vat/protocols" className="rounded-xl bg-white px-3.5 py-2 font-medium ring-1 ring-slate-200 hover:bg-slate-50">Лични нужди, брак и липси (протоколи)</Link>
         <Link href="/vat/import" className="rounded-xl bg-white px-3.5 py-2 font-medium ring-1 ring-slate-200 hover:bg-slate-50">Внос (митнически декларации)</Link>
         <Link href="/vat/settings" className="rounded-xl bg-white px-3.5 py-2 font-medium ring-1 ring-slate-200 hover:bg-slate-50">Касова отчетност и коефициент по чл. 73</Link>
       </div>
@@ -219,7 +220,7 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
         </Card>
       )}
 
-      {tab === "sales" && <Journal rows={v.sales.map((r) => ({ ...r, base: r.c10, vat: r.c20, note: [r.annulled && "анулиран, без суми", r.docType === "03" && "кредитно известие", r.docType === "02" && "дебитно известие", r.docType === "09" && "протокол, самоначисляване", r.c15 && "ВОД 0%", r.c14 && "износ 0%", r.c16 && "0%", r.c13 && "9%", r.c19 && "освободена", r.c11 && "20%"].filter(Boolean).join(" · ") }))} empty="Няма издадени фактури за месеца." />}
+      {tab === "sales" && <Journal rows={v.sales.map((r) => ({ ...r, base: r.c10, vat: r.c20, note: [r.annulled && "анулиран, без суми", r.docType === "03" && "кредитно известие", r.docType === "02" && "дебитно известие", r.docType === "09" && (r.link ? (r.c23 ? "протокол, лични нужди" : "протокол, чл. 79") : "протокол, самоначисляване"), r.c15 && "ВОД 0%", r.c14 && "износ 0%", r.c16 && "0%", r.c13 && "9%", r.c19 && "освободена", r.c11 && "20%"].filter(Boolean).join(" · ") }))} empty="Няма издадени фактури за месеца." />}
       {tab === "purchases" && <Journal rows={v.purchases.map((r) => ({ ...r, base: r.c30 + r.c31 + r.c32, vat: r.c41 + r.c42, note: [r.docType === "03" && "кредитно известие", r.docType === "02" && "дебитно известие", r.docType === "09" && "протокол", r.docType === "07" && "внос (митническа декларация)", r.cash && "платена част (касова отчетност)", r.c42 ? `частичен кредит, коеф. ${v.coef.toFixed(2).replace(".", ",")}` : r.c41 ? "с право на приспадане" : "без ДДС"].filter(Boolean).join(" · ") }))} empty="Няма получени фактури за месеца." />}
       {tab === "vies" && (v.vies.length ? (
         <Card className="divide-y divide-slate-100">
@@ -240,13 +241,13 @@ export default async function Vat({ searchParams }: { searchParams: Promise<{ p?
   );
 }
 
-function Journal({ rows, empty }: { rows: { seq: number; invoiceId: number; number: string; date: string; partyName: string; partyId: string; description: string; base: number; vat: number; note: string }[]; empty: string }) {
+function Journal({ rows, empty }: { rows: { seq: number; invoiceId: number; link?: string; number: string; date: string; partyName: string; partyId: string; description: string; base: number; vat: number; note: string }[]; empty: string }) {
   if (!rows.length) return <Card className="p-5 text-sm text-slate-600">{empty}</Card>;
   return (
     <Card className="divide-y divide-slate-100">
       {rows.map((r) => (
         <div key={r.seq} className="flex items-center gap-2 pr-3 hover:bg-slate-50 md:pr-4">
-        <Link href={`/invoices/${r.invoiceId}`} className="flex min-w-0 flex-1 items-center gap-3 p-4 md:px-5">
+        <Link href={r.link ?? `/invoices/${r.invoiceId}`} className="flex min-w-0 flex-1 items-center gap-3 p-4 md:px-5">
           <span className="w-6 shrink-0 text-sm tabular-nums text-slate-400">{r.seq}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{r.partyName}</p>
@@ -257,13 +258,13 @@ function Journal({ rows, empty }: { rows: { seq: number; invoiceId: number; numb
             <p className="text-sm tabular-nums text-slate-500">ДДС {money(r.vat)}</p>
           </div>
         </Link>
-        <RowMenu label={`Действия за ${r.number}`} slots={1} actions={[
+        {r.link ? <RowMenu label={`Действия за ${r.number}`} slots={1} actions={[{ label: "Отвори протокола", href: r.link, icon: "view", primary: true }]} /> : <RowMenu label={`Действия за ${r.number}`} slots={1} actions={[
           { label: "Отвори документа", href: `/invoices/${r.invoiceId}`, icon: "view", primary: true },
           { label: "Печат", href: `/invoices/${r.invoiceId}/print`, icon: "print" },
           { label: "Редактирай", href: `/invoices/${r.invoiceId}/edit`, icon: "edit" },
           { label: "Кредитно известие", href: `/invoices/${r.invoiceId}/note?type=credit`, icon: "credit" },
           { label: "Дебитно известие", href: `/invoices/${r.invoiceId}/note?type=debit`, icon: "debit" },
-        ]} />
+        ]} />}
         </div>
       ))}
     </Card>

@@ -8,12 +8,12 @@ export const dynamic = "force-dynamic";
 
 const d = (iso: string) => iso.split("-").reverse().join(".");
 
-/** Протокол по чл. 117 ЗДДС за самоначисляване при покупка от ЕС. */
+/** Протокол по чл. 117 ЗДДС за самоначисляване при покупка от ЕС или по чл. 163а. */
 export default async function ProtocolPrint({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [i, c] = await Promise.all([getInvoice(Number(id)), getCompany()]);
   if (!i || !i.rc_type) notFound();
-  const basis = i.rc_type === "vop" ? "чл. 84 ЗДДС (вътреобщностно придобиване на стоки)" : "чл. 82, ал. 2 ЗДДС (получена услуга от доставчик от ЕС)";
+  const basis = i.rc_type === "vop" ? "чл. 84 ЗДДС (вътреобщностно придобиване на стоки)" : i.rc_type === "163a" ? "чл. 163а, ал. 2 ЗДДС (вътрешно обратно начисляване)" : "чл. 82, ал. 2 ЗДДС (получена услуга от доставчик от ЕС)";
   const no = (i.protocol_no ?? "").padStart(10, "0");
   return (
     <PrintSheet back={`/invoices/${i.id}`} backLabel={`Фактура ${i.number}`}>
@@ -53,7 +53,7 @@ export default async function ProtocolPrint({ params }: { params: Promise<{ id: 
           </tbody></table>
         </div>
         <p className="mt-2"><span className="text-slate-600">Словом (ДДС):</span> <b>{amountInWords(i.rc_vat)}</b></p>
-        <p className="mt-3 text-[12px] text-slate-600">Данъкът се отразява в дневника за продажбите (кл. 12 и 22) и в дневника за покупките с право на данъчен кредит (кл. 31 и 41) за същия данъчен период.</p>
+        <p className="mt-3 text-[12px] text-slate-600">Данъкът се отразява в дневника за продажбите ({i.rc_type === "163a" ? "кл. 11 и 21" : "кл. 12 и 22"}) и в дневника за покупките с право на данъчен кредит (кл. 31 и 41) за същия данъчен период.</p>
         <div className="mt-12 grid grid-cols-2 gap-10">
           <div />
           <div><div className="border-t border-slate-500 pt-1 text-[12px]">Съставил: {c.manager}</div></div>

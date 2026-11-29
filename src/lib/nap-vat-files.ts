@@ -34,7 +34,7 @@ export function deklarTxt(v: VatMonth, c: VatCompany): string {
   const rec = [
     T(vatId(c), 15), T(c.name, 50), T(period(v.year, v.month), 6), T(c.accountant || c.manager, 50),
     N(v.sales.length, 15), N(v.purchases.length, 15),
-    z("01-01"), z("01-20"), z("01-11"), z("01-21"), z("01-12"), z("01-22"), A(0, 15, "0.00") /* 01-23 лични нужди */, z("01-13"), z("01-24"),
+    z("01-01"), z("01-20"), z("01-11"), z("01-21"), z("01-12"), z("01-22"), z("01-23"), z("01-13"), z("01-24"),
     z("01-14"), z("01-15"), z("01-16"), A(0, 15, "0.00") /* 01-17 */, A(0, 15, "0.00") /* 01-18 */, z("01-19"),
     z("01-30"), z("01-31"), z("01-41"), z("01-32"), z("01-42"), z("01-43"),
     (coefUsed ? v.coef.toFixed(2) : "").padStart(4, " ") /* 01-33, 4 знака */,
@@ -57,7 +57,7 @@ export function prodagbiTxt(v: VatMonth, c: VatCompany, rcServices: Set<number>)
     const rec = [
       T(vatId(c), 15), T(period(v.year, v.month), 6), N("", 4), N(s.seq, 15), T(s.docType, 2), T(s.number, 20), T(ddmmyyyy(s.date), 10),
       T(partyIn(s.partyId), 15), T(s.partyName, 50), T(s.description, 30),
-      A(s.c10, 15), A(s.c20, 15), A(s.c11, 15), A(s.c21, 15), A(c12, 15), A(c26, 15), A(s.c22, 15), A(0, 15) /* 02-23 */,
+      A(s.c10, 15), A(s.c20, 15), A(s.c11, 15), A(s.c21, 15), A(c12, 15), A(c26, 15), A(s.c22, 15), A(s.c23, 15),
       A(s.c13, 15), A(s.c24, 15), A(s.c14, 15), A(s.c15, 15), A(s.c16, 15), A(0, 15) /* 02-17 */, A(0, 15) /* 02-18 */, A(s.c19, 15),
       A(0, 15) /* 02-25 тристранна */, T("", 2) /* 02-27 */,
     ].join("");

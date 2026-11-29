@@ -96,12 +96,14 @@ export const EXPENSE_CATS: { key: string; label: string; account: string }[] = [
   { key: "services", label: "Услуги (счетоводство, реклама, ремонт)", account: "602" },
   { key: "other", label: "Други разходи", account: "609" },
   { key: "asset", label: "Дълготраен актив (машина, техника, кола)", account: "204" },
+  { key: "advance", label: "Аванс към доставчик (или приспадане на аванс)", account: "402" },
 ];
 export const INCOME_CATS: { key: string; label: string; account: string }[] = [
   { key: "products", label: "Продажба на продукция", account: "702" },
   { key: "services", label: "Услуги", account: "703" },
   { key: "goods", label: "Продажба на стоки", account: "704" },
   { key: "other", label: "Други приходи", account: "709" },
+  { key: "advance", label: "Аванс от клиента (или приспадане на аванс)", account: "412" },
 ];
 export const catLabel = (kind: "in" | "out", key: string) =>
   (kind === "in" ? EXPENSE_CATS : INCOME_CATS).find((c) => c.key === key)?.label ?? key;

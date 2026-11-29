@@ -29,7 +29,7 @@ export async function vatForMonth(y: number, m: number) {
 }
 
 /** paid включва и намалението от кредитни известия към фактурата (credited), за да е вярно „остава за плащане“ навсякъде. */
-export type InvoiceRow = { id: number; kind: "out" | "in"; number: string; party: string; country: string; date: string; due: string; description: string; category: string; net: number; vat: number; vat_rate: number; paid: number; credited: number; doc_type: "invoice" | "credit" | "debit"; rc_type: "vop" | "services" | null; annulled: boolean; status: "paid" | "open" | "overdue" };
+export type InvoiceRow = { id: number; kind: "out" | "in"; number: string; party: string; country: string; date: string; due: string; description: string; category: string; net: number; vat: number; vat_rate: number; paid: number; credited: number; doc_type: "invoice" | "credit" | "debit"; rc_type: "vop" | "services" | "163a" | null; annulled: boolean; status: "paid" | "open" | "overdue" };
 const CREDITED = "coalesce((select -sum(c.net+c.vat) from invoices c where c.ref_invoice_id=i.id and c.doc_type='credit' and c.annulled_at is null),0)::int credited";
 /** Анулираните документи се показват само ако е поискано изрично (списъкът с фактури); навсякъде другаде ги няма. */
 export async function listInvoices(kind?: "out" | "in", opts: { withAnnulled?: boolean } = {}): Promise<InvoiceRow[]> {

@@ -20,8 +20,12 @@ export const DOC_LABEL: Record<DocType, string> & Record<string, string> = { inv
 export const DOC_CODE: Record<DocType, string> = { invoice: "01", credit: "03", debit: "02" };
 
 /** Самоначисляване при покупка от ЕС. */
-export type RcType = "vop" | "services";
-export const RC_LABEL: Record<RcType, string> = { vop: "Покупка на стоки от ЕС (ВОП, чл. 84 ЗДДС)", services: "Услуги от ЕС (чл. 82, ал. 2 ЗДДС)" };
+export type RcType = "vop" | "services" | "163a";
+export const RC_LABEL: Record<RcType, string> = { vop: "Покупка на стоки от ЕС (ВОП, чл. 84 ЗДДС)", services: "Услуги от ЕС (чл. 82, ал. 2 ЗДДС)", "163a": "Отпадъци, скрап или зърно от фирма в България (чл. 163а ЗДДС)" };
+/** Самоначисляване при покупка от ЕС (ВОП и услуги) и вътрешно обратно начисляване (чл. 163а, доставчик от България). */
+export const RC_EU: RcType[] = ["vop", "services"];
+/** Аванс: редът с вид „advance“ може да е с отрицателна цена (приспадане на аванса в окончателната фактура). */
+export const ADVANCE_CAT = "advance";
 
 export type LineIn = { description: string; unit: string; qty: number; price: number; vat_rate: number; vat_reason: VatReason | null; category: string };
 export type Line = LineIn & { net: number; vat: number };
@@ -31,8 +35,9 @@ export const lineNet = (qty: number, price: number) => Math.round(qty * price);
 /** Изчислява основа и ДДС на всеки ред. sign = -1 за кредитно известие. */
 export function calcLines(lines: LineIn[], sign: 1 | -1 = 1): Line[] {
   return lines.map((l) => {
-    const net = sign * Math.abs(lineNet(l.qty, l.price));
-    const vat = sign * Math.round((Math.abs(net) * l.vat_rate) / 100);
+    const net = sign * (l.category === ADVANCE_CAT ? lineNet(l.qty, l.price) : Math.abs(lineNet(l.qty, l.price)));
+    // закръгляне симетрично спрямо нулата: кредитното известие и приспаднатият аванс обръщат точно сумите на оригинала
+    const vat = Math.sign(net) * Math.round((Math.abs(net) * l.vat_rate) / 100);
     return { ...l, vat_reason: l.vat_rate === 0 ? l.vat_reason ?? "other0" : null, net, vat };
   });
 }

@@ -8,7 +8,7 @@ import { EXPENSE_CATS, INCOME_CATS } from "@/lib/accounts";
 import { addDaysIso, money, todayIso } from "@/lib/format";
 import { saveInvoice } from "@/lib/actions";
 import { updateInvoice } from "@/lib/edit-actions";
-import { RC_LABEL, VAT_REASONS, type RcType } from "@/lib/invoice-lines";
+import { RC_EU, RC_LABEL, VAT_REASONS, type RcType } from "@/lib/invoice-lines";
 import { input } from "@/lib/styles";
 import { CURRENCIES } from "@/lib/fx";
 import DateInput from "@/components/DateInput";
@@ -65,7 +65,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
         : toRateKey(prefill?.rate ?? "20", prefill?.rate === "0" ? (prefill.foreign ? "vod" : "other0") : null) })]);
 
   const noVatOut = kind === "out" && !vatRegistered;      // чл. 113, ал. 9 ЗДДС
-  const rcOn = kind === "in" && eu && !!rc;               // самоначисляване
+  const rcOn = kind === "in" && !!rc && (eu ? rc !== "163a" : rc === "163a"); // самоначисляване
   const euSale = kind === "out" && eu && vatRegistered;   // ВОД по подразбиране
   const effRate = (l: L) => {
     if (noVatOut) return { rate: 0, reason: "nonreg" };
@@ -176,9 +176,15 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
               <Field label="Покупка от фирма в ЕС" hint="При покупка от ЕС доставчикът не начислява ДДС. Вие го начислявате сами с протокол и в същия месец го приспадате, затова не плащате нищо допълнително.">
                 <select name="rc_type" className={input} value={rc} onChange={(e) => setRc(e.target.value as "" | RcType)}>
                   <option value="">Без самоначисляване</option>
-                  {(Object.keys(RC_LABEL) as RcType[]).map((k) => <option key={k} value={k}>Самоначисляване: {RC_LABEL[k]}</option>)}
+                  {RC_EU.map((k) => <option key={k} value={k}>Самоначисляване: {RC_LABEL[k]}</option>)}
                 </select>
               </Field>
+            )}
+            {kind === "in" && !eu && vatRegistered && (
+              <label className="flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="rc_type" value="163a" checked={rc === "163a"} onChange={(e) => setRc(e.target.checked ? "163a" : "")} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+                <span>Вътрешно обратно начисляване (чл. 163а ЗДДС): купувате отпадъци, скрап, хартия за рециклиране или зърнени и технически култури и доставчикът не е начислил ДДС. Вие начислявате ДДС с протокол и в същия месец го приспадате.</span>
+              </label>
             )}
             {noVatOut && <p className="flex gap-2 rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-sky-100"><Info size={16} className="mt-0.5 shrink-0" />Фирмата не е регистрирана по ДДС, затова фактурата е без ДДС. На нея ще пише „Основание: чл. 113, ал. 9 ЗДДС“.</p>}
           </Card>
@@ -217,6 +223,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
                       <select name="line_cat" className={input + " mt-1"} value={l.category || defCat} onChange={(e) => set(l.k, { category: e.target.value })} key={kind}>{cats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
                     </label>
                   </div>
+                  {(l.category || defCat) === "advance" && <p className="mt-2 text-xs text-slate-500 sm:pl-7">Аванс: при авансова фактура цената е положителна. В окончателната фактура добавете ред „Приспадане на аванс по фактура № …“ с вид „Аванс“ и цена с минус, например -500. ДДС върху аванса се приспада автоматично.</p>}
                 </div>
               ))}
             </div>

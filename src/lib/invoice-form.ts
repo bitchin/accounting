@@ -23,14 +23,15 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
 
   // Самоначисляване (протокол) само при покупка от фирма от ЕС от регистрирана фирма.
   const rcRaw = str(fd.get("rc_type"));
-  const rcType: RcType | null = kind === "in" && country !== "BG" && (rcRaw === "vop" || rcRaw === "services") ? rcRaw : null;
+  const rcType: RcType | null = kind === "in" && reg && (country !== "BG" ? (rcRaw === "vop" || rcRaw === "services") : rcRaw === "163a") ? rcRaw as RcType : null;
 
   const category = str(fd.get("category")) || (kind === "out" ? "products" : "other"); // по подразбиране за редовете
   // при самоначисляване ставката е 20% или 9% според реда (0% не е допустима)
   const lines = linesFromForm(fd, kind === "out" && !reg ? { category, rate: 0, reason: "nonreg" } : { category })
     .map((l) => (rcType ? { ...l, vat_rate: l.vat_rate === 9 ? 9 : 20, vat_reason: null } : l));
   if (!lines.length) return { err: "Добавете поне един ред с цена." };
-  if (lines.some((l) => !(l.price > 0))) return { err: "Цената на всеки ред трябва да е положителна." };
+  if (lines.some((l) => !(l.price > 0) && !(l.category === "advance" && l.price < 0))) return { err: "Цената на всеки ред трябва да е положителна. Само ред „Приспадане на аванс“ (вид „Аванс“) може да е с минус." };
+  if (lines.reduce((t, l) => t + l.qty * l.price, 0) < 0) return { err: "Приспаднатият аванс е по-голям от стойността на фактурата." };
 
   let number = str(fd.get("number"));
   if (kind === "out" && !number) number = existing?.number ?? await nextDocNumber(t);
