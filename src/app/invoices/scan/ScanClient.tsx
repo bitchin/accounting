@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Camera, FileUp, KeyRound, Loader2, Sparkles } from "lucide-react";
 import { Card, Explain } from "@/components/ui";
 import { money } from "@/lib/format";
+import { fmtCur } from "@/lib/fx";
 import { scanInvoice, type ScanResult } from "@/lib/actions";
 import InvoiceForm from "../new/InvoiceForm";
 
@@ -46,7 +47,7 @@ export default function ScanClient({ parties, vatRegistered = true }: { parties:
           {res.scanFile && <input type="hidden" name="scan_attachment" value={res.scanFile} />}
           <div className="flex items-start gap-2 rounded-xl bg-violet-50 p-3 text-sm text-violet-900 ring-1 ring-violet-100">
             <Sparkles size={18} className="mt-px shrink-0" />
-            <span>Попълних полетата от фактурата{res.total ? ` (общо ${money(res.total)})` : ""}. Проверете ги и натиснете „Запиши“.{res.scanFile ? " Снимката ще се прикачи към фактурата." : ""}</span>
+            <span>Попълних полетата от фактурата{res.total ? ` (общо ${res.currency && res.currency !== "EUR" ? fmtCur(res.total, res.currency) : money(res.total)})` : ""}. Проверете ги и натиснете „Запиши“.{res.scanFile ? " Снимката ще се прикачи към фактурата." : ""}</span>
           </div>
           {res.warnings.map((w, i) => (
             <div key={i} className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100"><AlertTriangle size={18} className="mt-px shrink-0" />{w}</div>

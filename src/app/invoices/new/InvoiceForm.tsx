@@ -10,7 +10,7 @@ import { saveInvoice } from "@/lib/actions";
 import { updateInvoice } from "@/lib/edit-actions";
 import { RC_EU, RC_LABEL, VAT_REASONS, type RcType } from "@/lib/invoice-lines";
 import { input } from "@/lib/styles";
-import { CURRENCIES } from "@/lib/fx";
+import { BGN_RATE, CURRENCIES } from "@/lib/fx";
 import DateInput from "@/components/DateInput";
 
 export type PrefillLine = { description: string; unit: string; qty: string; price: string; rate: string; reason?: string | null; category: string; item_id?: string; discount?: string };
@@ -57,7 +57,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
   const [ccy, setCcy] = useState(prefill?.currency ?? "EUR");
   const [fxRate, setFxRate] = useState(prefill?.fxRate ?? "");
   const [taxOn, setTaxOn] = useState(!!prefill?.taxDate);
-  const fx = ccy === "EUR" ? 1 : num(fxRate) || fxRates[ccy]?.rate || 0;
+  const fx = ccy === "EUR" ? 1 : num(fxRate) || fxRates[ccy]?.rate || (ccy === "BGN" ? BGN_RATE : 0);
   const cm = (c: number) => ccy === "EUR" ? money(c) : `${(c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`;
   const party = parties.find((p) => String(p.id) === partyId);
   const eu = party ? party.country !== "BG" : partyId === "" && foreign;
@@ -172,8 +172,9 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
             {!note && (
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Валута">
-                  <select name="currency" className={input} value={ccy} onChange={(e) => { setCcy(e.target.value); setFxRate(e.target.value !== "EUR" && fxRates[e.target.value] ? String(fxRates[e.target.value].rate).replace(".", ",") : ""); }}>
+                  <select name="currency" className={input} value={ccy} onChange={(e) => { const c = e.target.value; setCcy(c); setFxRate(c === "BGN" ? String(BGN_RATE).replace(".", ",") : c !== "EUR" && fxRates[c] ? String(fxRates[c].rate).replace(".", ",") : ""); }}>
                     {CURRENCIES.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}
+                    {!CURRENCIES.some(([c]) => c === ccy) && <option value={ccy}>{ccy}</option>}
                   </select>
                 </Field>
                 {ccy !== "EUR" && <Field label={`Курс: ${ccy} за 1 €`} hint={fxRates[ccy] ? `Последен курс от ${fxRates[ccy].date.split("-").reverse().join(".")}. Оставете празно за курса към датата на фактурата.` : "Оставете празно за курса към датата на фактурата."}>

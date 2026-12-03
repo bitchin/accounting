@@ -108,7 +108,7 @@ export type Checked<T> = { row: number; value?: T; errors: string[] };
 const cell = (r: string[], map: Record<string, number>, k: string) => (map[k] >= 0 ? (r[map[k]] ?? "").trim() : "");
 
 /** Фиксиран курс на лева към еврото. Данни от години преди 2026 г. от Ажур, Microinvest и др. са в левове. */
-export const BGN_RATE = 1.95583;
+export const BGN_RATE = 1.95583; // същият като BGN_RATE в fx.ts (тук без импорт, за да върви и в тестовете)
 export type ImportCurrency = "EUR" | "BGN";
 /** Предположение за валутата на файла: надписи „лв“/BGN в клетките или дати преди 01.01.2026 г. */
 export function guessCurrency(rows: string[][]): ImportCurrency {

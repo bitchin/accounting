@@ -22,6 +22,7 @@ export async function quickSaveInvoice(data: { kind: "out" | "in"; prefill: Pref
   if (p.partyId) fd.set("party_id", p.partyId);
   else { fd.set("party_name", p.partyName); fd.set("eik", p.eik); if (p.foreign) fd.set("eu", "on"); }
   fd.set("number", p.number); fd.set("date", p.date); fd.set("due", p.due || p.date); fd.set("description", p.description); fd.set("category", p.category);
+  if (p.currency && p.currency !== "EUR") { fd.set("currency", p.currency); fd.set("fx_rate", p.fxRate ?? ""); }
   const zeroReason = data.kind === "out" && p.foreign ? "vod" : "other0";
   for (const l of p.lines?.length ? p.lines : [{ description: p.description, unit: "бр.", qty: "1", price: p.price, rate: p.rate, reason: null, category: p.category }]) {
     fd.append("line_desc", l.description || p.description || "—"); fd.append("line_unit", l.unit || "бр."); fd.append("line_qty", l.qty || "1");

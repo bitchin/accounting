@@ -155,11 +155,10 @@ export async function importStatement(items: { line: StatementLine; invoiceId: n
 
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
 
-const BGN = 1.95583;
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 export type ScanResult =
-  | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; warnings: string[]; scanFile?: number }
+  | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number }
   | { ok: false; code: string; message: string };
 
 export async function scanInvoice(fd: FormData): Promise<ScanResult> {
@@ -181,13 +180,20 @@ export async function scanInvoice(fd: FormData): Promise<ScanResult> {
   }
   const warnings: string[] = [];
   const kind = r.direction === "sale" ? "out" : "in";
-  const k = r.currency === "BGN" ? 1 / BGN : 1;
-  if (r.currency === "BGN") warnings.push(`Фактурата е в лева. Превърнах сумите в евро по курс ${BGN}.`);
-  if (r.currency === "OTHER") warnings.push("Фактурата е в друга валута. Въведете сумата в евро по курса от датата на фактурата.");
+  // основната валута е еврото; всяка друга (вкл. лев по фиксирания курс) се води като чужда валута по курса към датата
+  const { BGN_RATE } = await import("./fx");
+  let currency = (r.currency || "EUR").trim().toUpperCase();
+  if (["ЛВ", "ЛВ.", "LV", "LEV", "LEVA"].includes(currency)) currency = "BGN";
+  if (["€", "EURO", "ЕВРО"].includes(currency)) currency = "EUR";
+  if (!/^[A-Z]{3}$/.test(currency)) { warnings.push("Не разчетох валутата на фактурата. Приех евро, проверете."); currency = "EUR"; }
+  if (currency === "BGN") warnings.push(`Фактурата е в лева. Записва се като валутна по фиксирания курс ${String(BGN_RATE).replace(".", ",")} лв. за 1 €.`);
+  else if (currency !== "EUR") warnings.push(`Фактурата е в ${currency}. Сумите се превръщат в евро по курса на ЕЦБ към датата на фактурата; проверете курса.`);
   let rate = [20, 9, 0].includes(r.vat_rate) ? r.vat_rate : 20;
   if (!r.vat && r.net) rate = 0;
   if (Math.abs((r.net * rate) / 100 - r.vat) > 0.05) warnings.push(`ДДС на фактурата е ${r.vat.toFixed(2)}, а по ставката излиза ${((r.net * rate) / 100).toFixed(2)}. Проверете.`);
-  if (r.notes) warnings.push(r.notes);
+  // по-стари модели понякога отбелязват еврото като „необичайно“ за българска фактура; това не е вярно от 2026 г.
+  const notes = r.notes.split(/(?<=[.!?])\s+/).filter((x) => !/(евро|EUR|€)/i.test(x) || !/необичайн|странн|неочаквано|нетипичн|обикновено.*лев|BGN.*очаква/i.test(x)).join(" ").trim();
+  if (notes) warnings.push(notes);
 
   const pg = await db();
   const eik = r.counterparty_eik.replace(/\D/g, "");
@@ -204,12 +210,13 @@ export async function scanInvoice(fd: FormData): Promise<ScanResult> {
   let scanFile: number | undefined;
   try { scanFile = await saveAttachment(pg, "invoice", 0, { name: f.name || "faktura.jpg", type: f.type, bytes }, who.user.name || who.user.username); } catch (e) { logError("scan:attach", e); }
   return {
-    ok: true, kind, warnings, total: Math.round(r.total * k * 100), scanFile,
+    ok: true, kind, warnings, total: Math.round(r.total * 100), currency, scanFile,
     prefill: {
       partyId, partyName: r.counterparty_name, eik, foreign: !!r.counterparty_country && r.counterparty_country.toUpperCase() !== "BG",
       number: r.number, description: r.description, category: cats.includes(r.category) ? r.category : kind === "in" ? "other" : "products",
-      price: (Math.round(r.net * k * 100) / 100).toFixed(2), date: isDate(r.date) ? r.date : "", due: isDate(r.due) ? r.due : isDate(r.date) ? r.date : "",
+      price: (Math.round(r.net * 100) / 100).toFixed(2), date: isDate(r.date) ? r.date : "", due: isDate(r.due) ? r.due : isDate(r.date) ? r.date : "",
       rate: String(rate),
+      ...(currency !== "EUR" ? { currency, fxRate: currency === "BGN" ? String(BGN_RATE).replace(".", ",") : "" } : {}),
     },
   };
 }

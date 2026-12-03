@@ -8,7 +8,10 @@ export const CURRENCIES: [string, string][] = [
   ["EUR", "Евро"], ["USD", "Щатски долар"], ["GBP", "Британска лира"], ["CHF", "Швейцарски франк"], ["RON", "Румънска лея"],
   ["TRY", "Турска лира"], ["PLN", "Полска злота"], ["CZK", "Чешка крона"], ["HUF", "Унгарски форинт"], ["SEK", "Шведска крона"],
   ["DKK", "Датска крона"], ["NOK", "Норвежка крона"], ["JPY", "Японска йена"], ["CNY", "Китайски юан"], ["CAD", "Канадски долар"], ["AUD", "Австралийски долар"],
+  ["BGN", "Български лев (стар, 1,95583 за 1 €)"],
 ];
+/** Фиксиран курс на лева: от 01.01.2026 г. основната валута е еврото, левът е чужда валута с неизменен курс. */
+export const BGN_RATE = 1.95583;
 export const ccyName = (c: string) => CURRENCIES.find((x) => x[0] === c)?.[1] ?? c;
 
 export const ECB_DAILY = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
@@ -41,6 +44,7 @@ export async function fetchEcb(pg: Q, history = false) {
 /** Последният известен курс към дата (включително) — за почивни дни важи курсът от предходния работен ден. */
 export async function rateOn(pg: Q, date: string, ccy: string): Promise<{ rate: number; date: string } | null> {
   if (ccy === "EUR") return { rate: 1, date };
+  if (ccy === "BGN") return { rate: BGN_RATE, date };
   const r = (await pg.query<{ rate: string; date: string }>("select rate::text, date::text from fx_rates where ccy=$1 and date <= $2 order by date desc limit 1", [ccy, date])).rows[0];
   return r ? { rate: Number(r.rate), date: r.date } : null;
 }

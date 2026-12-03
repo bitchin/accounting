@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, FileUp, Inbox, Loade
 import { scanInvoice, type ScanResult } from "@/lib/actions";
 import { quickSaveInvoice, sendToAccountant } from "@/lib/simple-actions";
 import { money } from "@/lib/format";
+import { fmtCur } from "@/lib/fx";
 
 type Ok = Extract<ScanResult, { ok: true }>;
 type Item = {
@@ -99,7 +100,7 @@ export default function Uploader() {
                     {p ? (
                       <>
                         <p className="truncate font-medium">{p.partyName || "Неразпозната фирма"} {p.number && <span className="text-slate-500">· № {p.number}</span>}</p>
-                        <p className="text-sm text-slate-600">{p.date ? p.date.split("-").reverse().join(".") : "без дата"} · {it.scan?.total ? money(it.scan.total) : money(net)} {it.scan?.total ? "общо" : "без ДДС"}</p>
+                        <p className="text-sm text-slate-600">{p.date ? p.date.split("-").reverse().join(".") : "без дата"} · {it.scan?.currency && it.scan.currency !== "EUR" ? fmtCur(it.scan.total || net, it.scan.currency) : it.scan?.total ? money(it.scan.total) : money(net)} {it.scan?.total ? "общо" : "без ДДС"}</p>
                       </>
                     ) : <p className="truncate font-medium">{it.name}</p>}
                     {it.status === "reading" && <p className="text-sm text-slate-500">Разчитам…</p>}
