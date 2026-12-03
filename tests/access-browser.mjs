@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 
 const root = await mkdtemp(path.join(os.tmpdir(), "accounting-access-"));
+const testDist = `.next-test-access-${process.pid}`;
 const secret = randomBytes(32).toString("hex"), port = Number(process.env.ACCESS_TEST_PORT || 3420);
 const base = `http://127.0.0.1:${port}`, password = "test-password-123";
 const user = (username, roles, admin = false) => {
@@ -22,7 +23,7 @@ await writeFile(path.join(root, "companies.json"), JSON.stringify([
   { id: "other", name: "Секретна тестова фирма", eik: "123456789", demo: false, createdAt: "2026-01-01" },
 ]));
 const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "-H", "127.0.0.1", "-p", String(port)], {
-  env: { ...process.env, DATA_DIR: root, AUTH_DISABLED: "0", AUTH_SECRET: secret, BACKUP_DISABLED: "1" }, stdio: ["ignore", "pipe", "pipe"],
+  env: { ...process.env, DATA_DIR: root, AUTH_DISABLED: "0", AUTH_SECRET: secret, BACKUP_DISABLED: "1", NEXT_TEST_DIST_DIR: testDist }, stdio: ["ignore", "pipe", "pipe"],
 });
 let logs = "";
 server.stdout.on("data", (d) => { logs += d; });
@@ -89,5 +90,6 @@ try {
   await browser?.close();
   server.kill("SIGTERM");
   if (server.exitCode === null) await Promise.race([new Promise((resolve) => server.once("exit", resolve)), delay(5000)]);
+  await rm(path.join(process.cwd(), testDist), { recursive: true, force: true });
   await rm(root, { recursive: true, force: true });
 }

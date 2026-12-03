@@ -1,3 +1,4 @@
+import { amount } from "./format";
 // Валутни курсове: референтните курсове на ЕЦБ (БНБ ги публикува като официални от въвеждането на еврото).
 // Курсът е брой единици валута за 1 EUR. Сума в евро = сума във валута / курс.
 import type { PGlite } from "@electric-sql/pglite";
@@ -57,7 +58,7 @@ export async function latestRates(pg: Q): Promise<Record<string, { rate: number;
 /** Сума във валута (центове) -> евро (центове). */
 export const toEur = (cur: number, rate: number) => Math.round(cur / rate);
 export const fmtCur = (cents: number, ccy: string) =>
-  `${(cents / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`;
+  `${amount(cents)} ${ccy}`;
 export const fmtRate = (r: number) => r.toLocaleString("bg-BG", { maximumFractionDigits: 6 });
 
 export type OpenFx = { id: number; kind: "out" | "in"; number: string; party: string; date: string; currency: string; fx_rate: number; cur_total: number; total: number; paid: number; reval: number;

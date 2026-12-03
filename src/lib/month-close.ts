@@ -1,3 +1,4 @@
+import { money } from "./format";
 import "server-only";
 import { db, lockedUntil } from "./db";
 import { payrollMonth, getCompany } from "./queries";
@@ -25,7 +26,7 @@ export async function confirmStep(period: string, step: string, on: boolean) {
   else await pg.query("delete from month_confirm where period=$1 and step=$2", [period, step]);
 }
 
-const eur = (c: number) => new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR" }).format(c / 100);
+const eur = money;
 
 /** Стъпките за приключване на месеца със състояние, изчислено от данните. */
 export async function monthSteps(y: number, m: number) {

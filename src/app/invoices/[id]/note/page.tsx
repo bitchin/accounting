@@ -19,6 +19,6 @@ export default async function NewNote({ params, searchParams }: { params: Promis
     <InvoiceForm kind={i.kind} parties={await listParties()} banner={<Notice err={sp.err} />} vatRegistered={c.vat_registered} {...await fxFormProps()}
       note={{ type, refId: i.id, refNumber: i.number, refDate: i.date, partyName: i.party }}
       prefill={{ partyId: String(i.party_id), partyName: i.party, eik: i.eik ?? "", foreign: i.country !== "BG", number: "", description: "", category: i.category,
-        price: "", date: "", due: "", rate: String(i.vat_rate), lines: type === "credit" ? toPrefillLines(i.lines) : [], rcType: i.rc_type, currency: i.currency, fxRate: String(i.fx_rate).replace(".", ","), partialCredit: i.partial_credit }} />
+        price: "", date: "", due: "", rate: String(i.vat_rate), lines: type === "credit" ? toPrefillLines(i.lines) : [], rcType: i.rc_type, currency: i.currency, fxRate: String(i.fx_rate).replace(".", ","), partialCredit: i.partial_credit, paymentMethod: i.payment_method }} />
   );
 }

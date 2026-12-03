@@ -1,3 +1,4 @@
+import { amount } from "@/lib/format";
 import { Download } from "lucide-react";
 import PrintSheet from "@/components/PrintSheet";
 import Notice from "@/components/Notice";
@@ -87,7 +88,7 @@ function OrderForm({ o, c }: { o: Order; c: { name: string; eik: string; iban: s
         <tbody>
           <tr><td className={cell} colSpan={3}><span className={lbl}>Платете на (име на получателя)</span>{NAP_NAME}</td></tr>
           <tr><td className={cell} colSpan={2}><span className={lbl}>IBAN на получателя</span><span className="font-mono">{spaced(o.iban)}</span></td><td className={cell}><span className={lbl}>BIC на банката на получателя</span><span className="font-mono">{NAP_BIC}</span></td></tr>
-          <tr><td className={cell} colSpan={2}><span className={lbl}>При банка</span>БНБ</td><td className={cell}><span className={lbl}>Вид валута / Сума</span><b className="tabular-nums">EUR {(o.amount / 100).toFixed(2).replace(".", ",")}</b></td></tr>
+          <tr><td className={cell} colSpan={2}><span className={lbl}>При банка</span>БНБ</td><td className={cell}><span className={lbl}>Вид валута / Сума</span><b className="tabular-nums">EUR {amount(o.amount)}</b></td></tr>
           <tr><td className={cell} colSpan={3}><span className={lbl}>Сума словом</span>{eurWords(o.amount)}</td></tr>
           <tr><td className={cell} colSpan={3}><span className={lbl}>Основание за плащане</span>{o.reason}</td></tr>
           <tr><td className={cell} colSpan={3}><span className={lbl}>Още пояснения</span>&nbsp;</td></tr>

@@ -1,3 +1,4 @@
+import { money } from "./format";
 import "server-only";
 // Инструменти за счетоводителя: сверки с контрагенти и банка, проверки на ведомостта, търсене за масови корекции.
 import type { PGlite } from "@electric-sql/pglite";
@@ -122,7 +123,7 @@ export async function recentMoves(account: string, asOf: string, days = 31) {
 // ---------------- Проверки ----------------
 
 export type Check = { key: string; title: string; level: "ok" | "info" | "warn" | "err"; text: string; items?: { label: string; href?: string; amount?: number }[]; href?: string; fix?: string };
-const eur = (c: number) => new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR" }).format(c / 100);
+const eur = money;
 const dmy = (d: string) => d.split("-").reverse().join(".");
 
 /** Всички проверки на счетоводството за периода. */

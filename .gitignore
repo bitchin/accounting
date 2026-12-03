@@ -15,6 +15,7 @@
 
 # next.js
 /.next/
+/.next-test-*/
 /out/
 
 # production
@@ -55,5 +56,6 @@ backups/
 users.json
 companies.json
 ai.json
+smtp.json
 secret*
 /pdf-libs

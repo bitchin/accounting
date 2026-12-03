@@ -1,4 +1,5 @@
 "use server";
+import { money } from "./format.ts";
 import { requireRole } from "./access";
 import { ensureAttachments, saveAttachment } from "./attachments";
 import { CASH_LIMIT } from "./accounts";
@@ -53,7 +54,7 @@ export async function savePayment(fd: FormData) {
   if (cash && amount >= CASH_LIMIT) redirect(`${backUrl}?err=${encodeURIComponent("Плащания от 10 000 лв. (5 112,92 €) нагоре не може да са в брой. Платете по банка.")}`);
   if (cash && (invoiceId ? (await pg.query<{ kind: string }>("select kind from invoices where id=$1", [invoiceId])).rows[0]?.kind === "in" : str(fd.get("direction")) === "out")) {
     const have = Number((await pg.query<{ s: string }>("select coalesce(sum(debit-credit),0) s from journal_lines where account='501'")).rows[0].s);
-    if (amount > have) redirect(`${backUrl}?err=${encodeURIComponent(`В касата има само ${(have / 100).toFixed(2).replace(".", ",")} €. Касата не може да е на минус. Първо запишете теглене от банката.`)}`);
+    if (amount > have) redirect(`${backUrl}?err=${encodeURIComponent(`В касата има само ${money(have)}. Касата не може да е на минус. Първо запишете теглене от банката.`)}`);
   }
   await pg.transaction(async (t) => {
     let direction = str(fd.get("direction")) as "in" | "out";

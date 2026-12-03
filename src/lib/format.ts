@@ -1,5 +1,7 @@
-const eur = new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR", minimumFractionDigits: 2 });
-export const money = (cents: number) => eur.format(cents / 100);
+const amountFormatter = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Форматиране за визуализация; стойностите са в стотинки/центове. */
+export const amount = (cents: number) => amountFormatter.format(cents / 100).replace(/,/g, " ");
+export const money = (cents: number) => `${amount(cents)} €`;
 
 /** Днешната дата (ГГГГ-ММ-ДД) по българско време. APP_TODAY=2026-11-27 я фиксира (за демо и тестове). */
 export function todayIso(): string {

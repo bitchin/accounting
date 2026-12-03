@@ -12,7 +12,7 @@ import { saveNextInvoiceNo } from "@/lib/invoice-actions";
 import { nextInvoiceNumber } from "@/lib/invoice-queries";
 import { input } from "@/lib/styles";
 import { db, lockedUntil } from "@/lib/db";
-import { hasRole } from "@/lib/access";
+import { currentRole, hasRole } from "@/lib/access";
 import { lockPeriod, unlockPeriod } from "@/lib/lock-actions";
 import { longDate } from "@/lib/format";
 import { aiConfig, mask, providerName, readAiFile, DEFAULT_MODELS } from "@/lib/ai/config";
@@ -24,6 +24,7 @@ export const dynamic = "force-dynamic";
 export default async function Settings({ searchParams }: { searchParams: Promise<{ err?: string; saved?: string; locked?: string; unlocked?: string; aiok?: string }> }) {
   const sp = await searchParams;
   const [c, next, lu, isOwner, nc, lh] = await Promise.all([getCompany(), nextInvoiceNumber(), db().then(lockedUntil), hasRole("owner"), db().then(napCodes), getLetterhead()]);
+  const { user } = await currentRole();
   return (
     <>
       <PageHeader title="Данни за фирмата" subtitle="Използват се във фактурите, договорите, декларациите и фишовете"
@@ -56,6 +57,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <button className="h-11 rounded-xl bg-white text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50 sm:col-span-2 sm:w-auto sm:px-6">Запази кодовете</button>
           </form>
         </Card>
+        {user.admin && <Card className="p-5 md:p-6 lg:col-start-1"><h2 className="font-semibold">Поща и изпращане на фактури</h2><p className="mt-1 text-sm text-slate-600">Настройте SMTP сървър и подател за всички фирми.</p><Link href="/settings/mail" className="mt-3 inline-flex h-10 items-center rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Настройки на пощата</Link></Card>}
         <AiCard isOwner={isOwner} />
         <div className="space-y-6 lg:col-start-2 lg:row-start-1 lg:row-span-2">
         <Card className="p-5">

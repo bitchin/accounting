@@ -9,6 +9,7 @@ import { readEinvoiceFile } from "./einvoice-read";
 import { mailConfigured, sendMail } from "./mail";
 import { renderPdf } from "./pdf";
 import { userMessage } from "./user-error";
+import { invoiceEmail } from "./invoice-email";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const back = (url: string, err: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
@@ -112,9 +113,8 @@ export async function sendEinvoice(fd: FormData) {
     const errs = e.issues.filter((i) => i.level === "error");
     if (errs.length && fd.get("force") !== "on") back(url, `Е-фактурата има ${errs.length} ${errs.length === 1 ? "грешка" : "грешки"}: ${errs[0].msg} Поправете фактурата или данните на клиента и опитайте пак.`);
     const c = (await pg.query<{ name: string }>("select name from settings where id=1")).rows[0];
-    const text = `Здравейте,\n\nизпращаме Ви електронна фактура № ${e.number} от ${c.name}.\nПриложен е XML файл по европейския стандарт EN 16931 (UBL), който Вашата счетоводна програма може да прочете директно${pdf ? ", и PDF за преглед" : ""}.\n\nПоздрави,\n${c.name}`;
     await sendMail({
-      to, subject: `Фактура № ${e.number} от ${c.name}`, text, html: text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>"),
+      to, ...invoiceEmail(c.name, e.number, !!pdf),
       attachments: [{ filename: e.filename, content: e.xml, contentType: "application/xml" }, ...(pdf ? [{ filename: `faktura-${e.number}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" }] : [])],
     });
     await pg.query("update invoices set einv_sent_at=now(), einv_sent_to=$2 where id=$1", [id, to]);

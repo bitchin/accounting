@@ -1,4 +1,5 @@
 "use server";
+import { money } from "./format.ts";
 import { invoiceBlockers } from "./invoice-blockers";
 import { deleteSnapshot, ensurePayrollExt, rateOverrides } from "./payroll-ext";
 import { requireRole } from "./access";
@@ -225,7 +226,7 @@ export async function updateEmployee(fd: FormData) {
     // минималната заплата за годината, пропорционално при непълно работно време
     const h = Math.min(8, Math.max(1, Number(fd.get("hours")) || 8)), mw = ratesFor(Number(todayIso().slice(0, 4)), await rateOverrides(pg)).minWage;
     const min = Math.round((mw * h) / 8);
-    if (gross < min) back(`/employees/${id}/edit`, `Заплатата е под минималната (${(min / 100).toFixed(2).replace(".", ",")} € при ${h} часа на ден).`);
+    if (gross < min) back(`/employees/${id}/edit`, `Заплатата е под минималната (${money(min)} при ${h} часа на ден).`);
   }
   const classPct = parseFloat(str(fd.get("class_pct")).replace(",", ".") || "0.6");
   if (!(classPct >= 0.6) || classPct > 5) back(`/employees/${id}/edit`, "Класата трябва да е поне 0,6% на година.");

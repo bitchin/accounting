@@ -1,3 +1,4 @@
+import { money } from "./format.ts";
 // Проверка на готовия SAF-T файл преди подаване. Чете XML наново и сверява вътрешната му логика:
 // добре оформен XML, всеки запис с равни дебит и кредит, общите суми в заглавията, връзките към сметки,
 // клиенти и доставчици, салдата на сметките и сумите по фактури и плащания.
@@ -59,7 +60,7 @@ const kid = (n: Node | undefined, name: string) => n?.kids.find((k) => local(k) 
 const kids = (n: Node | undefined, name: string) => n?.kids.filter((k) => local(k) === name) ?? [];
 const txt = (n: Node | undefined, name: string) => kid(n, name)?.text.trim() ?? "";
 const cents = (s: string) => { const neg = s.startsWith("-"); const [a, b = "0"] = s.replace("-", "").split("."); return (neg ? -1 : 1) * (Number(a) * 100 + Number(b.padEnd(2, "0").slice(0, 2))); };
-const eur = (c: number) => `${c < 0 ? "-" : ""}${Math.floor(Math.abs(c) / 100)},${String(Math.abs(c) % 100).padStart(2, "0")} €`;
+const eur = money;
 
 /** Проверява SAF-T файла. Връща списък със забележки; празен списък значи, че всичко е наред. */
 export function checkSaft(xml: string): Issue[] {

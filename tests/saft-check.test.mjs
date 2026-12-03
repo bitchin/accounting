@@ -55,7 +55,7 @@ test("SAF-T: лошо оформен XML", () => {
 test("SAF-T: запис с различни дебит и кредит", () => {
   const tx1 = `<nsSAFT:Transaction>${E("TransactionID", 1)}${E("TransactionDate", "2026-11-10")}${line("411", "D", "120.00", E("CustomerID", 7))}${line("703", "C", "100.00")}</nsSAFT:Transaction>`;
   const r = checkSaft(build({ tx1 }));
-  assert.ok(r.some((i) => /запис 1: дебит 120,00 € не е равен на кредит 100,00 €/.test(i.msg)));
+  assert.ok(r.some((i) => /запис 1: дебит 120.00 € не е равен на кредит 100.00 €/.test(i.msg)));
 });
 
 test("SAF-T: общите суми и броят в заглавието", () => {
@@ -74,12 +74,12 @@ test("SAF-T: непознат клиент и сметка", () => {
 
 test("SAF-T: салдото на сметка не се връзва", () => {
   const r = checkSaft(build({ close503: "600.00" }));
-  assert.ok(r.some((i) => /сметка 503: начално салдо 500,00 € \+ оборот 120,00 € не дава крайното салдо 600,00 €/.test(i.msg)));
+  assert.ok(r.some((i) => /сметка 503: начално салдо 500.00 € \+ оборот 120.00 € не дава крайното салдо 600.00 €/.test(i.msg)));
 });
 
 test("SAF-T: редовете на фактурата не дават общата сума", () => {
   const r = checkSaft(build({ line1: "61.00" }));
-  assert.ok(r.some((i) => i.field === "NetTotal" && /101,00 €/.test(i.msg)));
+  assert.ok(r.some((i) => i.field === "NetTotal" && /101.00 €/.test(i.msg)));
 });
 
 test("SAF-T: сума без стотинки", () => {

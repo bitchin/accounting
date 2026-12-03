@@ -1,6 +1,8 @@
 // .mjs, а не .ts: на сървъра няма TypeScript (npm ci --omit=dev)
 /** @type {import("next").NextConfig} */
 const nextConfig = {
+  // Тестовите сървъри имат отделна компилация и не променят файловете на работещата програма.
+  distDir: /^\.next-test-[a-zA-Z0-9-]+$/.test(process.env.NEXT_TEST_DIST_DIR || "") ? process.env.NEXT_TEST_DIST_DIR : ".next",
   // външни пакети: ако някой липсва, спира само функцията, която го ползва
   serverExternalPackages: ["@electric-sql/pglite", "@anthropic-ai/sdk", "zod", "nodemailer", "playwright-core", "docx"],
   // заглавки за сигурност: страницата не може да се вгражда в чужд сайт, браузърът не „познава“ типа на файловете,

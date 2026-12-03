@@ -1,3 +1,4 @@
+import { money } from "./format.ts";
 // ---------- Ставки по години ----------
 // Всяка година има свои ставки. Старите месеци се смятат със ставките на своята година, а новата година
 // се добавя тук (или от екрана „Ставки по години“, който записва промени в базата и те са с предимство).
@@ -323,9 +324,9 @@ export function computeMonth(emps: EmpIn[], leaves: LeaveIn[], y: number, m: num
     if (telkRelief) notes.push("данъчно облекчение ТЕЛК");
     const pay0 = calcPay(gross + sickEmployer, { notInsurable, notTaxable: notTaxable + sickEmployer, taxRelief: telkRelief, rates, extra, max: Y.maxInsurable, min: modFloor, incomeTax: Y.incomeTax });
     const modApplied = pay0.base > Math.min(Math.max(0, gross + sickEmployer - notInsurable), Y.maxInsurable);
-    if (modApplied) notes.push(`осигуровки върху минималния осигурителен доход ${(modFloor / 100).toFixed(2).replace(".", ",")} €`);
+    if (modApplied) notes.push(`осигуровки върху минималния осигурителен доход ${money(modFloor)}`);
     const hours = e.hours && e.hours > 0 && e.hours < 8 ? e.hours : 8;
-    if (!mgmt && e.gross < Math.round((Y.minWage * hours) / 8)) warns.push(`Заплатата по договор е под минималната за ${y} г. (${(Y.minWage / 100).toFixed(2).replace(".", ",")} € при 8 часа)`);
+    if (!mgmt && e.gross < Math.round((Y.minWage * hours) / 8)) warns.push(`Заплатата по договор е под минималната за ${y} г. (${money(Y.minWage)} при 8 часа)`);
     // Към 2026 г. минимумът за самоосигуряващите се се променя от 1 август.
     // Други години и договори изискват отделна нормативна настройка и проверка.
     const healthDays = !mgmt && y === 2026 ? Math.max(0, days.sick - sickEmpDays) + healthChildDays : 0;

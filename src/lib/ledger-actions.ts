@@ -1,4 +1,5 @@
 "use server";
+import { money } from "./format";
 import { requireRole } from "./access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -45,7 +46,7 @@ export async function saveManual(_prev: FormState, fd: FormData): Promise<FormSt
   if (error) return { error };
   if (lines.length < 2) return { error: "Записът трябва да има поне един дебитен и един кредитен ред." };
   const d = lines.reduce((s, l) => s + l[1], 0), c = lines.reduce((s, l) => s + l[2], 0);
-  if (d !== c) return { error: `Записът не балансира: дебит ${(d / 100).toFixed(2)} € ≠ кредит ${(c / 100).toFixed(2)} €.` };
+  if (d !== c) return { error: `Записът не балансира: дебит ${money(d)} ≠ кредит ${money(c)}.` };
   const pg = await db();
   const touchesVat = lines.some((l) => l[0].startsWith("453"));
   let err = "", newId = id;
@@ -110,7 +111,7 @@ export async function saveOpening(_prev: FormState, fd: FormData): Promise<FormS
   const { lines, error } = await parseLines(fd);
   if (error) return { error };
   const d = lines.reduce((s, l) => s + l[1], 0), c = lines.reduce((s, l) => s + l[2], 0);
-  if (d !== c) return { error: `Салдата не балансират: дебитни ${(d / 100).toFixed(2)} € ≠ кредитни ${(c / 100).toFixed(2)} €. Разликата обикновено е в печалбата от минали години (сметка 122 или 121).` };
+  if (d !== c) return { error: `Салдата не балансират: дебитни ${money(d)} ≠ кредитни ${money(c)}. Разликата обикновено е в печалбата от минали години (сметка 122 или 121).` };
   const pg = await db();
   const later = (await pg.query<{ d: string | null }>("select min(date)::text d from journal where doc_type<>'opening'")).rows[0].d;
   if (later && later < date) return { error: `Има записи преди тази дата (от ${later.split("-").reverse().join(".")}). Началните салда трябва да са към дата преди първия запис.` };

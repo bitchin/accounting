@@ -23,6 +23,6 @@ export default async function EditInvoice({ params, searchParams }: { params: Pr
   return (
     <InvoiceForm kind={i.kind} parties={await listParties()} editId={i.id} {...await fxFormProps()} {...await stockFormProps()} autoStockOn={autoStock} extra={<CostCenterSelect invoiceId={i.id} />} banner={<Notice err={sp.err} />} vatRegistered={c.vat_registered} note={note} docLabel={DOC_LABEL[i.doc_type].toLowerCase()}
       prefill={{ partyId: String(i.party_id), partyName: "", eik: "", foreign: i.country !== "BG", number: i.number, description: i.description, category: i.category,
-        price: (Math.abs(i.net) / 100).toFixed(2), date: i.date, due: i.due, rate: String(i.vat_rate), lines: toPrefillLines(i.lines), rcType: i.rc_type, currency: i.currency, fxRate: String(i.fx_rate).replace(".", ","), partialCredit: i.partial_credit, taxDate: i.tax_date ?? undefined }} />
+        price: (Math.abs(i.net) / 100).toFixed(2), date: i.date, due: i.due, rate: String(i.vat_rate), lines: toPrefillLines(i.lines), rcType: i.rc_type, currency: i.currency, fxRate: String(i.fx_rate).replace(".", ","), partialCredit: i.partial_credit, paymentMethod: i.payment_method, taxDate: i.tax_date ?? undefined }} />
   );
 }

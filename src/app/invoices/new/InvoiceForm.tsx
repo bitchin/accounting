@@ -5,13 +5,15 @@ import Link from "next/link";
 import { ArrowLeft, Info, Plus, Trash2 } from "lucide-react";
 import { Card, Explain, cx } from "@/components/ui";
 import { EXPENSE_CATS, INCOME_CATS } from "@/lib/accounts";
-import { addDaysIso, money, todayIso } from "@/lib/format";
+import { addDaysIso, amount, money, todayIso } from "@/lib/format";
 import { saveInvoice } from "@/lib/actions";
 import { updateInvoice } from "@/lib/edit-actions";
 import { RC_EU, RC_LABEL, VAT_REASONS, type RcType } from "@/lib/invoice-lines";
 import { input } from "@/lib/styles";
 import { BGN_RATE, CURRENCIES } from "@/lib/fx";
 import DateInput from "@/components/DateInput";
+import { grossUnitFromNet, netUnitFromGross } from "@/lib/vat-inclusive-price";
+import { PAYMENT_METHODS } from "@/lib/invoice-payment";
 
 export type PrefillLine = { description: string; unit: string; qty: string; price: string; rate: string; reason?: string | null; category: string; item_id?: string; discount?: string };
 export type StockOpt = { id: number; code: string; name: string; unit: string; price: number; vat_rate: number; barcode: string | null };
@@ -21,7 +23,7 @@ export type Prefill = {
   /** Ако има редове, те заместват description/price/rate. */
   lines?: PrefillLine[];
   rcType?: RcType | null;
-  currency?: string; fxRate?: string; partialCredit?: boolean;
+  currency?: string; fxRate?: string; partialCredit?: boolean; paymentMethod?: string;
   /** Дата на данъчното събитие, ако е различна от датата на документа. */
   taxDate?: string;
   /** Фактурата се прави от оферта, поръчка или проформа с този номер. */
@@ -30,7 +32,7 @@ export type Prefill = {
 /** Кредитно или дебитно известие към фактура. */
 export type NoteFor = { type: "credit" | "debit"; refId: number; refNumber: string; refDate: string; partyName: string };
 
-type L = { k: number; description: string; unit: string; qty: string; price: string; rate: string; category: string; item: string; disc: string };
+type L = { k: number; description: string; unit: string; qty: string; price: string; grossPrice?: string; rate: string; category: string; item: string; disc: string };
 const UNITS = ["бр.", "кг", "л", "м", "м²", "час", "ден", "месец", "услуга", "к-т"];
 const num = (s: string) => parseFloat(s.replace(/\s/g, "").replace(",", ".")) || 0;
 /** Ставката в една стойност: "20", "9", "0:vod", "0:export", "0:other0", "0:exempt". */
@@ -58,7 +60,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
   const [fxRate, setFxRate] = useState(prefill?.fxRate ?? "");
   const [taxOn, setTaxOn] = useState(!!prefill?.taxDate);
   const fx = ccy === "EUR" ? 1 : num(fxRate) || fxRates[ccy]?.rate || (ccy === "BGN" ? BGN_RATE : 0);
-  const cm = (c: number) => ccy === "EUR" ? money(c) : `${(c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${ccy}`;
+  const cm = (c: number) => ccy === "EUR" ? money(c) : `${amount(c)} ${ccy}`;
   const party = parties.find((p) => String(p.id) === partyId);
   const eu = party ? party.country !== "BG" : partyId === "" && foreign;
   const cats = kind === "out" ? INCOME_CATS : EXPENSE_CATS;
@@ -66,8 +68,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
   const [lines, setLines] = useState<L[]>(() => prefill?.lines?.length
     ? prefill.lines.map((l) => newLine({ description: l.description, unit: l.unit || "бр.", qty: l.qty || "1", price: l.price, rate: toRateKey(l.rate, l.reason), category: l.category, item: l.item_id ?? "", disc: l.discount ?? "" }))
     : [newLine({ description: prefill?.description ?? "", price: prefill?.price ?? "",
-      rate: initial === "out" && (parties.find((p) => String(p.id) === (prefill ? prefill.partyId : String(parties[0]?.id ?? "")))?.country ?? (prefill?.foreign ? "EU" : "BG")) !== "BG" ? "0:vod"
-        : toRateKey(prefill?.rate ?? "20", prefill?.rate === "0" ? (prefill.foreign ? "vod" : "other0") : null) })]);
+      rate: toRateKey(prefill?.rate ?? "20", prefill?.rate === "0" ? (prefill.foreign ? "vod" : "other0") : null) })]);
 
   const noVatOut = kind === "out" && !vatRegistered;      // чл. 113, ал. 9 ЗДДС
   const rcOn = kind === "in" && !!rc && (eu ? rc !== "163a" : rc === "163a"); // самоначисляване
@@ -79,7 +80,9 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
     return { rate: Number(r), reason: reason ?? "" };
   };
   const calc = lines.map((l) => {
-    const net = Math.round(num(l.qty) * num(l.price) * 100 * (1 - Math.min(100, Math.max(0, num(l.disc))) / 100));
+    const price = Math.round(num(l.price) * 100);
+    const base = Math.round((num(l.qty) || 1) * price);
+    const net = Math.round(((l.category || defCat) === "advance" ? base : Math.abs(base)) * (1 - Math.min(100, Math.max(0, num(l.disc))) / 100));
     const { rate } = effRate(l);
     return { net, vat: Math.round((net * rate) / 100), rate };
   });
@@ -90,7 +93,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
     const s = stockItems.find((x) => String(x.id) === id);
     if (!s) { set(k, { item: "" }); return; }
     const disc = Number(party?.discount_pct) || 0;
-    set(k, { item: id, description: s.name, unit: s.unit, price: (s.price / 100).toFixed(2).replace(".", ","), rate: toRateKey(String(s.vat_rate)), disc: disc ? String(disc).replace(".", ",") : "" });
+    set(k, { item: id, description: s.name, unit: s.unit, price: (s.price / 100).toFixed(2).replace(".", ","), grossPrice: undefined, rate: toRateKey(String(s.vat_rate)), disc: disc ? String(disc).replace(".", ",") : "" });
   };
   const hasItems = kind === "out" && !note && lines.some((l) => l.item);
   const set = (k: number, p: Partial<L>) => setLines((ls) => ls.map((l) => (l.k === k ? { ...l, ...p } : l)));
@@ -115,7 +118,7 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px] [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px] [&>*]:min-w-0">
         <div className="space-y-6">
           <Card className="space-y-5 p-5 md:p-6">
             {note ? (
@@ -132,9 +135,8 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
               <>
                 <Field label={kind === "out" ? "На кого продавате?" : "От кого купихте?"}>
                   <select name="party_id" className={input} value={partyId} onChange={(e) => {
-                    const id = e.target.value, p = parties.find((x) => String(x.id) === id);
+                    const id = e.target.value;
                     setPartyId(id);
-                    if (kind === "out" && p) setLines((ls) => ls.map((l) => p.country !== "BG" ? { ...l, rate: l.rate.startsWith("0") ? l.rate : "0:vod" } : l.rate === "0:vod" ? { ...l, rate: "20" } : l));
                   }}>
                     {parties.map((p) => <option key={p.id} value={p.id}>{p.name}{p.country !== "BG" ? " (ЕС)" : ""}</option>)}
                     <option value="">+ Нова фирма…</option>
@@ -161,6 +163,11 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
               <Field label="Дата"><DateInput name="date" defaultValue={prefill?.date || today} className={input} /></Field>
               <Field label="Да се плати до"><DateInput key={partyId} name="due" defaultValue={prefill?.due || addDaysIso(today, party?.pay_days ?? 14)} className={input} /></Field>
             </div>
+            <Field label="Начин на плащане" hint="Посочва договорения начин; самото плащане се записва отделно.">
+              <select name="payment_method" className={input} defaultValue={prefill?.paymentMethod ?? "bank"}>
+                {Object.entries(PAYMENT_METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </Field>
             {taxOn ? (
               <Field label="Дата на данъчното събитие" hint={kind === "out" ? "Денят, в който е извършена доставката или услугата. Фактурата трябва да се издаде до 5 дни след него (чл. 113 ЗДДС). Ако е същият ден като датата на фактурата, оставете празно." : "Датата на доставката, ако е посочена отделно на фактурата."}>
                 <DateInput name="tax_date" defaultValue={prefill?.taxDate || ""} className={input} />
@@ -207,10 +214,10 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
             <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">{kind === "out" ? "Какво продавате" : "Какво купихте"}</h2><span className="text-sm text-slate-500">{lines.length} {lines.length === 1 ? "ред" : "реда"}</span></div>
             <div className="space-y-4">
               {lines.map((l, i) => (
-                <div key={l.k} className="rounded-xl p-3 ring-1 ring-slate-200 sm:p-4">
-                  <div className="flex items-start gap-2">
+                <div key={l.k} className="rounded-2xl bg-slate-50/60 p-3 ring-1 ring-slate-200 sm:p-4">
+                  <div className="flex min-w-0 items-start gap-2">
                     <span className="mt-3 w-5 shrink-0 text-sm tabular-nums text-slate-400">{i + 1}</span>
-                    <input name="line_desc" required aria-label="Описание" className={input + " flex-1"} value={l.description} onChange={(e) => set(l.k, { description: e.target.value })} placeholder={kind === "out" ? "напр. Ябълков сок 1 л" : "напр. Гориво за бус"} />
+                    <input name="line_desc" required aria-label="Описание" className={input + " min-w-0 flex-1"} value={l.description} onChange={(e) => set(l.k, { description: e.target.value })} placeholder={kind === "out" ? "напр. Ябълков сок 1 л" : "напр. Гориво за бус"} />
                     {lines.length > 1 && <button type="button" aria-label="Премахни реда" onClick={() => setLines((ls) => ls.filter((x) => x.k !== l.k))} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-400 ring-1 ring-slate-200 hover:bg-rose-50 hover:text-rose-600"><Trash2 size={18} /></button>}
                   </div>
                   {kind === "out" && !note && stockItems.length > 0 && (
@@ -227,24 +234,36 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
                     </div>
                   )}
                   <input type="hidden" name="line_item" value={l.item} />
-                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1.3fr_.8fr_1fr] sm:pl-7">
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:pl-7">
                     <label className="text-xs text-slate-500">Количество<input name="line_qty" inputMode="decimal" className={input + " mt-1"} value={l.qty} onChange={(e) => set(l.k, { qty: e.target.value })} /></label>
                     <label className="text-xs text-slate-500">Мярка
                       <select name="line_unit" className={input + " mt-1"} value={l.unit} onChange={(e) => set(l.k, { unit: e.target.value })}>{[...new Set([l.unit, ...UNITS])].map((u) => <option key={u}>{u}</option>)}</select>
                     </label>
-                    <label className="text-xs text-slate-500">Ед. цена без ДДС, {ccy}<input name="line_price" required inputMode="decimal" placeholder="0,00" className={input + " mt-1"} value={l.price} onChange={(e) => set(l.k, { price: e.target.value })} /></label>
                     <label className="text-xs text-slate-500">Отстъпка, %<input name="line_disc" inputMode="decimal" placeholder="0" className={input + " mt-1"} value={l.disc} onChange={(e) => set(l.k, { disc: e.target.value })} /></label>
-                    <div className="text-xs text-slate-500">Стойност<p className="mt-1 flex h-11 items-center justify-end font-medium tabular-nums text-slate-900">{cm(sign * calc[i].net)}</p></div>
                   </div>
-                  <div className={cx("mt-2 grid grid-cols-1 gap-2 sm:pl-7", !noVatOut && "sm:grid-cols-2")}>
+                  <div className="mt-4 sm:pl-7">
+                    <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200 sm:p-4">
+                      <div className="mb-3 flex items-baseline justify-between gap-2"><p className="text-sm font-semibold text-slate-800">Единична цена</p><p className="text-xs text-slate-500">Попълнете едно от двете</p></div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <label className="block min-w-0 text-xs font-medium text-slate-600">Цена без ДДС · {ccy}<input name="line_price" required inputMode="decimal" placeholder="0.00" className={input + " mt-1"} value={l.price} onChange={(e) => set(l.k, { price: e.target.value, grossPrice: undefined })} /></label>
+                        <label className="block min-w-0 text-xs font-semibold text-emerald-800">Цена с ДДС · {ccy}
+                          <input aria-label="Ед. цена с ДДС" inputMode="decimal" className={input + " mt-1 ring-1 ring-emerald-200 focus:ring-emerald-500"} value={l.grossPrice ?? (l.price ? (grossUnitFromNet(Math.round(num(l.price) * 100), effRate(l).rate) / 100).toFixed(2) : "")}
+                            onChange={(e) => { const grossPrice = e.target.value; const gross = Math.round(num(grossPrice) * 100); set(l.k, { grossPrice, price: grossPrice.trim() ? (netUnitFromGross(gross, effRate(l).rate) / 100).toFixed(2) : "" }); }} />
+                        </label>
+                      </div>
+                    {l.grossPrice && grossUnitFromNet(Math.round(num(l.price) * 100), effRate(l).rate) !== Math.round(num(l.grossPrice) * 100) && <p className="mt-1 text-xs text-amber-700">Заради закръгляване въведената единична цена с ДДС не може да се получи точно. Проверете изчислената сума на реда.</p>}
+                      <p className="mt-2 text-xs text-slate-500">Например 120.00 с ДДС при ставка 20% става 100.00 без ДДС. Отстъпката се прилага след това.</p>
+                    </div>
+                  </div>
+                  <div className={cx("mt-4 grid grid-cols-1 gap-3 sm:pl-7", !noVatOut && "sm:grid-cols-2")}>
                     {rcOn ? (
                       <label className="text-xs text-slate-500">Ставка за самоначисляване
-                        <select className={input + " mt-1"} value={l.rate.startsWith("9") ? "9" : "20"} onChange={(e) => set(l.k, { rate: e.target.value })}><option value="20">20%</option><option value="9">9% (настаняване в хотел и др.)</option></select>
+                        <select className={input + " mt-1"} value={l.rate.startsWith("9") ? "9" : "20"} onChange={(e) => set(l.k, { rate: e.target.value, grossPrice: undefined })}><option value="20">20%</option><option value="9">9% (настаняване в хотел и др.)</option></select>
                         <input type="hidden" name="line_rate" value={effRate(l).rate} /><input type="hidden" name="line_reason" value="" />
                       </label>
                     ) : noVatOut ? <><input type="hidden" name="line_rate" value={effRate(l).rate} /><input type="hidden" name="line_reason" value={effRate(l).reason} /></> : (
                       <label className="text-xs text-slate-500">ДДС
-                        <select className={input + " mt-1"} value={l.rate} onChange={(e) => set(l.k, { rate: e.target.value })}>{RATE_OPTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+                        <select className={input + " mt-1"} value={l.rate} onChange={(e) => set(l.k, { rate: e.target.value, grossPrice: undefined })}>{RATE_OPTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
                         <input type="hidden" name="line_rate" value={l.rate.split(":")[0]} /><input type="hidden" name="line_reason" value={l.rate.split(":")[1] ?? ""} />
                       </label>
                     )}
@@ -252,11 +271,12 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
                       <select name="line_cat" className={input + " mt-1"} value={l.category || defCat} onChange={(e) => set(l.k, { category: e.target.value })} key={kind + partyId}>{cats.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
                     </label>
                   </div>
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm sm:ml-7"><span className="text-slate-500">Общо без ДДС</span><span className="font-semibold tabular-nums text-slate-900">{cm(sign * calc[i].net)}</span></div>
                   {(l.category || defCat) === "advance" && <p className="mt-2 text-xs text-slate-500 sm:pl-7">Аванс: при авансова фактура цената е положителна. В окончателната фактура добавете ред „Приспадане на аванс по фактура № …“ с вид „Аванс“ и цена с минус, например -500. ДДС върху аванса се приспада автоматично.</p>}
                 </div>
               ))}
             </div>
-            <button type="button" onClick={() => setLines((ls) => [...ls, newLine({ rate: euSale ? "0:vod" : ls[ls.length - 1]?.rate ?? "20", category: ls[ls.length - 1]?.category ?? "", unit: ls[ls.length - 1]?.unit ?? "бр." })])}
+            <button type="button" onClick={() => setLines((ls) => [...ls, newLine({ rate: ls[ls.length - 1]?.rate ?? "20", category: ls[ls.length - 1]?.category ?? "", unit: ls[ls.length - 1]?.unit ?? "бр." })])}
               className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-emerald-700 ring-1 ring-emerald-200 hover:bg-emerald-50 sm:w-auto sm:px-4"><Plus size={18} />Добави ред</button>
             {hasItems && warehouses.length > 0 && (
               <div className="mt-4 space-y-2 rounded-xl bg-sky-50 p-4 ring-1 ring-sky-100">

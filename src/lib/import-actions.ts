@@ -1,4 +1,5 @@
 "use server";
+import { money } from "./format";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "./access";
 import { assertOpen, audit, createInvoice, db, duplicateNumber, post } from "./db";
@@ -7,7 +8,7 @@ import { BGN_RATE, validate, type ImportCurrency, type ImportKind, type InvoiceI
 
 export type ImportResult = { ok: boolean; saved: number; skipped: number; messages: string[] };
 const CLASS_TYPE: Record<string, string> = { "1": "E", "2": "A", "3": "A", "4": "L", "5": "A", "6": "X", "7": "I" };
-const fmt = (c: number) => (c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const fmt = money;
 const bg = (d: string) => d.split("-").reverse().join(".");
 
 async function ensureParties(pg: Awaited<ReturnType<typeof db>>) {

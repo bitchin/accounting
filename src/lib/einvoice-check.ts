@@ -1,3 +1,4 @@
+import { amount } from "./format.ts";
 // Проверка на електронна фактура (UBL 2.1) по основните правила на EN 16931 и Peppol BIS Billing 3.0,
 // плюс българските изисквания (10-цифрен номер, основание за 0% и известия с препратка към фактурата).
 // Не замества официалния валидатор (Schematron), но хваща грешките, заради които получателят би върнал файла.
@@ -10,7 +11,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (s: string) => DATE.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z")) && new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s;
 const num = (s: string) => (s === "" ? NaN : Number(s));
 const c = (s: string) => Math.round(num(s) * 100);
-const fmt = (n: number) => (n / 100).toFixed(2).replace(".", ",");
+const fmt = amount;
 const EXEMPT = ["E", "AE", "K", "G", "O"];
 const CATS = ["S", "Z", "E", "AE", "K", "G", "O", "L", "M"];
 const TYPE_CODES = ["380", "381", "383", "384", "386", "389", "393", "395", "396", "326", "751", "875", "876", "877", "71", "102", "218", "219", "331", "382", "553", "817", "870", "872", "780", "308", "389"];

@@ -32,7 +32,7 @@ export default async function EinvoiceCard({ id }: { id: number }) {
         {!e.email && <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" name="save_email" defaultChecked className="size-4 accent-emerald-600" />Запомни имейла за този клиент</label>}
         {errors > 0 && <label className="flex items-center gap-2 text-sm text-rose-800"><input type="checkbox" name="force" className="size-4 accent-rose-600" />Изпрати въпреки грешките</label>}
         <button disabled={!mailConfigured()} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"><Send size={16} />{sent?.at ? "Изпрати отново" : "Изпрати"}</button>
-        {!mailConfigured() && <p className="text-xs text-slate-500">Имейлите не са настроени (SMTP). Изтеглете XML и го изпратете сами.</p>}
+        {!mailConfigured() && <p className="text-xs text-slate-500">Имейлите не са настроени напълно. <a href="/settings/mail" className="font-medium text-emerald-700 underline">Настройки на пощата</a>.</p>}
         <p className="text-xs text-slate-500">Клиентът получава XML и PDF. Изпращането през мрежата Peppol изисква доставчик (точка за достъп); когато законът го въведе, файлът е същият.</p>
       </form>
     </Card>

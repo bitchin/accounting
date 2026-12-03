@@ -1,3 +1,4 @@
+import { money } from "@/lib/format";
 import Link from "next/link";
 import { Card, Explain, PageHeader } from "@/components/ui";
 import { input } from "@/lib/styles";
@@ -56,7 +57,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<SP
         {rows.slice(0, PAGE).map((r) => {
           const href = r.entity_id && LINK[r.entity]?.(r.entity_id);
           const d = r.details ?? {};
-          const text = [d.number, d.name, d.description, d.date && dmy(d.date), typeof d.amount === "number" && `${(d.amount / 100).toFixed(2).replace(".", ",")} €`, d.locked_until && `до ${dmy(d.locked_until)}`, d.file].filter(Boolean).map(String).join(" · ");
+          const text = [d.number, d.name, d.description, d.date && dmy(d.date), typeof d.amount === "number" && money(d.amount), d.locked_until && `до ${dmy(d.locked_until)}`, d.file].filter(Boolean).map(String).join(" · ");
           return (
             <div key={r.id} className="flex flex-col gap-1 p-4 sm:flex-row sm:items-center sm:gap-4 md:px-5">
               <span className="w-36 shrink-0 text-xs tabular-nums text-slate-500">{new Date(r.at).toLocaleString("bg-BG", { dateStyle: "short", timeStyle: "short" })}</span>

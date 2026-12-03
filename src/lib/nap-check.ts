@@ -1,3 +1,4 @@
+import { money } from "./format.ts";
 // Проверка на файловете за НАП преди подаване. Чете готовите файлове наново, поле по поле, по описанието в
 // nap-specs.md (Приложения № 12 и 15 към ППЗДДС, Наредба Н-13) и сверява сумите между тях.
 // Не замества програмите на НАП („Дневници по ЗДДС“ и програмата за обр. 1/6), но хваща грешките, заради които
@@ -36,7 +37,7 @@ const PURCHASE_CODES = new Set(["01", "02", "03", "05", "07", "09", "11", "12", 
 const CP1251_OK = /^[\x20-\x7eА-яЁёЀ-џ№–—„“”‘’…«»§©®°±·•€ ]*$/;
 const AMOUNT = /^-?(0|[1-9]\d*)\.\d{2}$/;
 const toCents = (s: string) => { const neg = s.startsWith("-"); const [a, b] = s.replace("-", "").split("."); return (neg ? -1 : 1) * (Number(a) * 100 + Number(b)); };
-const money = (c: number) => `${c < 0 ? "-" : ""}${Math.floor(Math.abs(c) / 100)},${String(Math.abs(c) % 100).padStart(2, "0")} €`;
+
 
 /** Разделя файла на записи; проверява CR LF. */
 function records(file: string, text: string, out: Issue[]): string[] {

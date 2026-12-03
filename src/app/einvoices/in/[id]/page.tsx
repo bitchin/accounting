@@ -1,3 +1,4 @@
+import { amount, money } from "@/lib/format";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Check, FileDown, Undo2 } from "lucide-react";
@@ -25,7 +26,7 @@ export default async function InboxItem({ params, searchParams }: { params: Prom
   try { item = await inboxGet(pg, Number(id)); } catch (e) { return <Notice err={(e as Error).message} />; }
   if (!item) notFound();
   const p = item.parsed, r = item.review;
-  const m = (c: number) => `${(c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${p.currency === "EUR" ? "€" : p.currency}`;
+  const m = (c: number) => `${amount(c)} ${p.currency === "EUR" ? "€" : p.currency}`;
   const blocking = r.issues.some((i) => i.level === "error" && i.file === "Проверка");
   const formatIssues = r.issues.filter((i) => i.file !== "Проверка"), ourIssues = r.issues.filter((i) => i.file === "Проверка");
   return (
@@ -65,7 +66,7 @@ export default async function InboxItem({ params, searchParams }: { params: Prom
             </div>
             <div className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
               <Row label="Без ДДС" value={m(p.net)} /><Row label="ДДС" value={m(p.vat)} /><Row label="Общо" value={m(p.total)} big />
-              {p.vatEur != null && <Row label="ДДС в евро" value={`${(p.vatEur / 100).toFixed(2).replace(".", ",")} €`} />}
+              {p.vatEur != null && <Row label="ДДС в евро" value={money(p.vatEur)} />}
             </div>
           </Card>
           <Card className="p-5">

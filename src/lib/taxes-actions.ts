@@ -1,4 +1,5 @@
 "use server";
+import { money } from "./format.ts";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "./access";
@@ -58,7 +59,7 @@ export async function addDividend(fd: FormData) {
   const pg = await db();
   await ensureTaxes(pg);
   const retained = -Number((await pg.query<{ s: number }>("select coalesce(sum(l.debit-l.credit),0)::int s from journal j join journal_lines l on l.entry_id=j.id where l.account='122' and j.date <= $1", [date])).rows[0].s);
-  if (gross > retained) back(url, `Неразпределената печалба (сметка 122) е само ${(retained / 100).toFixed(2).replace(".", ",")} €. Първо приключете годината и разпределете резултата.`);
+  if (gross > retained) back(url, `Неразпределената печалба (сметка 122) е само ${money(retained)}. Първо приключете годината и разпределете резултата.`);
   const tax = Math.round((gross * DIV_KINDS[kind].rate) / 100);
   try {
     await pg.transaction(async (t) => {

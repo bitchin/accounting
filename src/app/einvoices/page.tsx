@@ -1,3 +1,4 @@
+import { amount } from "@/lib/format";
 import Link from "next/link";
 import { FileCode2, FileUp, KeyRound, Mail } from "lucide-react";
 import { Badge, Card, Explain, PageHeader, cx } from "@/components/ui";
@@ -89,7 +90,7 @@ export default async function Einvoices({ searchParams }: { searchParams: Promis
                         <p className="truncate text-sm text-slate-500">{DOC[r.doc_type ?? "invoice"]} {r.number ?? "—"}{r.doc_date ? ` · ${shortDate(r.doc_date)}` : ""} · {r.format} · {r.source}</p>
                       </div>
                       <div className="hidden sm:block"><Badge tone={st.tone}>{st.label}</Badge></div>
-                      <p className="font-semibold tabular-nums">{r.total != null ? (r.currency && r.currency !== "EUR" ? `${(r.total / 100).toFixed(2).replace(".", ",")} ${r.currency}` : money(r.total)) : "—"}</p>
+                      <p className="font-semibold tabular-nums">{r.total != null ? (r.currency && r.currency !== "EUR" ? `${amount(r.total)} ${r.currency}` : money(r.total)) : "—"}</p>
                     </Link>
                     <RowMenu actions={a} label={`Действия за ${r.number ?? r.id}`} slots={1} />
                   </div>

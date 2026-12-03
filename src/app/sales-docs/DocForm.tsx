@@ -1,4 +1,5 @@
 "use client";
+import { money } from "@/lib/format";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui";
@@ -12,7 +13,7 @@ export type DocInit = { id?: number; kind: string; number: string; party_id: num
 let seq = 1;
 const mk = (p: Partial<L> = {}): L => ({ k: seq++, d: "", unit: "бр.", qty: "1", price: "", rate: "20", disc: "", item: "", ...p });
 const num = (s: string) => parseFloat(s.replace(/\s/g, "").replace(",", ".")) || 0;
-const eur = (c: number) => (c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const eur = money;
 
 export default function DocForm({ init, parties, items, prices, statuses, validLabel }: {
   init: DocInit; parties: { id: number; name: string; discount_pct?: number | null }[]; items: StockOpt[]; prices: boolean; statuses: string[]; validLabel: string | null;

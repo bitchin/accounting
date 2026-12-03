@@ -5,6 +5,7 @@ import { getCompany, getInvoice } from "@/lib/queries";
 import { amountInWords } from "@/lib/templates";
 import { money } from "@/lib/format";
 import { DOC_LABEL, reasonBasis } from "@/lib/invoice-lines";
+import { paymentMethodLabel } from "@/lib/invoice-payment";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +71,7 @@ export default async function InvoicePrint({ params, searchParams }: { params: P
         <p className="mt-2"><span className="text-slate-600">Словом:</span> <b>{total < 0 ? "минус " : ""}{amountInWords(Math.abs(total))}</b></p>
         {basis && <p className="mt-2">{basis}</p>}
         <div className="mt-3 grid grid-cols-2 gap-4 border-t border-slate-300 pt-3">
-          <div><p>Начин на плащане: банков превод</p>{i.kind === "out" && c.iban && <p>IBAN: {c.iban}{c.bank ? `, ${c.bank}` : ""}</p>}<p>Падеж: {d(i.due)}</p></div>
+          <div><p>Начин на плащане: {paymentMethodLabel(i.payment_method)}</p>{i.payment_method === "bank" && i.kind === "out" && c.iban && <p>IBAN: {c.iban}{c.bank ? `, ${c.bank}` : ""}</p>}<p>Падеж: {d(i.due)}</p></div>
           <div><p>Място на сделката: {c.address ? c.address.split(",")[0] : "…………"}</p></div>
         </div>
         <div className="mt-12 grid grid-cols-2 gap-10">

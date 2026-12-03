@@ -5,6 +5,7 @@ import { Badge, Card, Explain } from "@/components/ui";
 import Notice from "@/components/Notice";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { getInvoice } from "@/lib/queries";
+import { paymentMethodLabel } from "@/lib/invoice-payment";
 import { catLabel } from "@/lib/accounts";
 import { longDate, money, shortDate } from "@/lib/format";
 import { annulInvoice, deleteInvoice, restoreInvoice } from "@/lib/edit-actions";
@@ -77,6 +78,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             <Info label={i.tax_date ? "Дата на издаване" : "Дата"} value={longDate(i.date)} />
             {i.tax_date && <Info label="Дата на данъчното събитие" value={longDate(i.tax_date)} />}
             <Info label="Падеж" value={longDate(i.due)} />
+            <Info label="Начин на плащане" value={paymentMethodLabel(i.payment_method)} />
             <Info label="ЕИК / ДДС номер" value={[i.eik, i.vat_no].filter(Boolean).join(" · ") || "—"} />
           </Card>
           {i.kind === "out" && lateDays > 5 && !an && (

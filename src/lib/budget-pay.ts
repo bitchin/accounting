@@ -1,3 +1,4 @@
+import { money } from "./format";
 // Платежни нареждания към бюджета (НАП): ДДС, осигуровки и данъци по заплатите, корпоративен данък, авансови вноски, данък върху разходите, дивиденти
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { ensureTaxes, advanceSchedule, taxesData } from "./taxes";
@@ -92,7 +93,7 @@ export async function buildOrders(pg: Q, what: string, y: number, m: number, n =
     const tax = Number((await pg.query<{ s: number }>("select coalesce(sum(l.credit),0)::int s from journal j join journal_lines l on l.entry_id=j.id where l.account='4541' and j.doc_type='yearclose' and j.doc_id=$1", [y])).rows[0].s);
     const adv = Number((await pg.query<{ s: number }>("select coalesce(sum(amount),0)::int s from payments where counter_account='4541' and direction='out' and date between $1 and $2", [`${y}-04-01`, `${y}-12-31`])).rows[0].s);
     const due = tax - adv;
-    return { title: `Корпоративен данък за ${y}`, note: !tax ? `Годината ${y} още не е приключена или няма данък.` : due <= 0 ? "Авансовите вноски покриват данъка. Няма какво да се доплаща." : adv ? `Данък ${(tax / 100).toFixed(2)} € минус авансови вноски ${(adv / 100).toFixed(2)} €.` : undefined,
+    return { title: `Корпоративен данък за ${y}`, note: !tax ? `Годината ${y} още не е приключена или няма данък.` : due <= 0 ? "Авансовите вноски покриват данъка. Няма какво да се доплаща." : adv ? `Данък ${money(tax)} минус авансови вноски ${money(adv)}.` : undefined,
       orders: due > 0 ? [mk("corp", due, `Корпоративен данък за ${y}`, { periodFrom: `${y}-01-01`, periodTo: `${y}-12-31`, due: `${y + 1}-03-31` })] : [] };
   }
   if (what === "exptax") {

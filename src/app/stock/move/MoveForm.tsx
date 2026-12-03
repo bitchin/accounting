@@ -1,4 +1,5 @@
 "use client";
+import { money } from "@/lib/format";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { saveMove } from "@/lib/stock-actions";
@@ -10,7 +11,7 @@ type Hand = { item_id: number; warehouse_id: number; qty: number; value: number 
 type Inv = { id: number; number: string; party: string; date: string; net: number; description: string };
 type Line = { item: string; qty: string; cost: string };
 
-const eur = (c: number) => (c / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const eur = money;
 const n = (s: string) => parseFloat(s.replace(/\s/g, "").replace(",", ".")) || 0;
 
 export default function MoveForm({ type, items, warehouses, hand, invoices, saleInvoice, defaultInvoice, today }: {

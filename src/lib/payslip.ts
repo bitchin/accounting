@@ -1,3 +1,4 @@
+import { money } from "./format";
 // Общи редове за фиш за заплата: ползват се от страницата за печат и от имейла
 import type { MonthLine } from "./payroll";
 
@@ -22,7 +23,7 @@ export function slipRows(l: MonthLine): [string, number, boolean?][] {
   ];
 }
 
-const eur = (c: number) => `${c < 0 ? "−" : ""}${(Math.abs(c) / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const eur = money;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function slipText(company: string, name: string, period: string, l: MonthLine) {

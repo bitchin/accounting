@@ -1,6 +1,6 @@
 // Service worker: приложението се отваря и без интернет (последно видените страници),
 // а снимките на бележки чакат в телефона, докато се появи връзка (виж /inbox).
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL = `shell-${VERSION}`;
 const PAGES = `pages-${VERSION}`;
 const PRECACHE = ["/offline", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
@@ -20,8 +20,9 @@ self.addEventListener("fetch", (e) => {
   // данни и файлове с лични данни не се кешират
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/inbox/file/") || url.pathname.startsWith("/attachments/") || url.pathname.startsWith("/logout")) return;
 
-  // статични файлове на Next (с хеш в името): първо от кеша
-  if (url.pathname.startsWith("/_next/static/") || /\.(png|svg|ico|woff2?|webmanifest)$/.test(url.pathname)) {
+  // Next dev използва имена без хеш: кеширане би запазило несъвместим JavaScript след обновяване.
+  if (url.pathname.startsWith("/_next/static/")) return;
+  if (/\.(png|svg|ico|woff2?|webmanifest)$/.test(url.pathname)) {
     e.respondWith(caches.open(SHELL).then(async (c) => {
       const hit = await c.match(req);
       if (hit) return hit;

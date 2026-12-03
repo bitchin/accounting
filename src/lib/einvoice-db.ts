@@ -1,4 +1,5 @@
 import "server-only";
+import { isPaymentMethod } from "./invoice-payment";
 // Електронни фактури в базата: XML за издадените, кутия за получените, запис на получените като покупки.
 import { createHash } from "node:crypto";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
@@ -52,9 +53,9 @@ export const myVat = (c: Settings) => (c.vat_registered ? (c.vat_no || (c.eik ? 
 export async function buildEinvoice(pg: Q, id: number, opts: { pdf?: Uint8Array | null } = {}): Promise<{ xml: string; issues: Issue[]; filename: string; number: string; email: string | null; party: string }> {
   await ensureEinvoice(pg);
   const i = (await pg.query<{ kind: string; number: string; date: string; due: string; tax_date: string | null; doc_type: DocType; ref_invoice_id: number | null; annulled: boolean;
-    party: string; eik: string | null; vat_no: string | null; country: string | null; email: string | null; address: string | null; currency: string; vat: number; order_ref: string | null; buyer_ref: string | null }>(`
+    party: string; eik: string | null; vat_no: string | null; country: string | null; email: string | null; address: string | null; currency: string; vat: number; payment_method: string; order_ref: string | null; buyer_ref: string | null }>(`
     select i.kind, i.number, i.date::text, i.due::text, to_char(i.tax_date,'YYYY-MM-DD') tax_date, i.doc_type, i.ref_invoice_id, i.annulled_at is not null annulled,
-      p.name party, p.eik, p.vat_no, p.country, p.email, p.address, i.currency, i.vat, i.order_ref, i.buyer_ref
+      p.name party, p.eik, p.vat_no, p.country, p.email, p.address, i.currency, i.vat, i.payment_method, i.order_ref, i.buyer_ref
     from invoices i join parties p on p.id=i.party_id where i.id=$1`, [id])).rows[0];
   if (!i) throw userError("Няма такъв документ.");
   if (i.kind !== "out") throw userError("Електронна фактура се създава само за издадени документи.");
@@ -77,6 +78,7 @@ export async function buildEinvoice(pg: Q, id: number, opts: { pdf?: Uint8Array 
       return { ...l, qty, price: l.cur_price, net, vat: Math.round((net * l.vat_rate) / 100) };
     }),
     iban: c.iban || null, bank: c.bank || null, sellerVatRegistered: c.vat_registered,
+    paymentMethod: isPaymentMethod(i.payment_method) ? i.payment_method : "bank",
     currency: foreign ? i.currency : "EUR", vatEur: i.vat,
     buyerReference: i.buyer_ref, orderReference: i.order_ref,
     pdf: opts.pdf ? { base64: Buffer.from(opts.pdf).toString("base64"), filename: `faktura-${i.number}.pdf` } : null,

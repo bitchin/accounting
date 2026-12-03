@@ -7,6 +7,7 @@ export type UblDoc = {
   /** Дата на данъчното събитие, ако е различна от датата на издаване. */
   taxDate?: string | null;
   seller: UblParty; buyer: UblParty; lines: UblLine[]; iban?: string | null; bank?: string | null; note?: string;
+  paymentMethod?: "bank" | "cash" | "card" | "other";
   /** Обратно начисляване (покупка) не се издава от нас; за продажби в ЕС на услуги ползваме AE. */
   sellerVatRegistered: boolean;
   /** Валута на документа (по подразбиране EUR). Ако е друга, сумите на редовете са в нея, а vatEur е ДДС в евро. */
@@ -124,7 +125,8 @@ ${partyXml("AccountingCustomerParty", d.buyer, !anyO)}
   <cac:Delivery>
     <cbc:ActualDeliveryDate>${delivery}</cbc:ActualDeliveryDate>${intra ? `
     <cac:DeliveryLocation><cac:Address><cac:Country><cbc:IdentificationCode>${esc(buyerC === "EL" ? "GR" : buyerC === "EU" ? (vatId(d.buyer)?.slice(0, 2) ?? "EU") : buyerC)}</cbc:IdentificationCode></cac:Country></cac:Address></cac:DeliveryLocation>` : ""}
-  </cac:Delivery>${d.iban ? `
+  </cac:Delivery>${d.paymentMethod && d.paymentMethod !== "bank" ? `
+  <cac:PaymentMeans><cbc:PaymentMeansCode>${d.paymentMethod === "cash" ? "10" : d.paymentMethod === "card" ? "48" : "1"}</cbc:PaymentMeansCode></cac:PaymentMeans>` : d.iban ? `
   <cac:PaymentMeans>
     <cbc:PaymentMeansCode>${sepa ? "58" : "30"}</cbc:PaymentMeansCode>
     <cbc:PaymentID>${esc(d.number)}</cbc:PaymentID>

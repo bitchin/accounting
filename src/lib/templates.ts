@@ -1,3 +1,4 @@
+import { money } from "./format";
 // Шаблони на документи с полета за попълване.
 // Синтаксис в текста:
 //   {{фирма.име}} … автоматично попълвани полета (виж FIELDS)
@@ -12,7 +13,7 @@ export type TplContext = {
 };
 
 const fmtDate = (iso?: string | null) => (iso ? iso.split("-").reverse().join(".") : "");
-const fmtMoney = (cents: number) => (cents / 100).toLocaleString("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const fmtMoney = money;
 
 /** Автоматичните полета: ключ -> [описание, стойност]. */
 export const FIELDS: { key: string; label: string; get: (c: TplContext) => string }[] = [

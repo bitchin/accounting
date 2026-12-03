@@ -2,6 +2,7 @@ import "server-only";
 import { duplicateNumber, nextDocNumber, type InvoiceDoc } from "./db";
 import { rateOn } from "./fx";
 import { linesFromForm, type DocType, type RcType } from "./invoice-lines";
+import { isPaymentMethod } from "./invoice-payment";
 
 type Tx = Parameters<typeof nextDocNumber>[0];
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -65,10 +66,12 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
     if (!(fxRate > 0)) return { err: "Курсът трябва да е положително число." };
   }
   const partialCredit = kind === "in" && fd.get("partial_credit") === "on";
+  const paymentMethod = str(fd.get("payment_method")) || "bank";
+  if (!isPaymentMethod(paymentMethod)) return { err: "Изберете валиден начин на плащане." };
   return {
     doc: {
       kind, number, partyId, date, due: str(fd.get("due")) || date, description: str(fd.get("description")), category: "",
-      lines, docType, refInvoiceId, rcType, protocolNo, currency, fxRate, partialCredit, taxDate,
+      lines, docType, refInvoiceId, rcType, protocolNo, currency, fxRate, partialCredit, taxDate, paymentMethod,
     },
   };
 }
