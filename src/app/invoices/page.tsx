@@ -54,7 +54,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
               <Link href={`/invoices/${i.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-4 md:gap-4 md:px-5">
               <div className={cx("hidden h-10 w-10 shrink-0 place-items-center rounded-xl sm:grid", i.kind === "out" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}><Icon size={18} /></div>
               <div className="min-w-0 flex-1">
-                <p className={cx("truncate font-medium text-slate-900", i.annulled && "text-slate-400 line-through")}>{i.party}</p>
+                <p className={cx("truncate font-medium text-slate-900", i.annulled && "text-slate-400 line-through")}><span className="mr-2 font-mono text-sm font-semibold text-slate-500 tabular-nums">№ {i.number}</span>{i.party}</p>
                 <p className="truncate text-sm text-slate-500">{i.doc_type === "credit" ? "Кредитно известие · " : i.doc_type === "debit" ? "Дебитно известие · " : ""}{i.description} · {catLabel(i.kind, i.category)}</p>
                 <div className="mt-1.5 flex items-center gap-2 sm:hidden"><Badge tone={s.tone}>{s.label}</Badge><span className="text-xs text-slate-500">{shortDate(i.date)}</span></div>
               </div>

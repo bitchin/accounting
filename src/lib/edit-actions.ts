@@ -353,3 +353,42 @@ export async function reopenVat(fd: FormData) {
   if (err) back(`/vat?p=${p}`, err);
   done(`/vat?p=${p}&reopened=1`);
 }
+
+const TO_IN: Record<string, string> = { products: "materials", goods: "materials", services: "services", other: "other", advance: "advance" };
+const TO_OUT: Record<string, string> = { materials: "goods", fuel: "goods", rent: "services", utilities: "services", services: "services", other: "other", advance: "advance", asset: "other" };
+
+/**
+ * Сгрешена посока: документът е записан като издаден, а е получен (или обратно). Сменя посоката,
+ * вида на разхода/прихода и го осчетоводява наново. Само докато ДДС месецът е отворен и няма плащания и др.
+ */
+export async function flipInvoiceKind(fd: FormData) {
+  await requireRole("accountant");
+  const pg = await db();
+  const id = Number(fd.get("id"));
+  const url = `/invoices/${id}`;
+  let err = "";
+  try { await pg.transaction(async (t) => {
+    const r = (await t.query<{ date: string; kind: "out" | "in"; number: string; party_id: number; annulled: boolean; rc_type: string | null }>(
+      "select date::text, kind, number, party_id, annulled_at is not null annulled, rc_type from invoices where id=$1", [id])).rows[0];
+    if (!r) { err = "Документът не съществува."; return; }
+    if (r.annulled) { err = "Документът е анулиран. Първо го възстановете."; return; }
+    if (await vatLocked(t, r.date)) { err = LOCKED; return; }
+    err = await invoiceBlockers(t, id);
+    if (err) return;
+    const to = r.kind === "out" ? "in" : "out";
+    const dup = to === "out"
+      ? await t.query("select 1 from invoices where kind='out' and ltrim(number,'0')=ltrim($1,'0') and id<>$2", [r.number, id])
+      : await t.query("select 1 from invoices where kind='in' and party_id=$3 and ltrim(number,'0')=ltrim($1,'0') and id<>$2", [r.number, id, r.party_id]);
+    if (dup.rows.length) { err = `Вече има ${to === "out" ? "издаден" : "получен от същия контрагент"} документ с № ${r.number}.`; return; }
+    if (r.kind === "out") await syncInvoiceStock(t, id, r.date, null);
+    const map = to === "in" ? TO_IN : TO_OUT;
+    await t.query("update invoice_lines set category=coalesce(($2::jsonb)->>category, 'other') where invoice_id=$1", [id, JSON.stringify(map)]);
+    await t.query(`update invoices set kind=$2, category=coalesce(($3::jsonb)->>category, 'other'), no_receipt=false, partial_credit=false,
+      rc_type=case when $2='in' then rc_type else null end, rc_vat=case when $2='in' then rc_vat else 0 end where id=$1`, [id, to, JSON.stringify(map)]);
+    await unpost(t, "invoice", id);
+    await repostInvoice(t, id);
+    await audit(t, "update", "invoice", id, { number: r.number, kind: { from: r.kind, to } });
+  }); } catch (e) { if (e instanceof StockError) err = e.message; else throw e; }
+  if (err) back(url, err);
+  done(`${url}?saved=1`);
+}
