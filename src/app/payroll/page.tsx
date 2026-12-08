@@ -18,6 +18,7 @@ import { input } from "@/lib/styles";
 import { db } from "@/lib/db";
 import DateInput from "@/components/DateInput";
 import MonthInput from "@/components/MonthInput";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -201,7 +202,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
             <div className="mt-4"><ConfirmDelete action={unapprovePayroll} fields={{ year: y, month: m }} label="Отмени одобрението" warning="Записите за месеца ще се премахнат." /></div>
           </> : <>
             <p className="flex items-center gap-2 font-semibold text-emerald-800"><CheckCircle2 size={18} />Одобрени и изплатени</p>
-            <p className="mt-1 text-sm text-slate-600">Изплатени на {shortDate(paidOn)}. За промяна първо изтрийте плащанията в раздел Банка.</p>
+            <p className="mt-1 text-sm text-slate-600">Изплатени на {shortDate(paidOn)}. За промяна първо изтрийте плащанията в раздел <Go href="/bank">Банка</Go>.</p>
           </>}
         </Card>
         <Explain title="Защо има две плащания?">

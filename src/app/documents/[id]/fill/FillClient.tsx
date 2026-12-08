@@ -10,6 +10,7 @@ import { input } from "@/lib/styles";
 import { fillTemplate, freeFields, usesEmployee, type TplContext } from "@/lib/templates";
 import { saveGenerated } from "@/lib/template-actions";
 import DateInput from "@/components/DateInput";
+import { Go } from "@/components/LinkedText";
 
 type Emp = NonNullable<TplContext["employee"]> & { id: number };
 const long = (label: string) => /задължения|качества|текст|констатации|решения|какво|права|отговорности|заключение/i.test(label);
@@ -66,7 +67,7 @@ export default function FillClient({ template, company, employees, today, presel
             <input type="hidden" name="body" value={text} />
             <button className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><Save size={16} />Запази в архива</button>
           </form>
-          <p className="text-xs text-slate-500">Запазеният документ се вижда в „Попълнени“{employee ? " и в картона на служителя" : ""} и може да се отпечата отново.</p>
+          <p className="text-xs text-slate-500">Запазеният документ се вижда в „<Go href="/documents">Попълнени</Go>“{employee ? " и в картона на служителя" : ""} и може да се отпечата отново.</p>
         </Card>
         <article className="print-sheet rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 md:p-12"><DocText text={text} /></article>
       </div>

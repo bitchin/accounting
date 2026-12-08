@@ -9,6 +9,7 @@ import { deleteBankAccount, saveBankAccount } from "@/lib/banking-actions";
 import { bicFor } from "@/lib/bankfiles";
 import { money } from "@/lib/format";
 import { input } from "@/lib/styles";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +61,7 @@ export default async function BankAccounts({ searchParams }: { searchParams: Pro
             </form>
           </Card>
           <Explain title="Как работят няколко сметки">
-            Сметките в евро стават подсметки на 503 (5031, 5032…), а валутните на 504. Плащанията и извлеченията се записват към избраната сметка. Превод между две ваши сметки се прави от „Ново плащане“ → „Друго“ → „Превод към…“.
+            Сметките в евро стават подсметки на 503 (5031, 5032…), а валутните на 504. Плащанията и извлеченията се записват към избраната сметка. Превод между две ваши сметки се прави от „<Go href="/bank/new">Ново плащане</Go>“ → „Друго“ → „Превод към…“.
           </Explain>
         </div>
       </div>

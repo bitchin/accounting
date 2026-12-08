@@ -18,12 +18,13 @@ import { checkEgn, checkEik, checkIban, checkVatNo } from "./validate";
 import { todayIso } from "./format";
 import { ratesFor } from "./payroll";
 import { findParty } from "./parties";
+import { openVatMonth } from "./places";
 
 const cents = (v: FormDataEntryValue | null) => Math.round(parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) * 100) || 0;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const back = (url: string, err: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
 const done = (url: string): never => { revalidatePath("/", "layout"); redirect(url); };
-const LOCKED = "Месецът е приключен по ДДС. Първо отворете месеца в раздел ДДС.";
+const LOCKED = (date: string) => `Месецът е приключен по ДДС. ${openVatMonth(date).replace(/^п/, "П")}.`;
 
 // ---------- Фактури ----------
 export async function updateInvoice(fd: FormData) {
@@ -38,7 +39,7 @@ export async function updateInvoice(fd: FormData) {
   const date = str(fd.get("date"));
   let err = "";
   try { await pg.transaction(async (t) => {
-    if (await vatLocked(t, old.date) || await vatLocked(t, date)) { err = LOCKED; return; }
+    if (await vatLocked(t, old.date) || await vatLocked(t, date)) { err = LOCKED(await vatLocked(t, old.date) ? old.date : date); return; }
     if ((await t.query("select 1 from invoices where id=$1 and annulled_at is not null", [id])).rows.length) { err = "Документът е анулиран и не се редактира. Възстановете го или издайте нов."; return; }
     const r = await readInvoiceForm(t, fd, { id, ...old });
     if (!r.doc) { err = r.err ?? "Грешка във формата."; return; }
@@ -65,7 +66,7 @@ export async function deleteInvoice(fd: FormData) {
     if (!r) return;
     kind = r.kind;
     if (r.kind === "out") { err = "Издадените документи не се изтриват, за да няма пропуснати номера. Използвайте „Анулирай“: номерът остава, а документът излиза от дневниците и счетоводството."; return; }
-    if (await vatLocked(t, r.date)) { err = LOCKED; return; }
+    if (await vatLocked(t, r.date)) { err = LOCKED(r.date); return; }
     err = await invoiceBlockers(t, id);
     if (err) return;
     await unpost(t, "invoice", id);
@@ -94,7 +95,7 @@ export async function annulInvoice(fd: FormData) {
     if (!r) { err = "Документът не съществува."; return; }
     if (r.annulled) return;
     if (r.kind !== "out") { err = "Анулират се само издадени документи. Получен документ, въведен по грешка, може да изтриете."; return; }
-    if (await vatLocked(t, r.date)) { err = "Месецът е приключен по ДДС и документът вероятно е деклариран. Вместо анулиране издайте кредитно известие към него. Ако декларацията още не е подадена, първо отворете месеца в раздел ДДС."; return; }
+    if (await vatLocked(t, r.date)) { err = `Месецът е приключен по ДДС и документът вероятно е деклариран. Вместо анулиране издайте кредитно известие към него. Ако декларацията още не е подадена, ${openVatMonth(r.date)}.`; return; }
     await dropInvoiceFiscalPayments(t, id);
     err = await invoiceBlockers(t, id);
     if (err) return;
@@ -118,7 +119,7 @@ export async function restoreInvoice(fd: FormData) {
   await pg.transaction(async (t) => {
     const r = (await t.query<{ date: string; number: string; annulled: boolean }>("select date::text, number, annulled_at is not null annulled from invoices where id=$1", [id])).rows[0];
     if (!r?.annulled) return;
-    if (await vatLocked(t, r.date)) { err = LOCKED; return; }
+    if (await vatLocked(t, r.date)) { err = LOCKED(r.date); return; }
     await t.query("update invoices set annulled_at=null, annul_reason=null where id=$1", [id]);
     await repostInvoice(t, id);
     await refreshFiscalFor(t, r.date);
@@ -358,7 +359,7 @@ export async function reopenVat(fd: FormData) {
         await t.query("update settings set locked_until=$1 where id=1", [f.prev_lock]);
         await audit(t, "unlock", "period", null, { locked_until: f.prev_lock, previous: lu, reason: `ДДС ${p} отворен отново` });
       } else {
-        err = `Счетоводството е заключено до ${lu.split("-").reverse().join(".")}. Първо отворете по-късните месеци по ДДС или отключете периода от „Данни за фирмата“.`;
+        err = `Счетоводството е заключено до ${lu.split("-").reverse().join(".")}. Първо отворете по-късните месеци по ДДС или [отключете периода](/settings#lock) от „Данни за фирмата“.`;
         return;
       }
     }
@@ -389,7 +390,7 @@ export async function flipInvoiceKind(fd: FormData) {
       "select date::text, kind, number, party_id, annulled_at is not null annulled, rc_type from invoices where id=$1", [id])).rows[0];
     if (!r) { err = "Документът не съществува."; return; }
     if (r.annulled) { err = "Документът е анулиран. Първо го възстановете."; return; }
-    if (await vatLocked(t, r.date)) { err = LOCKED; return; }
+    if (await vatLocked(t, r.date)) { err = LOCKED(r.date); return; }
     await dropInvoiceFiscalPayments(t, id);
     err = await invoiceBlockers(t, id);
     if (err) return;

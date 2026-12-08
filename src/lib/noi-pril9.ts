@@ -60,7 +60,7 @@ function monthsOf(from: string, to: string): Pril9Month[] {
 /** Липсващи данни за валиден файл (показват се на страницата преди изтегляне). */
 export function pril9Problems(d: Awaited<ReturnType<typeof pril9Rows>>, tp: number): string[] {
   const p: string[] = [];
-  if (!NOI_TP[tp]) p.push("Не е избрано териториално поделение на НОИ (Настройки → Кодове за НАП и НОИ).");
+  if (!NOI_TP[tp]) p.push("Не е избрано териториално поделение на НОИ ([Данни за фирмата → Кодове за декларациите към НАП](/settings#nap)).");
   { const e = checkEik(d.company.eik); if (e || !d.company.eik) p.push(`ЕИК на фирмата: ${e ?? "липсва"}`); }
   if (!d.company.manager) p.push("Липсва управител/длъжностно лице (Настройки).");
   for (const r of d.rows) {

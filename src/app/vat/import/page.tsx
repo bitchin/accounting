@@ -9,6 +9,7 @@ import { deleteImport, saveImport } from "@/lib/vat-extra-actions";
 import { money, shortDate } from "@/lib/format";
 import { input } from "@/lib/styles";
 import DateInput from "@/components/DateInput";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function Imports({ searchParams }: { searchParams: Promise<
             </form>
           </Card>
           <Explain title="Как се осчетоводява">
-            Основата е митническата стойност плюс мито и разходите до границата, както е в декларацията. Тук се записва само ДДС (Дт 4531 / Кт 401 към Агенция „Митници“). Фактурата на доставчика и митото се въвеждат отделно като покупка. Платете ДДС от „Банка“, като изберете документа.
+            Основата е митническата стойност плюс мито и разходите до границата, както е в декларацията. Тук се записва само ДДС (Дт 4531 / Кт 401 към Агенция „Митници“). Фактурата на доставчика и митото се въвеждат отделно като покупка. Платете ДДС от „<Go href="/bank/new">Банка</Go>“, като изберете документа.
           </Explain>
         </div>
       </div>

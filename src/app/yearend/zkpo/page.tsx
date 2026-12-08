@@ -10,6 +10,7 @@ import { input } from "@/lib/styles";
 import { ADVANCE_MONTHLY_OVER, ADVANCE_NONE_UNDER, EXP_TAX_KINDS, EXP_TAX_RATE, taxesData } from "@/lib/taxes";
 import { money } from "@/lib/format";
 import { cx } from "@/components/ui";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -107,7 +108,7 @@ export default async function ZkpoDecl({ searchParams }: { searchParams: Promise
             <input name="note" placeholder="Бележка (по желание)" className={input + " h-10"} aria-label="Бележка" />
             <button className="h-10 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">Добави</button>
           </form>}
-          {r.closed && <p className="mt-2 text-xs text-amber-800">Годината е приключена. За промяна отменете приключването от „Годишно приключване“.</p>}
+          {r.closed && <p className="mt-2 text-xs text-amber-800">Годината е приключена. За промяна отменете приключването от „<Go href={`/yearend?y=${y}`}>Годишно приключване</Go>“.</p>}
         </div>
         {losses.length > 0 && <p className="mt-1 text-xs text-slate-500">Неприспаднати загуби: {losses.map((l) => `${l.y} г. ${money(l.left)}`).join(", ")}.</p>}
 

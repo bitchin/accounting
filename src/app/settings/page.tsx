@@ -43,7 +43,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             <Link href="/settings/letterhead" className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Palette size={18} />{lh.enabled ? "Промени бланката" : "Направи бланка"}</Link>
           </div>
         </Card>
-        <Card className="p-5 md:p-6 lg:col-start-1">
+        <Card className="scroll-mt-20 p-5 md:p-6 lg:col-start-1" id="nap">
           <h2 className="font-semibold">Кодове за декларациите към НАП</h2>
           <p className="mt-1 text-sm text-slate-600">Нужни са за Декларация 1, трудовите договори (ЕТЗ) и VIES. Ако не ги знаете, питайте счетоводителя или вижте последната подадена Декларация 1.</p>
           <form action={saveNapCodes} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">

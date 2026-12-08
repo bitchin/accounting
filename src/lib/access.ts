@@ -23,7 +23,7 @@ export async function requireRole(min: Role = "accountant") {
   if (!atLeast(r.role, min))
     throw userError(`Нямате права за това действие. Вашата роля е „${ROLES[r.role]}“, а е нужна поне „${ROLES[min]}“.`);
   const m = await deniedHere(r.user, r.companyId);
-  if (m) throw userError(`Нямате достъп до раздел „${moduleLabel(m)}“. Помолете собственика да ви го даде от „Потребители“.`);
+  if (m) throw userError(`Нямате достъп до раздел „${moduleLabel(m)}“. Помолете собственика да ви го даде от раздела Потребители.`);
   return r;
 }
 

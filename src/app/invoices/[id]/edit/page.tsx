@@ -8,6 +8,7 @@ import Notice from "@/components/Notice";
 import { fxFormProps } from "@/lib/fx-form";
 import InvoiceForm from "../../new/InvoiceForm";
 import CostCenterSelect from "@/components/CostCenterSelect";
+import { openVatMonth } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function EditInvoice({ params, searchParams }: { params: Pr
   const i = await getInvoice(Number(id));
   if (!i) notFound();
   if ((i.doc_type as string) === "customs") redirect(`/vat/import?edit=${i.id}`);
-  if (i.locked) redirect(`/invoices/${i.id}?err=${encodeURIComponent("Месецът е приключен по ДДС. Първо отворете месеца в раздел ДДС.")}`);
+  if (i.locked) redirect(`/invoices/${i.id}?err=${encodeURIComponent(`Месецът е приключен по ДДС. ${openVatMonth(i.date).replace(/^п/, "П")}.`)}`);
   const c = await getCompany();
   const autoStock = i.kind === "out" && (await (await db()).query("select 1 from stock_moves where invoice_id=$1 and source='auto'", [i.id])).rows.length > 0;
   const note = i.doc_type !== "invoice" && i.ref ? { type: i.doc_type as "credit" | "debit", refId: i.ref.id, refNumber: i.ref.number, refDate: i.ref.date, partyName: i.party } : undefined;

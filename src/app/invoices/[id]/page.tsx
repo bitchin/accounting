@@ -19,6 +19,8 @@ import RecurringInvoice from "./RecurringInvoice";
 import FxInvoiceCard from "@/components/FxInvoiceCard";
 import EinvoiceCard from "@/components/EinvoiceCard";
 import { DOC_LABEL, RC_LABEL, VAT_REASONS } from "@/lib/invoice-lines";
+import { Go } from "@/components/LinkedText";
+import { vatMonthHref } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
 
@@ -146,7 +148,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             </>}
           </Card>
           {i.kind === "out" && !an && <EinvoiceCard id={i.id} />}
-          {i.locked && <Explain title="Защо не може да се променя">Месецът е приключен по ДДС и данните вероятно са подадени в НАП. Ако има грешка, първо отворете месеца в раздел ДДС, поправете и подайте коригираща декларация.</Explain>}
+          {i.locked && <Explain title="Защо не може да се променя">Месецът е приключен по ДДС и данните вероятно са подадени в НАП. Ако има грешка, първо отворете месеца в раздел <Go href={vatMonthHref(i.date)}>ДДС</Go>, поправете и подайте коригираща декларация.</Explain>}
         </div>
       </div>
     </>

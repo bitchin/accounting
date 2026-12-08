@@ -8,6 +8,7 @@ import { fmtCur } from "@/lib/fx";
 import { scanInvoice, type ScanResult } from "@/lib/actions";
 import { fullPage, halves, pdfPageCount, renderPdfPage } from "@/lib/pdf-pages";
 import InvoiceForm from "../new/InvoiceForm";
+import LinkedText from "@/components/LinkedText";
 
 /** Смалява снимката от телефона, за да се качва бързо (до 2000 px, JPEG). */
 async function shrink(f: File): Promise<File> {
@@ -62,7 +63,7 @@ export default function ScanClient({ parties, vatRegistered = true }: { parties:
             <span>Попълних полетата от фактурата{res.total ? ` (общо ${res.currency && res.currency !== "EUR" ? fmtCur(res.total, res.currency) : money(res.total)})` : ""}. Проверете ги и натиснете „Запиши“.{res.scanFile ? " Снимката ще се прикачи към фактурата." : ""}</span>
           </div>
           {res.warnings.map((w, i) => (
-            <div key={i} className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100"><AlertTriangle size={18} className="mt-px shrink-0" />{w}</div>
+            <div key={i} className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100"><AlertTriangle size={18} className="mt-px shrink-0" /><span><LinkedText text={w} newTab /></span></div>
           ))}
         </div>
       } />
@@ -109,7 +110,7 @@ export default function ScanClient({ parties, vatRegistered = true }: { parties:
               </ol>
             </div>
           ) : (
-            <p className="mt-5 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{res.message}</p>
+            <p className="mt-5 rounded-xl bg-rose-50 p-3 text-sm text-rose-800"><LinkedText text={res.message} newTab /></p>
           ))}
           <p className="mt-5 text-sm text-slate-500">Предпочитате на ръка? <Link href="/invoices/new?kind=in" className="font-medium text-emerald-700 hover:underline">Въведи фактурата ръчно</Link></p>
         </Card>

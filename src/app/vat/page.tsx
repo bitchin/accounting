@@ -17,6 +17,7 @@ import { declDiff, vatFilings } from "@/lib/vat-filings";
 import { db } from "@/lib/db";
 import RowMenu from "@/components/RowMenu";
 import DateInput from "@/components/DateInput";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -281,7 +282,7 @@ async function NotRegistered() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_340px] [&>*]:min-w-0">
         <Card className="space-y-3 p-5 text-sm text-slate-700 md:p-6">
           <p className="text-base font-semibold text-slate-900">Няма дневници и декларация по ДДС</p>
-          <p>Във „Данни за фирмата“ е отбелязано, че фирмата не е регистрирана по ДДС. Затова издадените фактури са без ДДС и на тях пише „Основание: чл. 113, ал. 9 ЗДДС“. ДДС по получените фактури е част от разхода и не се приспада.</p>
+          <p>Във „<Go href="/settings">Данни за фирмата</Go>“ е отбелязано, че фирмата не е регистрирана по ДДС. Затова издадените фактури са без ДДС и на тях пише „Основание: чл. 113, ал. 9 ЗДДС“. ДДС по получените фактури е част от разхода и не се приспада.</p>
           <div className={cx("rounded-xl p-4 ring-1", th.level === "over" ? "bg-rose-50 ring-rose-100" : th.level === "near" ? "bg-amber-50 ring-amber-100" : "bg-slate-50 ring-slate-200")}>
             <p className="font-semibold">Оборот за последните 12 месеца: {money(th.turnover)} от {money(VAT_THRESHOLD)}</p>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"><div className={cx("h-full", th.level === "over" ? "bg-rose-500" : th.level === "near" ? "bg-amber-400" : "bg-emerald-500")} style={{ width: `${Math.min(100, Math.round(th.share * 100))}%` }} /></div>

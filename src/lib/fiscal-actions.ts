@@ -7,6 +7,7 @@ import { audit, db, unpost, vatLocked } from "./db";
 import { ensureAttachments } from "./attachments";
 import { FISCAL_GROUPS, zeroGroups, type FiscalAmounts } from "./fiscal";
 import { dropFiscalPayments, fiscalInvoiceChoices, writeFiscal, type FiscalInput } from "./fiscal-db";
+import { vatMonthHref } from "./places";
 
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const cents = (v: FormDataEntryValue | null) => Math.round((parseFloat(str(v).replace(/\s/g, "").replace(",", ".")) || 0) * 100);
@@ -58,7 +59,7 @@ export async function deleteFiscalReport(fd: FormData) {
     await pg.transaction(async (t) => {
       const r = (await t.query<{ date_to: string }>("select date_to::text from fiscal_reports where id=$1", [id])).rows[0];
       if (!r) return;
-      if (await vatLocked(t, r.date_to)) throw new Error("ДДС месецът на отчета е приключен. Отворете го отново от раздел ДДС, ако наистина трябва.");
+      if (await vatLocked(t, r.date_to)) throw new Error(`ДДС месецът на отчета е приключен. Отворете го отново от раздел [ДДС](${vatMonthHref(r.date_to)}), ако наистина трябва.`);
       await unpost(t, "fiscal", id);
       await dropFiscalPayments(t, id);
       await t.query("delete from fiscal_reports where id=$1", [id]);

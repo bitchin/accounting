@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { assertNotReversed, assertOpen, audit, db, post, vatLocked } from "./db";
 import { setEntryCostCenter } from "./costcenters";
 import { moveAttachments } from "./attachments";
+import { openVatMonth } from "./places";
 
 /** Грешката за заключен период като текст (за формите), или "". */
 async function lockErr(t: Parameters<typeof assertOpen>[0], ...dates: (string | null | undefined)[]) {
@@ -55,11 +56,11 @@ export async function saveManual(_prev: FormState, fd: FormData): Promise<FormSt
       const old = (await t.query<{ date: string; doc_type: string }>("select date::text, doc_type from journal where id=$1", [id])).rows[0];
       if (!old || old.doc_type !== "manual") { err = "Само ръчните записи се редактират тук. Останалите се променят от своя документ."; return; }
       const oldVat = (await t.query("select 1 from journal_lines where entry_id=$1 and account like '453%'", [id])).rows.length > 0;
-      if (oldVat && await vatLocked(t, old.date)) { err = "Записът засяга ДДС в приключен месец. Първо отворете месеца в раздел ДДС."; return; }
+      if (oldVat && await vatLocked(t, old.date)) { err = `Записът засяга ДДС в приключен месец. ${openVatMonth(old.date).replace(/^п/, "П")}.`; return; }
     }
     err = await lockErr(t, date, id ? (await t.query<{ date: string }>("select date::text from journal where id=$1", [id])).rows[0]?.date : null);
     if (err) return;
-    if (touchesVat && await vatLocked(t, date)) { err = "Месецът е приключен по ДДС, а записът засяга сметки 453. Първо отворете месеца в раздел ДДС."; return; }
+    if (touchesVat && await vatLocked(t, date)) { err = `Месецът е приключен по ДДС, а записът засяга сметки 453. ${openVatMonth(date).replace(/^п/, "П")}.`; return; }
     if (id) { await assertNotReversed(t, [id]); await t.query("delete from journal where id=$1", [id]); await audit(t, "unpost", "manual", id); }
     await post(t, date, "manual", null, description, lines);
     newId = (await t.query<{ id: number }>("select max(id) id from journal where doc_type='manual'")).rows[0].id;
@@ -84,7 +85,7 @@ export async function deleteManual(fd: FormData) {
   const e = (await pg.query<{ date: string; doc_type: string }>("select date::text, doc_type from journal where id=$1", [id])).rows[0];
   if (!e || e.doc_type !== "manual") redirect("/ledger?tab=journal");
   const vat = (await pg.query("select 1 from journal_lines where entry_id=$1 and account like '453%'", [id])).rows.length > 0;
-  if (vat && await vatLocked(pg, e.date)) redirect(`/ledger/entry/${id}?err=${encodeURIComponent("Записът засяга ДДС в приключен месец. Първо отворете месеца в раздел ДДС.")}`);
+  if (vat && await vatLocked(pg, e.date)) redirect(`/ledger/entry/${id}?err=${encodeURIComponent(`Записът засяга ДДС в приключен месец. ${openVatMonth(e.date).replace(/^п/, "П")}.`)}`);
   const le = await lockErr(pg, e.date);
   if (le) redirect(`/ledger/entry/${id}?err=${encodeURIComponent(le)}`);
   const rev = (await pg.query<{ id: number }>("select id from journal where reverses_id=$1", [id])).rows[0];

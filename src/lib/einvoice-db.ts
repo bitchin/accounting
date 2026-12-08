@@ -1,4 +1,5 @@
 import "server-only";
+import { fxRateHref, mdLink, openVatMonth } from "./places";
 import { isPaymentMethod } from "./invoice-payment";
 // Електронни фактури в базата: XML за издадените, кутия за получените, запис на получените като покупки.
 import { createHash } from "node:crypto";
@@ -147,7 +148,7 @@ export async function reviewIncoming(pg: Q, p: ParsedUbl, base: Issue[] = []): P
   if (p.currency !== "EUR") {
     if (p.vatEur && p.vat) fxRate = Math.round((p.vat / p.vatEur) * 1e6) / 1e6;
     else fxRate = (await rateOn(pg, p.date, p.currency))?.rate ?? null;
-    if (!fxRate) add("error", `Фактурата е в ${p.currency}, а няма курс към ${p.date.split("-").reverse().join(".")}. Изтеглете курсовете от „Валути“.`);
+    if (!fxRate) add("error", `Фактурата е в ${p.currency}, а няма курс към ${p.date.split("-").reverse().join(".")}. ${mdLink("Изтеглете или въведете курса", fxRateHref(p.currency, p.date))}.`);
   }
   if (!foreign) {
     const odd = p.lines.filter((l) => ![0, 9, 20].includes(l.vat_rate));
@@ -167,7 +168,7 @@ export async function importParsed(t: Transaction, p: ParsedUbl, o: { category: 
   const date = o.date && /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : p.date;
   const blocking = r.issues.filter((i) => i.level === "error" && i.file === "Проверка");
   if (blocking.length) throw userError(blocking[0].msg);
-  if (await vatLocked(t, date)) throw userError("Месецът е приключен по ДДС. Изберете дата в отворен месец или първо отворете месеца в раздел ДДС.");
+  if (await vatLocked(t, date)) throw userError(`Месецът е приключен по ДДС. Изберете дата в отворен месец или ${openVatMonth(date)}.`);
   const s = p.seller;
   let partyId = r.partyId;
   if (!partyId) partyId = await findOrCreateParty(t, { name: s.name, eik: s.eik, vat: s.vatNo, country: s.country === "BG" ? "BG" : s.country || "EU", email: s.email ?? null, address: [s.address, s.postcode, s.city].filter(Boolean).join(", ") || null });

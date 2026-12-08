@@ -11,6 +11,7 @@ import { addDividend, addExpenseTax, allocateResult, deleteDividend, deleteExpen
 import { money, shortDate } from "@/lib/format";
 import { input } from "@/lib/styles";
 import DateInput from "@/components/DateInput";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 const eur = (c: number) => (c / 100).toFixed(2).replace(".", ",");
@@ -77,7 +78,7 @@ export default async function Taxes({ searchParams }: { searchParams: Promise<{ 
               {sched.map(([n, due, a], i) => <tr key={i} className={due < NOW.date ? "text-slate-500" : ""}><td className="py-1.5">{n}</td><td>до {shortDate(due)}</td><td className="text-right tabular-nums">{money(a)}</td></tr>)}
             </tbody></table>
             <p className="mt-2 text-sm">Общо {money(schedTotal)} · платено {money(d.advPaid)} · <b>остава {money(Math.max(0, schedTotal - d.advPaid))}</b></p>
-            <p className="mt-1 text-xs text-slate-500">Плащайте от „Банка“ с основание „Корпоративен данък или авансова вноска“. Платените вноски се приспадат от годишния данък.</p>
+            <p className="mt-1 text-xs text-slate-500">Плащайте от „<Go href="/bank/new?other=4541">Банка</Go>“ с основание „Корпоративен данък или авансова вноска“. Платените вноски се приспадат от годишния данък.</p>
           </>}
         </Card>
 
@@ -102,7 +103,7 @@ export default async function Taxes({ searchParams }: { searchParams: Promise<{ 
               <label className="text-sm">Бруто сума, €<input name="gross" inputMode="decimal" required className={input + " mt-1"} /></label>
               <button className="col-span-2 h-11 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700">Запиши решението</button>
             </form>
-            <p className="mt-2 text-xs text-slate-500">Изплащането става от „Банка“ с основание „Изплащане на дивидент“, а данъкът с „Данък върху дивиденти“.</p>
+            <p className="mt-2 text-xs text-slate-500">Изплащането става от „<Go href="/bank/new?other=493">Банка</Go>“ с основание „Изплащане на дивидент“, а данъкът с „<Go href="/bank/new?other=4545">Данък върху дивиденти</Go>“.</p>
           </details>
         </Card>
 

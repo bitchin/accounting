@@ -6,6 +6,8 @@ import { NOW } from "@/lib/queries";
 import { monthSteps, type MonthStep } from "@/lib/month-close";
 import { lockMonth, setMonthConfirm } from "@/lib/month-actions";
 import { monthName } from "@/lib/format";
+import LinkedText from "@/components/LinkedText";
+import { plainText } from "@/lib/places";
 
 export const dynamic = "force-dynamic";
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -57,7 +59,7 @@ function StepView({ s, n, total, period, next, prev, base }: { s: MonthStep; n: 
       <p className="text-sm font-medium text-slate-500">Стъпка {n} от {total} · {s.title}</p>
       <h2 className="mt-1 text-xl font-semibold leading-snug md:text-2xl">{s.question}</h2>
       {s.facts.length > 0 && <ul className="mt-4 space-y-1 text-slate-700">{s.facts.map((f) => <li key={f} className="flex gap-2"><CheckCircle2 size={18} className="mt-0.5 shrink-0 text-slate-400" />{f}</li>)}</ul>}
-      {s.problems.length > 0 && <ul className="mt-4 space-y-1.5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">{s.problems.map((f) => <li key={f} className="flex gap-2"><CircleAlert size={18} className="mt-0.5 shrink-0" />{f}</li>)}</ul>}
+      {s.problems.length > 0 && <ul className="mt-4 space-y-1.5 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">{s.problems.map((f) => <li key={f} className="flex gap-2"><CircleAlert size={18} className="mt-0.5 shrink-0" /><span><LinkedText text={f} /></span></li>)}</ul>}
       {s.status === "done" && <p className="mt-4 flex items-center gap-2 font-medium text-emerald-700"><CheckCircle2 size={20} />Тази стъпка е готова.</p>}
       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         {s.links.filter((l) => l.primary).map((l) => <Link key={l.href} href={l.href} className={big + " bg-emerald-600 text-white hover:bg-emerald-700"}>Направи го: {l.label}</Link>)}
@@ -92,7 +94,7 @@ function Summary({ r, steps, base, period }: { r: Awaited<ReturnType<typeof mont
         {steps.map((s) => (
           <li key={s.key}><Link href={`${base}&s=${s.key}`} className="flex items-center gap-3 py-3 hover:bg-slate-50">
             {icon(s)}<span className="min-w-0 flex-1"><span className="block font-medium">{s.title}{s.critical && <span className="ml-2 text-xs font-normal text-slate-500">задължително</span>}</span>
-              <span className="block text-sm text-slate-500">{s.status === "done" ? "Готово" : s.problems[0] ?? "Още не е потвърдено"}</span></span>
+              <span className="block text-sm text-slate-500">{s.status === "done" ? "Готово" : (s.problems[0] ? plainText(s.problems[0]) : "Още не е потвърдено")}</span></span>
             <ArrowRight size={16} className="shrink-0 text-slate-400" /></Link></li>
         ))}
       </ul>

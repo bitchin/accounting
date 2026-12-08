@@ -352,7 +352,7 @@ export async function lockedUntil(t: Tx): Promise<string | null> {
 export async function assertOpen(t: Tx, date: string) {
   const lu = await lockedUntil(t);
   if (lu && date.slice(0, 10) <= lu)
-    throw userError(`Периодът до ${bgDate(lu)} е заключен. Документ с дата ${bgDate(date)} не може да се записва, променя или изтрива. Отключете периода от „Данни за фирмата“, ако наистина трябва.`);
+    throw userError(`Периодът до ${bgDate(lu)} е заключен. Документ с дата ${bgDate(date)} не може да се записва, променя или изтрива. [Отключете периода](/settings#lock) от „Данни за фирмата“, ако наистина трябва.`);
 }
 /** Записва действие в дневника (кой, какво, кога). Не спира работата при грешка. */
 export async function audit(t: Tx, action: string, entity: string, entityId: number | string | null, details?: Record<string, unknown>) {

@@ -40,7 +40,7 @@ export async function reopenYear(fd: FormData) {
   const y = Number(fd.get("year"));
   const pg = await db();
   const lu = await lockedUntil(pg);
-  if (lu && lu >= `${y}-12-31`) redirect(`/yearend?y=${y}&err=${encodeURIComponent(`Годината е заключена (до ${lu.split("-").reverse().join(".")}). Собственикът може да отключи периода от „Данни за фирмата“.`)}`);
+  if (lu && lu >= `${y}-12-31`) redirect(`/yearend?y=${y}&err=${encodeURIComponent(`Годината е заключена (до ${lu.split("-").reverse().join(".")}). Собственикът може да [отключи периода](/settings#lock) от „Данни за фирмата“.`)}`);
   await pg.transaction(async (t) => { await unpost(t, "yearclose", y); await audit(t, "reopen", "year", y); });
   revalidatePath("/", "layout");
   redirect(`/yearend?y=${y}`);

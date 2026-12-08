@@ -108,7 +108,7 @@ export async function buildOrders(pg: Q, what: string, y: number, m: number, n =
     const sch = advanceSchedule(y, t.mode, t.expected);
     const i = Math.max(0, Math.min(sch.length - 1, n));
     const [name, due, amount] = sch[i];
-    return { title: `Авансова вноска по ЗКПО: ${name} ${y}`, note: amount ? undefined : "Очакваният данък е нула. Въведете го в „Данъци на фирмата“.",
+    return { title: `Авансова вноска по ЗКПО: ${name} ${y}`, note: amount ? undefined : "Очакваният данък е нула. Въведете го в [Данъци на фирмата](/taxes).",
       orders: amount > 0 ? [mk("advance", amount, `Авансова вноска ЗКПО ${name} ${y}`, { docKind: "4", periodFrom: `${y}-01-01`, periodTo: `${y}-12-31`, due })] : [] };
   }
   if (what === "divtax") {

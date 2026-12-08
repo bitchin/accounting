@@ -11,23 +11,33 @@ const numv = (v: FormDataEntryValue | null) => parseFloat(str(v).replace(/\s/g, 
 const done = (url: string): never => { revalidatePath("/", "layout"); redirect(url); };
 const back = (url: string, err: string): never => redirect(`${url}${url.includes("?") ? "&" : "?"}err=${encodeURIComponent(err)}`);
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** Отворена от линк в съобщение (валута, дата, откъде е дошъл потребителят): след действието се остава там. */
+const ctx = (fd: FormData) => {
+  const q = new URLSearchParams();
+  const ccy = str(fd.get("ctx_ccy")), date = str(fd.get("ctx_date")), back = str(fd.get("back"));
+  if (/^[A-Z]{3}$/.test(ccy)) q.set("ccy", ccy);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) q.set("date", date);
+  if (/^\/(?!\/)/.test(back)) q.set("back", back);
+  return q.toString();
+};
+const fxUrl = (fd: FormData, extra = "") => { const q = [ctx(fd), extra].filter(Boolean).join("&"); return `/fx${q ? `?${q}` : ""}`; };
 
 export async function fetchRatesAction(fd: FormData) {
   await requireRole("accountant");
   const pg = await db();
   let n = 0;
   try { n = await fetchEcb(pg, str(fd.get("history")) === "1"); }
-  catch (e) { logError("fx-fetch", e); back("/fx", `Курсовете не можаха да се изтеглят (${msg(e)}). Въведете курса ръчно от сайта на БНБ.`); }
-  done(`/fx?fetched=${n}`);
+  catch (e) { logError("fx-fetch", e); back(fxUrl(fd), `Курсовете не можаха да се изтеглят (${msg(e)}). Въведете курса ръчно в полето „Въведи или поправи курс“ (курсът е на сайта на БНБ).`); }
+  done(fxUrl(fd, `fetched=${n}`));
 }
 
 export async function saveRate(fd: FormData) {
   await requireRole("accountant");
   const date = str(fd.get("date")), ccy = str(fd.get("ccy")).toUpperCase(), rate = numv(fd.get("rate"));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[A-Z]{3}$/.test(ccy) || ccy === "EUR" || !(rate > 0)) back("/fx", "Попълнете дата, валута и курс (колко единици валута струва 1 евро).");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[A-Z]{3}$/.test(ccy) || ccy === "EUR" || !(rate > 0)) back(fxUrl(fd), "Попълнете дата, валута и курс (колко единици валута струва 1 евро).");
   const pg = await db();
   await pg.query("insert into fx_rates (date, ccy, rate, source) values ($1,$2,$3,'ръчно') on conflict (date, ccy) do update set rate=excluded.rate, source='ръчно'", [date, ccy, rate]);
-  done("/fx?saved=1");
+  done(fxUrl(fd, "saved=1"));
 }
 
 export async function deleteRate(fd: FormData) {

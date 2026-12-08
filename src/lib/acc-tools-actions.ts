@@ -9,6 +9,7 @@ import { stornoLines, transferLines, type StornoMode } from "./acc-core";
 import { bulkFind, EDITABLE_TYPES, ensureAccTools, entryParty, type BulkFilter } from "./acc-tools";
 import { userMessage } from "./user-error";
 import { safeLocalPath } from "./security-policy";
+import { openVatMonth } from "./places";
 
 type Tx = Pick<Transaction, "query">;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -66,7 +67,7 @@ export async function deleteStorno(fd: FormData) {
   try {
     await assertOpen(pg, e.date);
     const vat = (await pg.query("select 1 from journal_lines where entry_id=$1 and account like '453%'", [id])).rows.length > 0;
-    if (vat && await vatLocked(pg, e.date)) throw new Error("Сторното засяга ДДС в приключен месец. Първо отворете месеца в раздел ДДС.");
+    if (vat && await vatLocked(pg, e.date)) throw new Error(`Сторното засяга ДДС в приключен месец. ${openVatMonth(e.date).replace(/^п/, "П")}.`);
   } catch (er) { go(`/ledger/entry/${id}`, `err=${encodeURIComponent(msg(er))}`); }
   await pg.query("delete from journal where id=$1", [id]);
   await audit(pg, "delete", "storno", id, { date: e.date, reverses: e.reverses_id });

@@ -9,6 +9,7 @@ import { money, shortDate } from "@/lib/format";
 import { PAY_OTHER } from "@/lib/accounts";
 import { decodeBytes, parseStatement, type StatementLine } from "@/lib/statement";
 import { importStatement, matchStatement } from "@/lib/actions";
+import LinkedText from "@/components/LinkedText";
 
 type Match = Awaited<ReturnType<typeof matchStatement>>;
 
@@ -79,7 +80,7 @@ export default function ImportClient({ accounts = [] }: { accounts?: { code: str
               <span className="text-base font-semibold">{busy ? "Чета и търся фактурите…" : "Изберете файл от банката"}</span>
               <span className="text-sm text-slate-500">CSV, MT940 или camt.053 (XML). Може и да го пуснете тук.</span>
             </button>
-            {error && <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+            {error && <p className="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800"><LinkedText text={error} newTab /></p>}
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
               <button type="button" disabled={busy} onClick={() => sample()} className="inline-flex items-center gap-2 text-sm font-medium text-emerald-700 hover:underline">
                 <FileSpreadsheet size={16} />Пробвайте с примерно извлечение
@@ -156,7 +157,7 @@ export default function ImportClient({ accounts = [] }: { accounts?: { code: str
 
           <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 border-t border-slate-200 bg-white/95 p-3 backdrop-blur lg:bottom-0 lg:left-64 print:hidden">
             <div className="mx-auto flex max-w-5xl items-center gap-3">
-              <p className="flex-1 text-sm text-slate-600">{error ? <span className="text-rose-700">{error}</span> : <>Ще се запишат <b>{toSave}</b> плащания и ще се осчетоводят автоматично.{toEnrich > 0 && <> При <b>{toEnrich}</b> вече записани ще допълня основанието и ще ги засека наново.</>}</>}</p>
+              <p className="flex-1 text-sm text-slate-600">{error ? <span className="text-rose-700"><LinkedText text={error} newTab /></span> : <>Ще се запишат <b>{toSave}</b> плащания и ще се осчетоводят автоматично.{toEnrich > 0 && <> При <b>{toEnrich}</b> вече записани ще допълня основанието и ще ги засека наново.</>}</>}</p>
               <button disabled={busy || (!toSave && !toEnrich)} onClick={save} className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-40">
                 {busy ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}Запиши
               </button>

@@ -2,6 +2,7 @@ import "server-only";
 // Запис и осчетоводяване на отчет от касов апарат.
 import type { PGlite } from "@electric-sql/pglite";
 import { audit, createPayment, post, unpost, vatLocked } from "./db";
+import { vatMonthHref } from "./places";
 import { fiscalProblems, fiscalTotals, REVENUE_ACCOUNTS, type FiscalAmounts } from "./fiscal";
 
 export type FiscalInput = {
@@ -37,7 +38,7 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   const problems2 = fiscalProblems(posting, { from: v.dateFrom, to: v.dateTo });
   if (problems2.length) throw new Error(problems2[0]);
   const account = REVENUE_ACCOUNTS.some(([a]) => a === v.account) ? v.account : "704";
-  if (await vatLocked(t, v.dateTo)) throw new Error("ДДС месецът на отчета е приключен. Отворете го отново от раздел ДДС, ако наистина трябва.");
+  if (await vatLocked(t, v.dateTo)) throw new Error(`ДДС месецът на отчета е приключен. Отворете го отново от раздел [ДДС](${vatMonthHref(v.dateTo)}), ако наистина трябва.`);
   // същият касов апарат за застъпващ се период: почти сигурно двойно въвеждане
   const dup = (await t.query<{ id: number }>(
     "select id from fiscal_reports where id<>$1 and device=$2 and $2<>'' and date_from<=$4 and date_to>=$3 limit 1", [id ?? 0, v.device, v.dateFrom, v.dateTo])).rows[0];

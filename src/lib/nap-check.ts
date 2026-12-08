@@ -98,10 +98,10 @@ export function checkVatFiles(f: VatFiles, year: number, month: number): Issue[]
   const d = dl[0] ? parseFixed("DEKLAR.TXT", 1, dl[0], DEKLAR, out) : null;
   const myVat = d?.v["00-01"] ?? "";
   if (d) {
-    if (!/^BG\d{9,10}$/.test(myVat)) out.push({ file: "DEKLAR.TXT", field: "00-01", level: "error", msg: `ДДС номерът на фирмата „${myVat}“ трябва да е BG и 9 или 10 цифри. Попълнете го в „Данни за фирмата“.` });
+    if (!/^BG\d{9,10}$/.test(myVat)) out.push({ file: "DEKLAR.TXT", field: "00-01", level: "error", msg: `ДДС номерът на фирмата „${myVat}“ трябва да е BG и 9 или 10 цифри. Попълнете го в [Данни за фирмата](/settings).` });
     if (!d.v["00-02"]) out.push({ file: "DEKLAR.TXT", field: "00-02", level: "error", msg: "Липсва името на фирмата." });
     if (d.v["00-03"] !== per) out.push({ file: "DEKLAR.TXT", field: "00-03", level: "error", msg: `Периодът е „${d.v["00-03"]}“, а трябва да е ${per}.` });
-    if (!d.v["00-04"]) out.push({ file: "DEKLAR.TXT", field: "00-04", level: "warn", msg: "Липсва лицето, което подава (счетоводител или управител в „Данни за фирмата“)." });
+    if (!d.v["00-04"]) out.push({ file: "DEKLAR.TXT", field: "00-04", level: "warn", msg: "Липсва лицето, което подава (счетоводител или управител в [Данни за фирмата](/settings#nap))." });
   }
 
   // ---- дневници ----
@@ -192,7 +192,7 @@ export function checkVatFiles(f: VatFiles, year: number, month: number): Issue[]
     if (vhr.slice(3, 10) !== vper) out.push({ file: "VIES.TXT", line: 1, level: "error", msg: `Периодът е „${vhr.slice(3, 10)}“, а трябва да е ${vper}.` });
     if (Number(vhr.slice(10, 15).trim()) !== virs.length) out.push({ file: "VIES.TXT", line: 1, level: "error", msg: `Броят редове е ${vhr.slice(10, 15).trim()}, а записите VIR са ${virs.length}.` });
   }
-  if (vdr && !/^\d{10}$/.test(vdr.slice(3, 18).trim())) out.push({ file: "VIES.TXT", line: 2, level: "error", msg: "Липсва ЕГН на лицето, което подава VIES (въведете ЕГН на управителя в „Данни за фирмата“ → кодове за НАП)." });
+  if (vdr && !/^\d{10}$/.test(vdr.slice(3, 18).trim())) out.push({ file: "VIES.TXT", line: 2, level: "error", msg: "Липсва ЕГН на лицето, което подава VIES (въведете ЕГН на управителя в [Данни за фирмата → кодове за НАП](/settings#nap))." });
   if (vdr && !vdr.slice(18, 168).trim()) out.push({ file: "VIES.TXT", line: 2, level: "error", msg: "Липсва името на лицето, което подава VIES." });
   if (vtr && vtr.slice(3, 18).trim() !== myVat) out.push({ file: "VIES.TXT", line: 3, level: "error", msg: "ДДС номерът във VIES е различен от този в DEKLAR.TXT." });
   let goods = 0, tri = 0, svc = 0;

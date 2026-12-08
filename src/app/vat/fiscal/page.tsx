@@ -8,6 +8,7 @@ import { money, shortDate, todayIso } from "@/lib/format";
 import { fiscalTotals } from "@/lib/fiscal";
 import { FISCAL_SELECT, fiscalInvoiceChoices, type FiscalRow } from "@/lib/fiscal-db";
 import FiscalForm from "./FiscalForm";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function FiscalReports({ searchParams }: { searchParams: Pr
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_460px] [&>*]:min-w-0">
         <Card className="p-5">
           <h2 className="font-semibold">Въведени отчети</h2>
-          {rows.length === 0 ? <p className="mt-2 text-sm text-slate-500">Още няма. Най-лесно е да качите снимка или PDF на месечния (периодичен) отчет в „Моят месец“ → „Документи за месеца“: програмата го разчита сама.</p> : (
+          {rows.length === 0 ? <p className="mt-2 text-sm text-slate-500">Още няма. Най-лесно е да качите снимка или PDF на месечния (периодичен) отчет в „<Go href="/simple">Моят месец</Go>“ → „Документи за месеца“: програмата го разчита сама.</p> : (
             <ul className="mt-2 divide-y divide-slate-100 text-sm">
               {rows.map((r) => {
                 const t = fiscalTotals(r.amounts);

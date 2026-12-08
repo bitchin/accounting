@@ -12,6 +12,7 @@ import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
 import { fullPage, groupPages, halves, imageHalves, makePool, pagesLabel, pdfPageCount, pdfPages, renderPdfPage } from "@/lib/pdf-pages";
 import DateInput from "@/components/DateInput";
+import LinkedText from "@/components/LinkedText";
 
 type Ok = Extract<ScanResult, { ok: true }>;
 type Res = ScanResult | FiscalScan;
@@ -571,17 +572,17 @@ export default function Uploader() {
                     ) : <p className="truncate font-medium">{where}{it.name}</p>}
                     {it.status === "queued" && <p className="text-sm text-slate-500">Чака ред…</p>}
                     {it.status === "reading" && <p className="text-sm text-slate-500">{it.pages && it.pages.length > 1 ? "Фактурата е на няколко страници, чета ги заедно…" : "Разчитам…"}</p>}
-                    {it.status === "skipped" && <p className="text-sm text-slate-500">{it.msg} Ако все пак е фактура, натиснете „Попълни ръчно“ или „Опитай пак“.</p>}
-                    {it.status === "inbox" && <p className="text-sm text-slate-600">{it.msg}</p>}
-                    {it.status === "known" && <p className="text-sm text-emerald-700">{it.msg} {it.knownHref && <Link href={it.knownHref} className="font-medium underline">Отвори</Link>}{it.known === "dup" ? " Не се записва втори път." : " Не я чета пак."}</p>}
-                    {it.status === "error" && <p className="text-sm text-rose-700">{it.msg} Документът остава тук: опитайте пак, попълнете го на ръка или го пратете на счетоводителя.</p>}
+                    {it.status === "skipped" && <p className="text-sm text-slate-500"><LinkedText text={it.msg} newTab /> Ако все пак е фактура, натиснете „Попълни ръчно“ или „Опитай пак“.</p>}
+                    {it.status === "inbox" && <p className="text-sm text-slate-600"><LinkedText text={it.msg} newTab /></p>}
+                    {it.status === "known" && <p className="text-sm text-emerald-700"><LinkedText text={it.msg} newTab /> {it.knownHref && <Link href={it.knownHref} className="font-medium underline">Отвори</Link>}{it.known === "dup" ? " Не се записва втори път." : " Не я чета пак."}</p>}
+                    {it.status === "error" && <p className="text-sm text-rose-700"><LinkedText text={it.msg} newTab /> Документът остава тук: опитайте пак, попълнете го на ръка или го пратете на счетоводителя.</p>}
                     {it.status === "saved" && it.fiscal && <p className="text-sm text-emerald-700">Записан и осчетоводен: продажбите са в касата и в дневника за продажби. <Link href={`/vat/fiscal/${it.id}`} className="font-medium underline">Отвори отчета</Link></p>}
-                    {it.status === "ready" && it.fiscal?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
+                    {it.status === "ready" && it.fiscal?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><LinkedText text={w} newTab /></span></p>)}
                     {it.status === "ready" && it.editing && it.fiscal && fiscalFields(it)}
                     {it.status === "saved" && !it.fiscal && <p className="text-sm text-emerald-700">Записана и осчетоводена. <Link href={`/invoices/${it.id}`} className="font-medium underline">{it.scan?.docType === "credit" ? "Кредитно известие" : it.scan?.docType === "debit" ? "Дебитно известие" : "Фактура"} {it.number}</Link>{it.scan?.docType === "credit" ? (it.kind === "in" ? " · намалява задължението към доставчика." : " · намалява вземането от клиента.") : it.kind === "in" ? " · следва: платете я до падежа." : " · следва: проследете плащането от клиента."}</p>}
-                    {it.status === "ready" && it.msg && <p className="text-sm text-rose-700">{it.msg}</p>}
+                    {it.status === "ready" && it.msg && <p className="text-sm text-rose-700"><LinkedText text={it.msg} newTab /></p>}
                     {it.status === "ready" && it.scan?.continuation && !(it.pages && it.pages.length > 1) && <p className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />Изглежда продължение на предишна страница. Ако е част от друга фактура, махнете този ред.</p>}
-                    {it.status === "ready" && it.scan?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
+                    {it.status === "ready" && it.scan?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><LinkedText text={w} newTab /></span></p>)}
                     {it.status === "ready" && it.editing && p && invoiceFields(it)}
                   </div>
                   {it.status === "ready" && (
@@ -652,10 +653,10 @@ export default function Uploader() {
                   <p className="truncate text-xs text-slate-500">{it.name}</p>
                   {it.fiscal ? <p className="mt-1 font-semibold">Отчет от касов апарат {it.fiscal.fiscal.device}</p> : p ? <p className="mt-1 font-semibold">{p.partyName || "Неразпозната фирма"}{p.number && ` · № ${p.number}`}</p> : null}
                   {it.status === "saved" && <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-emerald-800">Записано. <Link href={it.fiscal ? `/vat/fiscal/${it.id}` : `/invoices/${it.id}`} className="font-medium underline">Отвори</Link></p>}
-                  {(it.status === "error" || it.status === "skipped" || it.status === "inbox") && <p className="mt-2 text-slate-600">{it.msg}</p>}
-                  {it.status === "ready" && it.msg && <p className="mt-2 text-rose-700">{it.msg}</p>}
+                  {(it.status === "error" || it.status === "skipped" || it.status === "inbox") && <p className="mt-2 text-slate-600"><LinkedText text={it.msg} newTab /></p>}
+                  {it.status === "ready" && it.msg && <p className="mt-2 text-rose-700"><LinkedText text={it.msg} newTab /></p>}
                   {it.status === "ready" && (it.fiscal ? fiscalFields(it) : invoiceFields(it))}
-                  {it.status === "ready" && (it.fiscal?.warnings ?? it.scan?.warnings ?? []).map((w, i) => <p key={i} className="mt-2 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
+                  {it.status === "ready" && (it.fiscal?.warnings ?? it.scan?.warnings ?? []).map((w, i) => <p key={i} className="mt-2 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" /><span><LinkedText text={w} newTab /></span></p>)}
                 </div>
                 {(it.status === "error" || it.status === "skipped") && it.code !== "denied" && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">

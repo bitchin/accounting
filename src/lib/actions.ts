@@ -22,7 +22,7 @@ export async function saveInvoice(fd: FormData) {
   const backUrl = ref ? `/invoices/${ref}/note?type=${str(fd.get("doc_type"))}` : `/invoices/new${kind === "in" ? "?kind=in" : ""}`;
   let err = "", id = 0;
   try { await pg.transaction(async (t) => {
-    if (await vatLocked(t, str(fd.get("date")))) { err = "Месецът е приключен по ДДС. Изберете дата в отворен месец или първо отворете месеца в раздел ДДС."; return; }
+    if (await vatLocked(t, str(fd.get("date")))) { err = `Месецът е приключен по ДДС. Изберете дата в отворен месец или ${openVatMonth(str(fd.get("date")))}.`; return; }
     const r = await readInvoiceForm(t, fd);
     if (!r.doc) { err = r.err ?? "Грешка във формата."; return; }
     id = await createInvoice(t, r.doc);
@@ -182,11 +182,12 @@ export async function scanInvoice(fd: FormData): Promise<ScanResult> {
   const img = async (x: FormDataEntryValue | null) => x instanceof File && x.size && x.size < 8 * 1024 * 1024 && x.type === "image/jpeg" ? { bytes: Buffer.from(await x.arrayBuffer()), mime: x.type } : null;
   const extras = (await Promise.all(fd.getAll("img").slice(0, 4).map(img))).filter((x) => !!x);
   const r = await scanUpload(fd.get("file"), who.user.name || who.user.username, undefined, extras, (await img(fd.get("main"))) ?? undefined);
-  if (r.ok && "fiscal" in r) return { ok: false, code: "fiscal", message: "Това е отчет от касов апарат, а не фактура. Качете го в „Моят месец“ → „Документи за месеца“ или го въведете в ДДС → „Отчети от касов апарат“." };
+  if (r.ok && "fiscal" in r) return { ok: false, code: "fiscal", message: "Това е отчет от касов апарат, а не фактура. Качете го в „Моят месец“ → „Документи за месеца“ или го въведете в [ДДС → Касов апарат](/vat/fiscal)." };
   return r;
 }
 
 import { closeVat } from "./db";
+import { openVatMonth } from "./places";
 
 export async function closeVatMonth(fd: FormData) {
   await requireRole("accountant");

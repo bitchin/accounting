@@ -10,6 +10,8 @@ import { bicFor } from "@/lib/bankfiles";
 import { money } from "@/lib/format";
 import { eurWords } from "@/lib/words";
 import { input } from "@/lib/styles";
+import { Go } from "@/components/LinkedText";
+import LinkedText from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -46,9 +48,9 @@ export default async function PaymentOrder({ searchParams }: { searchParams: Pro
           <button className="col-span-2 h-11 rounded-xl bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-4 sm:w-auto sm:px-6">Покажи</button>
         </form>
         <h1 className="text-xl font-semibold">{res.title}</h1>
-        {res.note && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">{res.note}</p>}
+        {res.note && <p className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100"><LinkedText text={res.note} /></p>}
         {res.orders.length > 1 && <p className="mt-2 text-sm text-slate-600">{res.orders.length} отделни нареждания, общо <b>{money(total)}</b>. Всеки вид плащане е с отделно нареждане.</p>}
-        {!c.iban && <p className="mt-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-900">Въведете IBAN на фирмата в „Данни за фирмата“, за да излиза в нарежданията и във файла за банката.</p>}
+        {!c.iban && <p className="mt-2 rounded-lg bg-rose-50 p-3 text-sm text-rose-900">Въведете IBAN на фирмата в „<Go href="/settings">Данни за фирмата</Go>“, за да излиза в нарежданията и във файла за банката.</p>}
         <p className="mt-2 text-xs text-slate-500">IBAN-ите и кодовете за вид плащане са по подразбиране. Сверете ги с nra.bg („Сметки и кодове за плащане“) преди първото плащане и ги поправете отдолу, ако са други.</p>
       </div>
 

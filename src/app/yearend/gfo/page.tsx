@@ -8,6 +8,7 @@ import { ASSET_CATS } from "@/lib/assets";
 import { getCompany, NOW, profitByMonth } from "@/lib/queries";
 import MonthBars from "@/components/MonthBars";
 import { money } from "@/lib/format";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 type Row = [string, number, number, ("h" | "s")?];
@@ -55,7 +56,7 @@ export default async function Gfo({ searchParams }: { searchParams: Promise<{ y?
       <Link href={`/yearend?y=${y}`} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 print:hidden"><ArrowLeft size={16} />Годишно приключване</Link>
       <PageHeader title={`Годишен финансов отчет ${y}`} subtitle="Баланс, отчет за приходите и разходите, паричните потоци, собствения капитал, приложение и декларация" action={<PrintButton word={false} />} />
       <div className="mb-4 flex gap-2 print:hidden">{[NOW.year - 2, NOW.year - 1, NOW.year].map((x) => <Link key={x} href={`/yearend/gfo?y=${x}`} className={cx("rounded-xl px-3.5 py-2 text-sm font-medium ring-1", x === y ? "bg-slate-900 text-white ring-slate-900" : "bg-white ring-slate-200")}>{x}</Link>)}</div>
-      {!cur.closed && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-100 print:hidden">Годината не е приключена, затова цифрите са предварителни. Приключете я от „Годишно приключване“, преди да подадете отчета.</p>}
+      {!cur.closed && <p className="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-100 print:hidden">Годината не е приключена, затова цифрите са предварителни. Приключете я от „<Go href={`/yearend?y=${y}`}>Годишно приключване</Go>“, преди да подадете отчета.</p>}
       {!g.hasPrev && <p className="mb-4 rounded-xl bg-sky-50 p-4 text-sm text-sky-900 ring-1 ring-sky-100 print:hidden">За {y - 1} в програмата няма записи, затова сравнителната колона е нулева. Ако имате отчет за предходната година, цифрите ѝ трябва да се въведат като начални салда.</p>}
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4 print:hidden">
         <StatTile tone="emerald" label="Приходи" value={money(cur.totalIncome)} hint={change(cur.totalIncome, prev.totalIncome, g.hasPrev)} />

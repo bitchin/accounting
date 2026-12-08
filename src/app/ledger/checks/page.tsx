@@ -5,6 +5,7 @@ import { NOW } from "@/lib/queries";
 import { period } from "@/lib/ledger-links";
 import { runChecks, type Check } from "@/lib/acc-tools";
 import PeriodFilter from "../PeriodFilter";
+import LinkedText from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function Checks({ searchParams }: { searchParams: Promise<{
                     <h2 className="font-semibold">{c.title}</h2>
                     <span className={cx("rounded-full px-2.5 py-0.5 text-xs font-medium", L.cls)}>{L.label}{c.items?.length ? ` · ${c.items.length}` : ""}</span>
                   </div>
-                  <p className="mt-1 text-sm text-slate-600">{c.text}</p>
+                  <p className="mt-1 text-sm text-slate-600"><LinkedText text={c.text} /></p>
                   {!!c.items?.length && (
                     <details className="mt-2" open={c.level === "err"}>
                       <summary className="cursor-pointer text-sm font-medium text-emerald-700">Покажи ({c.items.length})</summary>

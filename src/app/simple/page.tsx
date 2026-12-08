@@ -12,6 +12,7 @@ import { longDate, money, monthName } from "@/lib/format";
 import { guideNeeds } from "@/lib/guide";
 import { monthSteps } from "@/lib/month-close";
 import { fiscalTotals, type FiscalAmounts } from "@/lib/fiscal";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -128,7 +129,7 @@ export default async function Simple({ searchParams }: { searchParams: Promise<{
           <span className="min-w-0 flex-1"><b>Продажби през касов апарат.</b> {fisPrev ? `Отчетът за ${monthName(pm - 1)} е въведен.` : `Въведете месечния (периодичен) отчет за ${monthName(pm - 1)}, за да влезе оборотът в ДДС. Може и да го качите горе като снимка.`}</span>
           <Link href="/vat/fiscal" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-3 font-semibold text-white hover:bg-violet-700">{fisPrev ? "Отчети от касов апарат" : "Въведи оборота"}<ArrowRight size={15} /></Link>
         </div>
-        <p className="mt-3 text-sm text-slate-600"><b>Какво следва:</b> на фактурите от клиенти следим кой е платил; неплатените излизат в „Длъжници“. Покупките влизат в ДДС за месеца. Плащанията от банката се засичат с фактурите, ако <Link href="/bank/import" className="text-sky-700 underline">качите извлечението</Link>.</p>
+        <p className="mt-3 text-sm text-slate-600"><b>Какво следва:</b> на фактурите от клиенти следим кой е платил; неплатените излизат в „<Go href="/debtors">Длъжници</Go>“. Покупките влизат в ДДС за месеца. Плащанията от банката се засичат с фактурите, ако <Link href="/bank/import" className="text-sky-700 underline">качите извлечението</Link>.</p>
       </Section>
 
       <Section id="people" n={2} tone="violet" icon={Users} title="Служители през месеца" text="Програмата приема, че всички са били на работа всеки работен ден. Отбележете само отпуските, болничните и неплатения отпуск.">

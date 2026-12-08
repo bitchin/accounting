@@ -5,7 +5,8 @@ import Notice from "@/components/Notice";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { db } from "@/lib/db";
 import { NOW } from "@/lib/queries";
-import { CURRENCIES, ccyName, fmtRate, latestRates } from "@/lib/fx";
+import { CURRENCIES, ccyName, fmtRate, latestRates, rateOn } from "@/lib/fx";
+import { Go } from "@/components/LinkedText";
 import { deleteRate, fetchRatesAction, saveRate } from "@/lib/fx-actions";
 import { shortDate } from "@/lib/format";
 import { input } from "@/lib/styles";
@@ -13,7 +14,7 @@ import DateInput from "@/components/DateInput";
 
 export const dynamic = "force-dynamic";
 
-export default async function Fx({ searchParams }: { searchParams: Promise<{ err?: string; saved?: string; fetched?: string; ccy?: string }> }) {
+export default async function Fx({ searchParams }: { searchParams: Promise<{ err?: string; saved?: string; fetched?: string; ccy?: string; date?: string; back?: string }> }) {
   const sp = await searchParams;
   const pg = await db();
   const latest = await latestRates(pg);
@@ -21,15 +22,34 @@ export default async function Fx({ searchParams }: { searchParams: Promise<{ err
   const rows = (await pg.query<{ date: string; ccy: string; rate: string; source: string }>(
     `select date::text, ccy, rate::text, source from fx_rates ${ccy ? "where ccy=$1" : ""} order by date desc, ccy limit 200`, ccy ? [ccy] : [])).rows;
   const main = CURRENCIES.filter(([c]) => c !== "EUR");
+  // Отворена от съобщение („няма курс за USD към …“): показваме точно този курс и пътя обратно.
+  const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : "";
+  const backTo = sp.back && /^\/(?!\/)/.test(sp.back) ? sp.back : "";
+  const need = ccy && date ? await rateOn(pg, date, ccy) : null;
+  const ctxFields = <>{ccy && <input type="hidden" name="ctx_ccy" value={ccy} />}{date && <input type="hidden" name="ctx_date" value={date} />}{backTo && <input type="hidden" name="back" value={backTo} />}</>;
+  const bg = (d: string) => d.split("-").reverse().join(".");
   return (
     <>
       <PageHeader title="Валутни курсове" subtitle="Официалните курсове на ЕЦБ и БНБ за фактури и плащания във валута"
         action={<div className="flex flex-wrap gap-2">
-          <form action={fetchRatesAction}><button className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><RefreshCw size={16} />Изтегли курсовете</button></form>
-          <form action={fetchRatesAction}><input type="hidden" name="history" value="1" /><button className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={16} />Последните 90 дни</button></form>
+          <form action={fetchRatesAction}>{ctxFields}<button className="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><RefreshCw size={16} />Изтегли курсовете</button></form>
+          <form action={fetchRatesAction}>{ctxFields}<input type="hidden" name="history" value="1" /><button className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Download size={16} />Последните 90 дни</button></form>
           <Link href="/fx/revalue" className="inline-flex h-11 items-center rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50">Преоценка</Link>
         </div>} />
       <Notice err={sp.err} ok={(sp.fetched && `Изтеглени ${sp.fetched} курса от ЕЦБ.`) || (sp.saved && "Курсът е записан.")} />
+      {ccy && date && (
+        <div className={`mb-4 rounded-xl p-4 text-sm ring-1 ${need ? "bg-emerald-50 text-emerald-950 ring-emerald-100" : "bg-amber-50 text-amber-950 ring-amber-100"}`}>
+          <p className="font-semibold">Курс за {ccyName(ccy)} ({ccy}) към {bg(date)}</p>
+          {need ? (
+            <p className="mt-1">Има курс: 1 € = {fmtRate(need.rate)} {ccy}{need.date !== date ? ` (последният курс преди датата е от ${bg(need.date)})` : ""}.{backTo && <> Сега може да <Go href={backTo}>се върнете към документа</Go> и да го запишете отново.</>}</p>
+          ) : (
+            <>
+              <p className="mt-1">Още няма курс към тази дата. Изтеглете го от ЕЦБ с бутона или го въведете ръчно в <a href="#kurs" className="font-semibold underline decoration-current/40 underline-offset-2">полето „Въведи или поправи курс“</a>: датата и валутата вече са избрани.{backTo && <> След това <Go href={backTo}>се върнете към документа</Go>.</>}</p>
+              <form action={fetchRatesAction} className="mt-3">{ctxFields}<input type="hidden" name="history" value="1" /><button className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"><Download size={16} />Изтегли курсовете от ЕЦБ</button></form>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] [&>*]:min-w-0">
         <div className="space-y-6">
@@ -68,10 +88,11 @@ export default async function Fx({ searchParams }: { searchParams: Promise<{ err
           </Card>
         </div>
         <div className="space-y-4 lg:sticky lg:top-8 lg:self-start">
-          <Card className="p-5">
+          <Card className="scroll-mt-20 p-5" id="kurs">
             <h2 className="font-semibold">Въведи или поправи курс</h2>
             <form action={saveRate} className="mt-3 grid grid-cols-2 gap-3">
-              <label className="text-sm">Дата<DateInput name="date" defaultValue={NOW.date} required className={input + " mt-1"} /></label>
+              {ctxFields}
+              <label className="text-sm">Дата<DateInput name="date" defaultValue={date || NOW.date} required className={input + " mt-1"} /></label>
               <label className="text-sm">Валута<select name="ccy" defaultValue={ccy || "USD"} className={input + " mt-1"}>{main.map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}</select></label>
               <label className="col-span-2 text-sm">Колко единици валута за 1 €<input name="rate" inputMode="decimal" required placeholder="напр. 1,0832" className={input + " mt-1"} /></label>
               <button className="col-span-2 h-11 rounded-xl bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800">Запиши</button>

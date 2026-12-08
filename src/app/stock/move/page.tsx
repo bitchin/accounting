@@ -31,7 +31,7 @@ export default async function Move({ searchParams }: { searchParams: Promise<{ t
         <Link href="/stock/inventory" className="whitespace-nowrap rounded-lg bg-white px-3 py-1.5 text-sm ring-1 ring-slate-200 hover:bg-slate-50">Инвентаризация</Link>
       </div>
       <Notice err={sp.err} />
-      {type === "transfer" && whs.length < 2 && <Notice err="Имате само един склад. Добавете втори от страницата Склад." />}
+      {type === "transfer" && whs.length < 2 && <Notice err="Имате само един склад. Добавете втори от страницата „Склад“." />}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px] [&>*]:min-w-0">
         <Card className="p-5">
           {items.length === 0 ? <p className="text-sm text-slate-500">Първо <Link href="/stock/items/new" className="font-semibold text-emerald-700">добавете артикул</Link>.</p>

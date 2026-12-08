@@ -4,6 +4,7 @@ import { Badge, Card, Explain, PageHeader } from "@/components/ui";
 import { db } from "@/lib/db";
 import { getCompany } from "@/lib/queries";
 import { money, shortDate } from "@/lib/format";
+import { Go } from "@/components/LinkedText";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,7 @@ export default async function PaySuppliers() {
     <>
       <Link href="/bank" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Банка</Link>
       <PageHeader title="Плащане към доставчици" subtitle="Изберете фактурите и изтеглете файл за масово плащане от онлайн банкирането" />
-      {!company.iban && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Липсва IBAN на фирмата. Попълнете го в „Данни за фирмата“, за да изтеглите файл за банката.</p>}
+      {!company.iban && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Липсва IBAN на фирмата. Попълнете го в „<Go href="/settings">Данни за фирмата</Go>“, за да изтеглите файл за банката.</p>}
       {rows.length === 0 ? <Card className="p-5 text-sm text-slate-600">Няма неплатени фактури към доставчици.</Card> : (
         <form action="/bank/pay-suppliers/file" className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
           <Card className="divide-y divide-slate-100">
@@ -48,7 +49,7 @@ export default async function PaySuppliers() {
               <Badge tone="amber">Преди качване проверете файла в банката</Badge>
             </Card>
             <Explain title="Какво става после">
-              Файлът не записва плащания в програмата. След като банката изпълни превода, качете извлечението от „Банка“ и фактурите се отбелязват като платени сами.
+              Файлът не записва плащания в програмата. След като банката изпълни превода, <Go href="/bank/import">качете извлечението</Go> от „Банка“ и фактурите се отбелязват като платени сами.
             </Explain>
           </div>
         </form>

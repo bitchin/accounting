@@ -1,6 +1,7 @@
 import "server-only";
 import { duplicateNumber, nextDocNumber, type InvoiceDoc } from "./db";
 import { rateOn } from "./fx";
+import { fxRateHref, mdLink } from "./places";
 import { linesFromForm, type DocType, type RcType } from "./invoice-lines";
 import { isPaymentMethod } from "./invoice-payment";
 import { findOrCreateParty } from "./parties";
@@ -61,7 +62,10 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
     fxRate = parseFloat(str(fd.get("fx_rate")).replace(/\s/g, "").replace(",", ".")) || 0;
     if (!fxRate) {
       const r = await rateOn(t, date, currency);
-      if (!r) return { err: `Няма курс за ${currency} към ${date.split("-").reverse().join(".")}. Изтеглете курсовете от „Валутни курсове“ или въведете курса.` };
+      if (!r) {
+        const back = existing ? `/invoices/${existing.id}/edit` : refInvoiceId ? `/invoices/${refInvoiceId}/note?type=${docType}` : `/invoices/new${kind === "in" ? "?kind=in" : ""}`;
+        return { err: `Няма курс за ${currency} към ${date.split("-").reverse().join(".")}. ${mdLink(`Изтеглете или въведете курса за ${currency} към тази дата`, fxRateHref(currency, date, back))} или напишете курса в полето „Курс“ на фактурата.` };
+      }
       fxRate = r.rate;
     }
     if (!(fxRate > 0)) return { err: "Курсът трябва да е положително число." };

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import ViesCheck from "@/components/ViesCheck";
 import Link from "next/link";
-import { ArrowLeft, Info, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Info, Plus, Trash2 } from "lucide-react";
 import { Card, Explain, cx } from "@/components/ui";
 import { EXPENSE_CATS, INCOME_CATS } from "@/lib/accounts";
 import { addDaysIso, amount, money, todayIso } from "@/lib/format";
@@ -11,6 +11,7 @@ import { updateInvoice } from "@/lib/edit-actions";
 import { RC_EU, RC_LABEL, VAT_REASONS, type RcType } from "@/lib/invoice-lines";
 import { input } from "@/lib/styles";
 import { BGN_RATE, CURRENCIES } from "@/lib/fx";
+import { fxRateHref } from "@/lib/places";
 import DateInput from "@/components/DateInput";
 import { grossUnitFromNet, netUnitFromGross } from "@/lib/vat-inclusive-price";
 import { PAYMENT_METHODS } from "@/lib/invoice-payment";
@@ -190,7 +191,10 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
                     {!CURRENCIES.some(([c]) => c === ccy) && <option value={ccy}>{ccy}</option>}
                   </select>
                 </Field>
-                {ccy !== "EUR" && <Field label={`Курс: ${ccy} за 1 €`} hint={fxRates[ccy] ? `Последен курс от ${fxRates[ccy].date.split("-").reverse().join(".")}. Оставете празно за курса към датата на фактурата.` : "Оставете празно за курса към датата на фактурата."}>
+                {ccy !== "EUR" && <Field label={`Курс: ${ccy} за 1 €`} hint={<>
+                  {fxRates[ccy] ? `Последен курс от ${fxRates[ccy].date.split("-").reverse().join(".")}. Оставете празно за курса към датата на фактурата. ` : `Още няма изтеглени курсове за ${ccy}. Напишете курса тук или `}
+                  <FxRateLink ccy={ccy}>{fxRates[ccy] ? "Виж курса към датата" : "изтеглете го от ЕЦБ"}</FxRateLink>{fxRates[ccy] ? "" : "."}
+                </>}>
                   <input name="fx_rate" inputMode="decimal" className={input} value={fxRate} onChange={(e) => setFxRate(e.target.value)} placeholder={fxRates[ccy] ? String(fxRates[ccy].rate).replace(".", ",") : "напр. 1,08"} />
                 </Field>}
               </div>
@@ -331,12 +335,23 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+/** Линк към курса на валутата към датата от формата; в нов раздел, за да не се губи попълненото. */
+function FxRateLink({ ccy, children }: { ccy: string; children: React.ReactNode }) {
+  return (
+    <a href={fxRateHref(ccy)} target="_blank" rel="noopener" className="font-semibold text-emerald-700 underline decoration-current/40 underline-offset-2 hover:decoration-current"
+      onClick={(e) => {
+        const d = (e.currentTarget.closest("form")?.elements.namedItem("date") as HTMLInputElement | null)?.value ?? "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) e.currentTarget.href = fxRateHref(ccy, d);
+      }}>{children}<ArrowUpRight size={12} className="ml-0.5 inline align-[-1px]" /></a>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div>
       <label className="mb-1.5 block text-sm font-medium text-slate-800">{label}</label>
       {children}
-      {hint && <p className="mt-1.5 flex gap-1.5 text-xs text-slate-500"><Info size={14} className="mt-px shrink-0" />{hint}</p>}
+      {hint && <p className="mt-1.5 flex gap-1.5 text-xs text-slate-500"><Info size={14} className="mt-px shrink-0" /><span>{hint}</span></p>}
     </div>
   );
 }

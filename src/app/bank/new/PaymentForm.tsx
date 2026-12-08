@@ -21,16 +21,16 @@ const OTHER = [
   { account: "101", label: "Внасяне на капитал от собственика", dir: "in" },
 ] as const;
 
-export default function PaymentForm({ open, preselect, cash, err, accounts = [], account }: { open: Open[]; preselect?: string; cash?: boolean; err?: string; accounts?: { code: string; name: string }[]; account?: string }) {
+export default function PaymentForm({ open, preselect, cash, err, accounts = [], account, otherAccount }: { open: Open[]; preselect?: string; cash?: boolean; err?: string; accounts?: { code: string; name: string }[]; account?: string; /** „Друго“ с избрано основание (сметка), напр. от линк в подсказка. */ otherAccount?: string }) {
   const [bankAcc, setBankAcc] = useState(account && accounts.some((a) => a.code === account) ? account : accounts[0]?.code ?? "503");
   // преводи между собствените банкови сметки
   const transfers = cash ? [] : accounts.filter((a) => a.code !== bankAcc).map((a) => ({ account: a.code, label: `Превод към „${a.name}“`, dir: "out" }));
   const opts: readonly { account: string; label: string; dir: string }[] = cash ? CASH_OTHER : [...OTHER, ...transfers];
-  const [mode, setMode] = useState<"invoice" | "other">(open.length ? "invoice" : "other");
+  const [mode, setMode] = useState<"invoice" | "other">(open.length && !(otherAccount && opts.some((o) => o.account === otherAccount)) ? "invoice" : "other");
   const [inv, setInv] = useState(open.some((o) => String(o.id) === preselect) ? preselect! : String(open[0]?.id ?? ""));
   const sel = open.find((o) => String(o.id) === inv);
   const [amount, setAmount] = useState(sel ? (sel.left / 100).toFixed(2) : "");
-  const [acc, setAcc] = useState<string>(opts[0].account);
+  const [acc, setAcc] = useState<string>(otherAccount && opts.some((o) => o.account === otherAccount) ? otherAccount : opts[0].account);
   const other = opts.find((o) => o.account === acc) ?? opts[0];
   const [dir, setDir] = useState<"in" | "out">("out");
   const direction = other.dir === "both" ? dir : other.dir;
