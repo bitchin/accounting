@@ -2,6 +2,7 @@ import "server-only";
 // Засичане наново на вече записаните банкови плащания без фактура (общо за бутона и за повторното качване).
 import { createPayment, lockedUntil, postPayment, unpost, type Tx } from "./db";
 import { matchLines, type MInvoice } from "./match-core";
+import { refreshFiscalFor } from "./fiscal-db";
 
 type Row = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_id: number | null; money_account: string; stmt_key: string | null };
 export type RematchCounts = { payments: number; linked: number; pos: number; check: number };
@@ -9,7 +10,9 @@ export type RematchCounts = { payments: number; linked: number; pos: number; che
 /** Фактурата на платформата е удържана от превода ѝ: Дт 401 / Кт 4982 (плащане без банка). */
 export async function deductPlatformInvoice(t: Tx, invoiceId: number, amount: number, date: string) {
   const i = (await t.query<{ number: string; name: string }>("select i.number, p.name from invoices i join parties p on p.id=i.party_id where i.id=$1", [invoiceId])).rows[0];
-  return createPayment(t, { date, direction: "out", amount, description: `Удържана от превода на ${i?.name ?? "платформата"} (ф-ра ${i?.number ?? invoiceId})`, invoiceId, counterAccount: null, moneyAccount: "4982" });
+  const id = await createPayment(t, { date, direction: "out", amount, description: `Удържана от превода на ${i?.name ?? "платформата"} (ф-ра ${i?.number ?? invoiceId})`, invoiceId, counterAccount: null, moneyAccount: "4982" });
+  await refreshFiscalFor(t, date);
+  return id;
 }
 
 export async function rematchCore(t: Tx, from: string, own: Set<string>): Promise<RematchCounts> {
@@ -32,6 +35,7 @@ export async function rematchCore(t: Tx, from: string, own: Set<string>): Promis
         - coalesce((select -sum(c.net+c.vat) from invoices c where c.ref_invoice_id=i.id and c.doc_type='credit' and c.annulled_at is null),0))::int "left"
     from invoices i join parties p on p.id=i.party_id
     where i.annulled_at is null and i.doc_type <> 'credit'`)).rows.filter((i) => i.left > 0);
+  const pfDates = new Set<string>();
   const res = matchLines(rows.map((r) => ({ date: r.date, direction: r.direction, amount: r.amount, counterparty: "", description: r.description })), open, own);
   for (const [k, r] of rows.entries()) {
     const m = res[k];
@@ -42,6 +46,7 @@ export async function rematchCore(t: Tx, from: string, own: Set<string>): Promis
     };
     if (m.kind === "pos") {
       await repost(null, m.account); c.pos++;
+      if (m.account === "4982") pfDates.add(r.date);
       for (const d of m.deduct ?? []) { await deductPlatformInvoice(t, d.id, d.amount, r.date); c.linked++; }
       continue;
     }
@@ -67,5 +72,7 @@ export async function rematchCore(t: Tx, from: string, own: Set<string>): Promis
     }
     if (m.kind === "invoice") c.check++;
   }
+  // отчетът от касовия апарат за месеца взема сам платеното през платформите
+  if (pfDates.size) await refreshFiscalFor(t, ...pfDates);
   return c;
 }

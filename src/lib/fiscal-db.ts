@@ -24,6 +24,13 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
     `select i.id, i.number, i.date::text, i.net, i.vat, coalesce((select sum(amount) from payments p where p.invoice_id=i.id and p.direction='in' and (p.fiscal_id is null or p.fiscal_id<>$2)),0)::int paid
      from invoices i where i.id = any($1::int[]) and i.kind='out' and i.annulled_at is null order by i.date, i.number`, [ids, id ?? 0])).rows : [];
   v = { ...v, amounts: { ...v.amounts, invoiceIds: invs.map((i) => i.id), invoicedBase: invs.reduce((s, i) => s + i.net, 0), invoicedVat: invs.reduce((s, i) => s + i.vat, 0) } };
+  if (!v.amounts.platformManual) {
+    // платено през платформите: колкото са превели в банката плюс фактурите им, удържани от преводите (само в един отчет за периода)
+    const first = (await t.query<{ id: number }>("select id from fiscal_reports where date_from<=$2 and date_to>=$1 order by id limit 1", [v.dateFrom, v.dateTo])).rows[0];
+    const auto = first && id !== first.id ? 0 : await platformTotal(t, v.dateFrom, v.dateTo);
+    const room = Math.max(0, fiscalTotals({ ...v.amounts, platform: 0 }).total - v.amounts.card);
+    v = { ...v, amounts: { ...v.amounts, platform: Math.min(auto, room) } };
+  }
   const problems2 = fiscalProblems(v.amounts, { from: v.dateFrom, to: v.dateTo });
   if (problems2.length) throw new Error(problems2[0]);
   const account = REVENUE_ACCOUNTS.some(([a]) => a === v.account) ? v.account : "704";
@@ -101,6 +108,12 @@ export async function invoicedWithReceipt(t: Pick<PGlite, "query">, from: string
  * Преизчислява отчетите от касовия апарат, чийто период съдържа датата (след промяна на издадена фактура:
  * нова, редактирана, „Без касов бон“, анулирана, сменена посока). Приключените по ДДС месеци не се пипат.
  */
+/** Парите от поръчки през платформите за периода: преводите им в банката (Кт 4982) + удържаните им фактури (Дт 401 / Кт 4982). */
+export async function platformTotal(t: Pick<PGlite, "query">, from: string, to: string): Promise<number> {
+  return (await t.query<{ s: number }>(`select coalesce(sum(amount),0)::int s from payments where date between $1 and $2 and (
+    (money_account like '50%' and direction='in' and counter_account='4982' and invoice_id is null) or (money_account='4982' and direction='out'))`, [from, to])).rows[0].s;
+}
+
 export async function refreshFiscalFor(t: Pick<PGlite, "query">, ...dates: string[]) {
   const ds = dates.filter(Boolean);
   if (!ds.length) return;

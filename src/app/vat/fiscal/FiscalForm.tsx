@@ -62,7 +62,7 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
 
       <div className="grid grid-cols-2 gap-3">
         <label className="text-sm">Платено с карта, €<input name="card" inputMode="decimal" defaultValue={show(a.card)} onChange={(e) => setA((x) => ({ ...x, card: parse(e.target.value) }))} className={cell + " mt-1"} /></label>
-        <label className="text-sm">Платено през Bolt, Glovo, Wolt, €<input name="platform" inputMode="decimal" defaultValue={show(a.platform ?? 0)} onChange={(e) => setA((x) => ({ ...x, platform: parse(e.target.value) }))} className={cell + " mt-1"} /><span className="mt-0.5 block text-xs text-slate-500">Поръчките, които клиентите са платили на платформата. Ако не знаете, оставете 0.</span></label>
+        <label className="text-sm">Платено през Bolt, Glovo, Wolt, €<input name="platform" inputMode="decimal" placeholder="сама от банката" defaultValue={a.platformManual ? show(a.platform ?? 0) : ""} onChange={(e) => setA((x) => ({ ...x, platform: parse(e.target.value), platformManual: e.target.value.trim() !== "" }))} className={cell + " mt-1"} /><span className="mt-0.5 block text-xs text-slate-500">Оставете празно: програмата събира сама преводите от платформите и удържаните им фактури за месеца{a.platform && !a.platformManual ? ` (сега ${eur(a.platform)})` : ""}. Пишете сума само ако искате да я зададете сами.</span></label>
         <label className="text-sm">Приходът е от
           <select name="account" defaultValue={v?.account ?? account ?? "704"} className={input + " mt-1"}>{REVENUE_ACCOUNTS.map(([k, l]) => <option key={k} value={k}>{l} ({k})</option>)}</select>
         </label>
@@ -97,7 +97,7 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
         <p className="font-semibold">Какво ще се запише</p>
         <ul className="mt-1 space-y-0.5 tabular-nums">
           <li>Продажби без фактура: <b>{eur(t.total)}</b>, от тях основа {eur(t.base)} и ДДС {eur(t.vat)}</li>
-          <li>Каса (501): {eur(t.cash)}{t.card ? ` · С карта, чака превод от терминала (4981): ${eur(t.card)}` : ""}{t.platform ? ` · Платено през платформите, чака превод от тях (4982): ${eur(t.platform)}` : ""}</li>
+          <li>Каса (501): {eur(t.cash)}{t.card ? ` · С карта, чака превод от терминала (4981): ${eur(t.card)}` : ""}{a.platformManual ? (t.platform ? ` · Платено през платформите, чака превод от тях (4982): ${eur(t.platform)}` : "") : " · Платеното през платформите (4982) се смята само от преводите им и се вади от касата"}</li>
           <li className="text-slate-600">Дневник за продажби, документ вид 81: кл. 11 {eur(t.base20)} / кл. 21 {eur(t.vat20)}{t.base9 ? ` · кл. 13 ${eur(t.base9)} / кл. 24 ${eur(t.vat9)}` : ""}{t.exempt ? ` · кл. 19 ${eur(t.exempt)}` : ""}</li>
         </ul>
         {problems.map((p) => <p key={p} className="mt-1 text-amber-800">{p}</p>)}

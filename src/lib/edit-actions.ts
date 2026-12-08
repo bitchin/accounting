@@ -135,7 +135,7 @@ export async function updatePayment(fd: FormData) {
   const url = `/bank/${id}`;
   let err = "";
   await pg.transaction(async (t) => {
-    const p = (await t.query<{ direction: "in" | "out"; invoice_id: number | null; counter_account: string | null; money_account: string }>("select direction, invoice_id, counter_account, money_account from payments where id=$1", [id])).rows[0];
+    const p = (await t.query<{ direction: "in" | "out"; invoice_id: number | null; counter_account: string | null; money_account: string; date: string }>("select direction, invoice_id, counter_account, money_account, date::text from payments where id=$1", [id])).rows[0];
     if (!p) { err = "Плащането не съществува."; return; }
     if (p.counter_account === "46x") { err = "Това плащане е създадено от заплатите и не се редактира тук."; return; }
     const amount = cents(fd.get("amount"));
@@ -158,6 +158,7 @@ export async function updatePayment(fd: FormData) {
     await unpost(t, "payment", id);
     await postPayment(t, id, { date, direction: p.direction, amount, description, invoiceId, counterAccount: counter, moneyAccount: p.money_account });
     await audit(t, "update", "payment", id, { date, amount, description });
+    if (p.counter_account === "4982" || counter === "4982" || p.money_account === "4982") await refreshFiscalFor(t, date, p.date);
   });
   if (err) back(url, err);
   done(`${url}?saved=1`);
@@ -169,12 +170,13 @@ export async function deletePayment(fd: FormData) {
   const id = Number(fd.get("id"));
   let cashDel = false;
   await pg.transaction(async (t) => {
-    const p = (await t.query<{ description: string; counter_account: string | null; money_account: string }>("select description, counter_account, money_account from payments where id=$1", [id])).rows[0];
+    const p = (await t.query<{ description: string; counter_account: string | null; money_account: string; date: string }>("select description, counter_account, money_account, date::text from payments where id=$1", [id])).rows[0];
     cashDel = p?.money_account === "501";
     await unpost(t, "payment", id);
     await t.query("update pay_items set payment_id=null where payment_id=$1", [id]);
     await t.query("delete from payments where id=$1", [id]);
     await audit(t, "delete", "payment", id, { description: p?.description });
+    if (p && (p.counter_account === "4982" || p.money_account === "4982")) await refreshFiscalFor(t, p.date);
     // изтрито плащане на заплати: месецът вече не е изплатен
     const mm = p && (p.counter_account === "421" || p.counter_account === "46x") ? p.description.match(/(\d{2})\.(\d{4})/) : null;
     if (mm) await t.query("update payroll_runs set paid_on=null where year=$1 and month=$2", [Number(mm[2]), Number(mm[1])]);
