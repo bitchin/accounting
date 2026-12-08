@@ -14,6 +14,8 @@ export type Suggestion = {
   /** Разпределение по няколко фактури (едно плащане за няколко фактури). */
   alloc?: { id: number; amount: number }[];
   confidence: "high" | "mid" | "low" | null;
+  /** Вече записано плащане с по-кратко основание: при запис се допълва и се засича наново. */
+  enrich?: number;
   account: string;
   reason: string;
 };
@@ -45,15 +47,27 @@ export async function openInvoices(): Promise<(OpenInvoice & { date: string })[]
 export async function suggest(lines: StatementLine[]): Promise<{ open: OpenInvoice[]; suggestions: Suggestion[] }> {
   const pg = await db();
   const open = await openInvoices();
-  const { rows: existing } = await pg.query<{ date: string; direction: string; amount: number; stmt_key: string | null }>("select date::text, direction, amount, stmt_key from payments where fiscal_id is null");
+  const { rows: existing } = await pg.query<{ id: number; date: string; direction: string; amount: number; description: string; stmt_key: string | null }>("select id, date::text, direction, amount, description, stmt_key from payments where fiscal_id is null order by id");
   const seen = new Set(existing.filter((p) => !p.stmt_key).map((p) => `${p.date}|${p.direction}|${p.amount}`));
   const seenKey = new Set(existing.map((p) => p.stmt_key).filter(Boolean));
+  // старите записи без ключ: всеки може да се допълни най-много веднъж
+  const legacy = new Map<string, { id: number; description: string }[]>();
+  for (const p of existing.filter((p) => !p.stmt_key)) { const k = `${p.date}|${p.direction}|${p.amount}`; legacy.set(k, [...(legacy.get(k) ?? []), p]); }
+  const norm = (x: string) => x.replace(/\s+/g, " ").trim();
   const learned = new Map((await pg.query<{ rule_key: string; direction: string; account: string }>("select rule_key, direction, account from bank_rules")).rows.map((r) => [`${r.rule_key}|${r.direction}`, r.account]));
   const fresh = lines.map((l) => !seenKey.has(stmtKey(l)) && !seen.has(`${l.date}|${l.direction}|${l.amount}`));
   const res = matchLines(lines.map((l, i) => (fresh[i] ? l : { ...l, amount: 0 })), open, await ownWords(pg));
 
   const suggestions = lines.map((l, i): Suggestion => {
-    if (!fresh[i]) return { dup: true, invoiceId: null, confidence: null, account: "", reason: "Вече има такова плащане. Няма да го запиша втори път." };
+    if (!fresh[i]) {
+      const label = norm([l.counterparty, l.description].filter(Boolean).join(" · "));
+      const pool = legacy.get(`${l.date}|${l.direction}|${l.amount}`) ?? [];
+      const j = pool.findIndex((p) => norm(p.description) !== label && label.length > norm(p.description).length);
+      const same = pool.findIndex((p) => norm(p.description) === label);
+      if (same >= 0) pool.splice(same, 1);
+      else if (j >= 0) { const [p] = pool.splice(j, 1); return { dup: true, enrich: p.id, invoiceId: null, confidence: null, account: "", reason: "Вече е записано, но тук основанието е по-пълно (напр. с номера на фактури). При запис ще го допълня и ще засека наново." }; }
+      return { dup: true, invoiceId: null, confidence: null, account: "", reason: "Вече има такова плащане. Няма да го запиша втори път." };
+    }
     const r = res[i];
     if (r.kind === "pos") return { dup: false, invoiceId: null, confidence: null, account: r.account, reason: r.reason };
     if (r.kind === "invoice") return { dup: false, invoiceId: r.alloc[0].id, alloc: r.alloc.length > 1 || r.alloc[0].amount !== l.amount ? r.alloc : undefined, confidence: r.confidence, account: "", reason: r.reason };

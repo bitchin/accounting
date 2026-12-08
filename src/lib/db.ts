@@ -302,7 +302,7 @@ alter table employees add column if not exists leave_carry int not null default 
 alter table employees add column if not exists leave_carry_year int;
 `;
 
-type Tx = Pick<PGlite, "query">;
+export type Tx = Pick<PGlite, "query">;
 
 export async function post(t: Tx, date: string, docType: string, docId: number | null, description: string, lines: [string, number, number][]) {
   const d = lines.reduce((s, l) => s + l[1], 0), c = lines.reduce((s, l) => s + l[2], 0);

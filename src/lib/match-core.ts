@@ -4,7 +4,7 @@ export type MLine = { date: string; direction: "in" | "out"; amount: number; cou
 export type MInvoice = { id: number; kind: "out" | "in"; number: string; party: string; date: string; left: number };
 export type Alloc = { id: number; amount: number };
 export type MResult =
-  | { kind: "invoice"; alloc: Alloc[]; confidence: "high" | "mid" | "low"; reason: string }
+  | { kind: "invoice"; alloc: Alloc[]; confidence: "high" | "mid" | "low"; reason: string; byNumber?: boolean }
   | { kind: "pos"; account: string; reason: string }
   | { kind: "none" };
 
@@ -82,9 +82,13 @@ export function matchLines(lines: MLine[], invoices: MInvoice[], own: Set<string
     const byNum = cands.filter((i) => hasNumber(text, i.number));
     if (byNum.length) {
       const sum = byNum.reduce((s, i) => s + i.left, 0);
-      if (sum === l.amount) return { kind: "invoice", alloc: take(byNum.map((i) => ({ id: i.id, amount: i.left }))), confidence: "high", reason: byNum.length > 1 ? `Номерата на ${byNum.length} фактури са в основанието и сумата съвпада.` : "Номерът на фактурата е в основанието и сумата съвпада." };
-      const i = byNum[0];
-      return { kind: "invoice", alloc: take([{ id: i.id, amount: Math.min(i.left, l.amount) }]), confidence: "mid", reason: l.amount < i.left ? "Номерът съвпада, но сумата е по-малка. Ще остане да се доплати." : "Номерът съвпада, но сумата е различна." };
+      if (sum === l.amount) return { kind: "invoice", alloc: take(byNum.map((i) => ({ id: i.id, amount: i.left }))), confidence: "high", byNumber: true, reason: byNum.length > 1 ? `Номерата на ${byNum.length} фактури са в основанието и сумата съвпада.` : "Номерът на фактурата е в основанието и сумата съвпада." };
+      // част от фактурите в основанието: разпределяме по тях, най-старите първо
+      const alloc: Alloc[] = []; let rest = l.amount;
+      for (const i of byNum) { if (rest <= 0) break; const a = Math.min(i.left, rest); alloc.push({ id: i.id, amount: a }); rest -= a; }
+      return { kind: "invoice", alloc: take(alloc), confidence: "mid", byNumber: true, reason: byNum.length > 1
+        ? `В основанието има ${byNum.length} фактури, но сумата не съвпада точно${rest > 0 ? ` (остават ${(rest / 100).toFixed(2)} € без фактура: вероятно фактура, която още не е качена)` : ""}.`
+        : rest > 0 ? `Номерът съвпада; плащането е с ${(rest / 100).toFixed(2)} € повече от фактурата (вероятно и за фактура, която още не е качена).` : "Номерът съвпада, но сумата е по-малка. Ще остане да се доплати." };
     }
     // 2) фирмата: думите от името ѝ са в реда (латиница или кирилица)
     const named = cands.filter((i) => [...iw.get(i.id)!].some((w) => w.length >= 4 && tw.has(w)));

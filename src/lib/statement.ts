@@ -112,7 +112,8 @@ export function parseCamt053(xml: string): StatementLine[] {
     const date = (get(e, ["BookgDt", "Dt"]) || get(e, ["BookgDt", "DtTm"]) || get(e, ["ValDt", "Dt"])).slice(0, 10);
     const rp = get(e, ["RltdPties"]);
     const who = credit ? "Dbtr" : "Cdtr";
-    const party = get(rp, [who, "Nm"]) || get(rp, [who, "Pty", "Nm"]);
+    // някои банки (myPOS) пишат получателя на изходящ превод като Dbtr: ако няма другата страна, взимаме тази
+    const party = get(rp, [who, "Nm"]) || get(rp, [who, "Pty", "Nm"]) || (!credit ? get(rp, ["Dbtr", "Nm"]) : "");
     const iban = get(rp, [`${who}Acct`, "Id", "IBAN"]);
     const ustrd = [...e.matchAll(/<Ustrd>([\s\S]*?)<\/Ustrd>/g)].map((u) => u[1].trim()).join(" ") || get(e, ["AddtlNtryInf"]) || get(e, ["AddtlTxInf"]);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !(amount > 0)) continue;

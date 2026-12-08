@@ -118,7 +118,8 @@ export async function approvePayroll(fd: FormData) {
 }
 
 import type { StatementLine } from "./statement";
-import { stmtKey, suggest } from "./matching";
+import { ownWords, stmtKey, suggest } from "./matching";
+import { rematchCore, type RematchCounts } from "./rematch";
 import { PAY_OTHER } from "./accounts";
 
 export async function matchStatement(lines: StatementLine[]) {
@@ -126,11 +127,12 @@ export async function matchStatement(lines: StatementLine[]) {
   return suggest(lines.slice(0, 2000));
 }
 
-export async function importStatement(items: { line: StatementLine; invoiceId: number | null; account: string | null; alloc?: { id: number; amount: number }[] }[], moneyAccount = "503") {
+export async function importStatement(items: { line: StatementLine; invoiceId: number | null; account: string | null; alloc?: { id: number; amount: number }[] }[], moneyAccount = "503", enrich: { id: number; line: StatementLine }[] = []) {
   await requireRole("accountant");
   const pg = await db();
   if (!/^50[34]\d*$/.test(moneyAccount) || !(await pg.query("select 1 from accounts where code=$1", [moneyAccount])).rows.length) throw new Error("Невалидна банкова сметка");
   let n = 0;
+  let rem: RematchCounts | null = null;
   await pg.transaction(async (t) => {
     for (const { line: l, invoiceId, account, alloc } of items) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(l.date) || !(l.amount > 0) || (l.direction !== "in" && l.direction !== "out")) throw new Error("Невалиден ред в извлечението");
@@ -159,9 +161,17 @@ export async function importStatement(items: { line: StatementLine; invoiceId: n
       }
       n++;
     }
+    // вече записани плащания с по-кратко основание: допълваме го и засичаме наново
+    let from = "";
+    for (const { id, line: l } of enrich.slice(0, 5000)) {
+      const label = [l.counterparty, l.description].filter(Boolean).join(" · ");
+      const r = await t.query("update payments set description=$2, stmt_key=$3 where id=$1 and stmt_key is null and date=$4 and amount=$5 and direction=$6 returning id", [id, label, stmtKey(l), l.date, l.amount, l.direction]);
+      if (r.rows.length && (!from || l.date < from)) from = l.date;
+    }
+    if (from) rem = await rematchCore(t, from, await ownWords(t));
   });
   revalidatePath("/", "layout");
-  return { saved: n };
+  return { saved: n, rematch: rem as RematchCounts | null };
 }
 
 import { scanUpload, type ScanResult } from "./scan";
