@@ -58,8 +58,18 @@ export async function partyDuplicates(t: Q): Promise<PRow[][]> {
 /** Слива всички повтарящи се. Връща колко записа са премахнати. */
 export async function dedupeParties(t: Q): Promise<number> {
   let n = 0;
-  for (const g of await partyDuplicates(t)) { await mergeParties(t, g[0].id, g.slice(1).map((r) => r.id)); n += g.length - 1; }
+  await t.query("create table if not exists party_merges (id serial primary key, at timestamptz default now(), keep_id int, keep_name text, dropped text[])");
+  for (const g of await partyDuplicates(t)) {
+    await mergeParties(t, g[0].id, g.slice(1).map((r) => r.id)); n += g.length - 1;
+    await t.query("insert into party_merges (keep_id, keep_name, dropped) values ($1,$2,$3)", [g[0].id, g[0].name, g.slice(1).map((r) => r.name)]);
+  }
   return n;
+}
+
+/** Обединените през последните 14 дни (за да се вижда какво е станало). */
+export async function recentMerges(t: Q): Promise<{ keep_id: number; keep_name: string; dropped: string[] }[]> {
+  if (!(await t.query("select 1 from information_schema.tables where table_schema=current_schema() and table_name='party_merges'")).rows.length) return [];
+  return (await t.query<{ keep_id: number; keep_name: string; dropped: string[] }>("select keep_id, keep_name, dropped from party_merges where at > now() - interval '14 days' order by id")).rows;
 }
 
 /** Еднократно при стартиране. */

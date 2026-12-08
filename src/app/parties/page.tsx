@@ -6,7 +6,7 @@ import { deleteParty } from "@/lib/edit-actions";
 import Notice from "@/components/Notice";
 import { listPartiesFull } from "@/lib/queries";
 import { db } from "@/lib/db";
-import { partyDuplicates } from "@/lib/parties";
+import { partyDuplicates, recentMerges } from "@/lib/parties";
 import { mergeAllDuplicates } from "@/lib/party-actions";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +14,21 @@ export const dynamic = "force-dynamic";
 export default async function Parties({ searchParams }: { searchParams: Promise<{ saved?: string; deleted?: string; q?: string; merged?: string }> }) {
   const sp = await searchParams;
   const all = await listPartiesFull();
-  const dups = await partyDuplicates(await db());
+  const pg = await db();
+  const dups = await partyDuplicates(pg);
+  const merges = await recentMerges(pg);
   const q = (sp.q ?? "").trim().toLowerCase();
   const list = q ? all.filter((p) => [p.name, p.eik, p.vat_no, p.mol, p.iban, p.phone, p.email].some((x) => (x ?? "").toLowerCase().includes(q))) : all;
   return (
     <>
       <PageHeader title="Клиенти и доставчици" subtitle="Фирмите, с които работите" action={<ButtonLink href="/parties/new"><Plus size={18} />Нова фирма</ButtonLink>} />
       <Notice ok={(sp.saved && "Запазено.") || (sp.deleted && "Фирмата е изтрита.") || (sp.merged !== undefined && `Обединени: ${sp.merged} повтарящи се записа. Документите им са при основната фирма.`)} />
+      {merges.length > 0 && (
+        <details className="mb-5 rounded-2xl bg-white p-4 text-sm ring-1 ring-slate-200">
+          <summary className="cursor-pointer font-medium">Обединени повтарящи се фирми ({merges.length})</summary>
+          <ul className="mt-2 space-y-1 text-slate-700">{merges.map((m, k) => <li key={k}><Link href={`/parties/${m.keep_id}`} className="font-medium text-sky-700 hover:underline">{m.keep_name}</Link> ← {m.dropped.map((d) => `„${d}“`).join(", ")}</li>)}</ul>
+        </details>
+      )}
       {dups.length > 0 && (
         <Card className="mb-5 border-l-4 border-amber-400 p-5">
           <p className="font-semibold">Има {dups.length} {dups.length === 1 ? "фирма, записана" : "фирми, записани"} повече от веднъж</p>
