@@ -36,6 +36,7 @@ export const NAV: NavGroup[] = [
       { href: "/bank/import", label: "Качи извлечение", text: "MT940, camt.053 или CSV; плащанията се засичат сами", icon: Upload },
       { href: "/bank/accounts", label: "Банкови сметки", text: "Няколко сметки, валутни сметки, преводи между тях", icon: Landmark },
       { href: "/cash", label: "Каса", text: "Пари в брой, ПКО, РКО и касова книга", icon: Coins, main: true },
+      { href: "/vat/fiscal", label: "Касов апарат", text: "Месечен отчет от фискалното устройство: оборот, ДДС, сторно", icon: Receipt },
       { href: "/debtors", label: "Длъжници и лихви", text: "Просрочени фактури, лихва за забава, покани за плащане", icon: AlarmClock },
       { href: "/offset", label: "Прихващане", text: "Насрещни задължения с клиент и доставчик, протокол", icon: ArrowLeftRight, acc: true },
       { href: "/fx", label: "Валути", text: "Курсове, фактури във валута, преоценка", icon: Coins, acc: true },

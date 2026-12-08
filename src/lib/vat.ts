@@ -2,6 +2,7 @@ import "server-only";
 import type { PGlite } from "@electric-sql/pglite";
 import { db } from "./db";
 import { cashInvoicesQuery } from "./vat-cash-query";
+import { fiscalTotals, type FiscalAmounts } from "./fiscal";
 
 type Q = Pick<PGlite, "query">;
 
@@ -120,6 +121,14 @@ export async function vatMonthQ(pg: Q, year: number, month: number, today: strin
     if (p.vat_rate === 9) s.c13 = p.base; else s.c11 = p.base;
     if (p.kind === "personal") s.c23 = p.vat; else if (p.vat_rate === 9) s.c24 = p.vat; else s.c21 = p.vat;
     sales.push(s);
+  }
+  // Отчети от касов апарат (вид 81): продажбите без фактура за месеца, след сторното и без фактурираното
+  const { rows: fis } = await pg.query<{ id: number; device: string; last_block: string; date_to: string; amounts: FiscalAmounts }>(
+    "select id, device, last_block, date_to::text, amounts from fiscal_reports where date_to between $1 and $2 order by date_to, id", [first, lastD]);
+  for (const f of fis) {
+    const t = fiscalTotals(f.amounts);
+    sales.push({ seq: 0, docType: "81", number: f.last_block || String(f.id), date: f.date_to, partyId: "", partyName: "Продажби през касов апарат",
+      description: `Отчет ФУ ${f.device}`.trim(), invoiceId: 2e9 + f.id, link: `/vat/fiscal/${f.id}`, ...zero, c11: t.base20, c21: t.vat20, c13: t.base9, c24: t.vat9, c19: t.exempt });
   }
   // Анулираните през месеца издадени документи: в дневника с празни суми (номерът е зает) [lgr, nap-specs.md 1.6]
   const { rows: ann } = await pg.query<Inv>(`${SEL} where i.kind='out' and i.annulled_at is not null and i.date between $1 and $2 order by i.date, i.id`, [first, lastD]);

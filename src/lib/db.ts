@@ -178,6 +178,9 @@ alter table payments add column if not exists receipt_no text;
 create table if not exists vat_protocols (id serial primary key, kind text not null check (kind in ('personal','art79')), number text not null, date date not null,
   description text not null, base int not null, vat_rate int not null default 20, vat int not null, account text not null default '609', note text, created_at timestamptz default now());
 alter table payments add column if not exists vat_year int;
+-- отчет от касов апарат (периодичен отчет на фискалното устройство за един месец): суми в евроцентове по данъчни групи
+create table if not exists fiscal_reports (id serial primary key, device text not null default '', fm text not null default '', date_from date not null, date_to date not null,
+  first_block text not null default '', last_block text not null default '', amounts jsonb not null, account text not null default '704', note text, created_at timestamptz default now());
 alter table employees add column if not exists end_date date;
 alter table employees add column if not exists end_reason text;
 alter table employees add column if not exists notified_at date;
@@ -323,6 +326,8 @@ async function analytics(t: Tx, entryId: number, docType: string, docId: number 
     const q = (await t.query<{ n: string; q: string | null; inv: number | null }>("select count(distinct l.item_id)::text n, sum(abs(l.qty))::text q, max(m.invoice_id) inv from stock_move_lines l join stock_moves m on m.id=l.move_id where l.move_id=$1", [docId])).rows[0];
     if (q?.n === "1" && q.q) await t.query("update journal_lines set qty=$2 where entry_id=$1", [entryId, q.q]);
     if (q?.inv) await t.query("update journal j set party_id=i.party_id from invoices i where j.id=$1 and i.id=$2", [entryId, q.inv]);
+  } else if (docType === "fiscal") {
+    await t.query("update journal j set doc_no=coalesce(nullif(f.last_block,''), f.id::text) from fiscal_reports f where j.id=$1 and f.id=$2", [entryId, docId]);
   } else if (docType === "vat_protocol") {
     await t.query("update journal j set doc_no=v.number from vat_protocols v where j.id=$1 and v.id=$2", [entryId, docId]);
   }

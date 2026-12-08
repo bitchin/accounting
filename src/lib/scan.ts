@@ -3,17 +3,21 @@ import "server-only";
 import { saveAttachment } from "./attachments";
 import { db } from "./db";
 import { logError } from "./errlog";
-import type { Part } from "./ocr";
+import type { Part, ScannedFiscal } from "./ocr";
+import { FISCAL_GROUPS, fiscalProblems, zeroGroups } from "./fiscal";
+import type { FiscalInput } from "./fiscal-db";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
 
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
+/** Разчетен отчет от касов апарат (вместо фактура). */
+export type FiscalScan = { ok: true; fiscal: FiscalInput; warnings: string[]; scanFile?: number };
 export type ScanResult =
   | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number; continuation: boolean }
   | { ok: false; code: string; message: string };
 
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
-export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part): Promise<ScanResult> {
+export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part): Promise<ScanResult | FiscalScan> {
   if (!(f instanceof File) || !f.size) return { ok: false, code: "nofile", message: "Изберете снимка или PDF." };
   const okTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
   if (!okTypes.includes(f.type)) return { ok: false, code: "type", message: "Поддържам снимки (JPG, PNG) и PDF." };
@@ -28,6 +32,7 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
     logError("ocr", e);
     return { ok: false, code: "failed", message: "Нещо се обърка. Опитайте пак." };
   }
+  if (r.doc_kind === "fiscal_report") return fiscalScan(r.fiscal, r.notes, f, bytes, by);
   const warnings: string[] = [];
   const kind = r.direction === "sale" ? "out" : "in";
   // основната валута е еврото; всяка друга (вкл. лев по фиксирания курс) се води като чужда валута по курса към датата
@@ -71,3 +76,22 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   };
 }
 
+
+async function fiscalScan(x: ScannedFiscal, notes: string, f: File, bytes: Buffer, by: string): Promise<FiscalScan> {
+  const c = (n: number) => Math.round((Number(n) || 0) * 100);
+  const g = (o: ScannedFiscal["turnover"]) => { const r = zeroGroups(); for (const k of FISCAL_GROUPS) r[k.key] = c(o?.[k.key] ?? 0); return r; };
+  const amounts = { turnover: g(x.turnover), vat: g(x.vat), sTurnover: g(x.storno_turnover), sVat: g(x.storno_vat), invoicedBase: 0, invoicedVat: 0, card: c(x.card) };
+  amounts.vat.a = 0; amounts.sVat.a = 0;
+  const pg = await db();
+  // сметката за прихода: както при последния въведен отчет
+  let account = "704";
+  try { account = (await pg.query<{ account: string }>("select account from fiscal_reports order by id desc limit 1")).rows[0]?.account ?? "704"; } catch { /* още няма таблица */ }
+  const fiscal: FiscalInput = { device: x.device.trim().toUpperCase(), fm: x.fm.trim(), dateFrom: isDate(x.date_from) ? x.date_from : "", dateTo: isDate(x.date_to) ? x.date_to : "",
+    firstBlock: x.first_block.trim(), lastBlock: x.last_block.trim(), amounts, account, note: "" };
+  const warnings = fiscalProblems(amounts, { from: fiscal.dateFrom, to: fiscal.dateTo });
+  if (fiscal.dateFrom && fiscal.dateFrom.slice(8) !== "01") warnings.push(`Периодът започва на ${fiscal.dateFrom.split("-").reverse().join(".")}, а не от 1-во число. Ако началото на отчета е отрязано на снимката, поправете датата; сумите отдолу са за целия период на отчета.`);
+  if (notes.trim()) warnings.push(notes.trim());
+  let scanFile: number | undefined;
+  try { scanFile = await saveAttachment(pg, "invoice", 0, { name: f.name || "otchet.pdf", type: f.type, bytes }, by); } catch (e) { logError("scan:attach", e); }
+  return { ok: true, fiscal, warnings, scanFile };
+}

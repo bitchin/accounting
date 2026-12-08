@@ -1,8 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Check, FileStack, FileUp, Inbox, Loader2, Pencil, RotateCcw, SkipForward, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Receipt, ArrowDownLeft, ArrowUpRight, Check, FileStack, FileUp, Inbox, Loader2, Pencil, RotateCcw, SkipForward, Sparkles, X } from "lucide-react";
 import type { ScanResult } from "@/lib/actions";
+import type { FiscalScan } from "@/lib/scan";
+import { quickSaveFiscal } from "@/lib/fiscal-actions";
+import { fiscalTotals } from "@/lib/fiscal";
 import { quickSaveInvoice, sendToAccountant } from "@/lib/simple-actions";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
@@ -10,11 +13,13 @@ import { groupPages, makePool, pagesLabel, pdfPageCount, pdfPages } from "@/lib/
 import DateInput from "@/components/DateInput";
 
 type Ok = Extract<ScanResult, { ok: true }>;
+type Res = ScanResult | FiscalScan;
+const isFiscal = (r: Res): r is FiscalScan => r.ok && "fiscal" in r;
 type Status = "queued" | "reading" | "ready" | "saving" | "saved" | "inbox" | "error" | "skipped";
 type Item = {
   key: string; name: string; status: Status;
   batch?: string; pages?: number[]; // при многостраничен PDF: кой файл и кои страници
-  scan?: Ok; kind?: "out" | "in"; msg?: string; code?: string; id?: number; number?: string; editing?: boolean;
+  scan?: Ok; fiscal?: FiscalScan; kind?: "out" | "in"; msg?: string; code?: string; id?: number; number?: string; editing?: boolean;
 };
 type Batch = { key: string; name: string; pages: number; done: number; merging: boolean };
 type Src = { blob: Blob; name: string; page?: number; pages?: number; batch?: string };
@@ -35,13 +40,13 @@ async function shrink(f: File): Promise<File> {
 }
 
 /** Разчитане през обикновена заявка: така няколко страници се четат едновременно. */
-async function readOne(s: Src): Promise<ScanResult> {
+async function readOne(s: Src): Promise<Res> {
   const fd = new FormData();
   fd.append("file", new File([s.blob], s.name, { type: s.blob.type }));
   if (s.page && s.pages) { fd.append("page", String(s.page)); fd.append("pages", String(s.pages)); }
   try {
     const res = await fetch("/invoices/scan/read", { method: "POST", body: fd });
-    const j = (await res.json().catch(() => null)) as ScanResult | null;
+    const j = (await res.json().catch(() => null)) as Res | null;
     if (j) return j;
     return { ok: false, code: "failed", message: res.status === 413 ? "Файлът е твърде голям." : res.redirected ? "Изтекла е сесията. Влезте отново." : `Сървърът върна грешка (${res.status}).` };
   } catch { return { ok: false, code: "failed", message: "Връзката прекъсна. Опитайте пак." }; }
@@ -59,15 +64,16 @@ export default function Uploader() {
   const [hint, setHint] = useState<"auto" | "out" | "in">("auto");
   const pool = useRef(makePool(LIMIT));
   const srcs = useRef(new Map<string, Src>()); // какво е изпратено за всеки ред (за „Опитай пак“ и „Към счетоводителя“)
-  const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, ScanResult> }>());
+  const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, Res> }>());
   const hintRef = useRef(hint); hintRef.current = hint;
   const upd = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const updB = (key: string, p: (b: Batch) => Partial<Batch>) => setBatches((bs) => bs.map((b) => (b.key === key ? { ...b, ...p(b) } : b)));
   const newKey = () => `${Date.now()}-${Math.random()}`;
 
-  const apply = (key: string, r: ScanResult, single: boolean) => {
+  const apply = (key: string, r: Res, single: boolean) => {
     const h = hintRef.current;
-    if (r.ok) upd(key, { status: "ready", scan: r, kind: h === "auto" ? r.kind : h, msg: undefined, code: undefined });
+    if (isFiscal(r)) upd(key, { status: "ready", fiscal: r, scan: undefined, kind: undefined, msg: undefined, code: undefined });
+    else if (r.ok) upd(key, { status: "ready", scan: r, kind: h === "auto" ? r.kind : h, msg: undefined, code: undefined });
     else if (r.code === "notinvoice" && !single) upd(key, { status: "skipped", msg: r.message, code: r.code });
     else upd(key, { status: "error", msg: r.message, code: r.code });
   };
@@ -115,7 +121,7 @@ export default function Uploader() {
         const key = `${batch}-${p}`;
         pool.current(async () => {
           upd(key, { status: "reading" });
-          let r: ScanResult;
+          let r: Res;
           try {
             const blob = await pdfPages(bytes.slice(0), [p]);
             const s: Src = { blob, name: `${base(f.name)}-str${p}.pdf`, page: p, pages: n, batch };
@@ -143,16 +149,17 @@ export default function Uploader() {
       setBatches((bs) => bs.filter((b) => b.key !== batch));
       return;
     }
-    const groups = groupPages([...rec.reads.entries()].map(([page, r]) => ({
-      page, ok: r.ok, continuation: r.ok && r.continuation, number: r.ok ? r.prefill.number : "", party: r.ok ? r.prefill.eik || r.prefill.partyName : "",
-    }))).filter((g) => g.length > 1);
+    // отчет от касов апарат на няколко страници: страниците от същото устройство вървят заедно
+    const groups = groupPages([...rec.reads.entries()].map(([page, r]) => isFiscal(r)
+      ? { page, ok: true, number: `ФУ ${r.fiscal.device || "?"}`, party: "" }
+      : { page, ok: r.ok, continuation: r.ok && r.continuation, number: r.ok ? r.prefill.number : "", party: r.ok ? r.prefill.eik || r.prefill.partyName : "" })).filter((g) => g.length > 1);
     if (!groups.length) return;
     updB(batch, () => ({ merging: true }));
     await Promise.all(groups.map(async (g) => {
       const key = `${batch}-${g[0]}`;
       const rest = new Set(g.slice(1).map((p) => `${batch}-${p}`));
       setItems((xs) => xs.filter((x) => !rest.has(x.key)).map((x) => (x.key === key ? { ...x, status: "reading", pages: g } : x)));
-      let r: ScanResult;
+      let r: Res;
       try {
         const blob = await pdfPages(rec.bytes.slice(0), g);
         const s: Src = { blob, name: `${base(rec.file.name)}-${pagesLabel(g).replace(/\D+/g, "-").replace(/^-|-$/g, "")}.pdf`, batch };
@@ -160,7 +167,7 @@ export default function Uploader() {
         r = await readOne(s);
       } catch { r = { ok: false, code: "failed", message: "Страниците не можаха да бъдат събрани." }; }
       const first = rec.reads.get(g[0])!;
-      if (!r.ok && first.ok) r = { ...first, warnings: [`Фактурата е на ${g.length} страници, но не успях да я прочета цяла (${r.message}). Данните са от първата страница: проверете сумите.`, ...first.warnings] };
+      if (!r.ok && first.ok) r = { ...first, warnings: [`Документът е на ${g.length} страници, но не успях да я прочета цяла (${r.message}). Данните са от първата страница: проверете сумите.`, ...first.warnings] };
       apply(key, r, false);
     }));
     updB(batch, () => ({ merging: false }));
@@ -182,6 +189,12 @@ export default function Uploader() {
   }
 
   async function save(it: Item) {
+    if (it.fiscal) {
+      upd(it.key, { status: "saving", editing: false });
+      const r = await quickSaveFiscal(it.fiscal.fiscal, it.fiscal.scanFile).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
+      upd(it.key, r.ok ? { status: "saved", id: r.id } : { status: "ready", msg: r.err });
+      return;
+    }
     if (!it.scan || !it.kind) return;
     upd(it.key, { status: "saving", editing: false });
     const r = await quickSaveInvoice({ kind: it.kind, prefill: it.scan.prefill, scanFile: it.scan.scanFile }).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
@@ -195,6 +208,16 @@ export default function Uploader() {
     if ("partyName" in p || "eik" in p) prefill.partyId = ""; // при запис фирмата се търси по ЕИК, иначе се създава
     const total = Math.round(eur(prefill.price) * (1 + (parseFloat(prefill.rate) || 0) / 100));
     upd(it.key, { scan: { ...it.scan, prefill, total }, msg: undefined });
+  }
+
+  /** Промяна на разчетения отчет от касов апарат. */
+  function editFiscal(it: Item, p: Partial<FiscalScan["fiscal"]>, card?: number) {
+    if (!it.fiscal) return;
+    const f = { ...it.fiscal.fiscal, ...p };
+    if (card !== undefined) f.amounts = { ...f.amounts, card };
+    // предупреждението за началото на периода вече не важи, ако датата е поправена
+    const warnings = "dateFrom" in p ? it.fiscal.warnings.filter((w) => !w.startsWith("Периодът започва")) : it.fiscal.warnings;
+    upd(it.key, { fiscal: { ...it.fiscal, fiscal: f, warnings }, msg: undefined });
   }
 
   const remove = (key: string) => setItems((xs) => xs.filter((x) => x.key !== key));
@@ -223,7 +246,7 @@ export default function Uploader() {
         <div className="mt-4 space-y-2">
           {batches.map((b) => {
             const mine = items.filter((i) => i.batch === b.key);
-            const found = mine.filter((i) => i.scan || i.status === "saved").length;
+            const found = mine.filter((i) => i.scan || i.fiscal || i.status === "saved").length;
             const skipped = mine.filter((i) => i.status === "skipped").length;
             const failed = mine.filter((i) => i.status === "error").length;
             const reading = b.done < b.pages;
@@ -237,7 +260,7 @@ export default function Uploader() {
                 </div>
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${Math.round((b.done / b.pages) * 100)}%` }} /></div>
                 <p className="mt-1.5 text-sm text-slate-700">
-                  {reading ? `Прочетени ${b.done} от ${b.pages} страници (по ${LIMIT} едновременно)…` : b.merging ? "Събирам фактурите, които са на няколко страници…" : `${b.pages} страници: намерени ${found} ${found === 1 ? "фактура" : "фактури"}`}
+                  {reading ? `Прочетени ${b.done} от ${b.pages} страници (по ${LIMIT} едновременно)…` : b.merging ? "Събирам фактурите, които са на няколко страници…" : `${b.pages} страници: намерени ${found} ${found === 1 ? "документ" : "документа"}`}
                   {!reading && skipped > 0 && ` · ${skipped} без фактура`}
                   {failed > 0 && <span className="text-rose-700"> · {failed} с грешка</span>}
                 </p>
@@ -259,11 +282,19 @@ export default function Uploader() {
             return (
               <div key={it.key} className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
                 <div className="flex items-start gap-3">
-                  <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + (it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500")}>
-                    {it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />}
+                  <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + (it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500")}>
+                    {it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    {p ? (
+                    {it.fiscal ? (() => {
+                      const f = it.fiscal.fiscal, t = fiscalTotals(f.amounts), d = (x: string) => (x ? x.split("-").reverse().join(".") : "?");
+                      return (
+                        <>
+                          <p className="truncate font-medium">{where}Отчет от касов апарат {f.device && <span className="text-slate-500">· ФУ {f.device}</span>}</p>
+                          <p className="text-sm text-slate-600">{d(f.dateFrom)} – {d(f.dateTo)} · {money(t.total)} с ДДС (ДДС {money(t.vat)}){f.firstBlock && ` · блокове ${f.firstBlock}–${f.lastBlock}`}</p>
+                        </>
+                      );
+                    })() : p ? (
                       <>
                         <p className="truncate font-medium">{where}{p.partyName || "Неразпозната фирма"} {p.number && <span className="text-slate-500">· № {p.number}</span>}</p>
                         <p className="text-sm text-slate-600">{p.date ? p.date.split("-").reverse().join(".") : "без дата"} · {it.scan?.currency && it.scan.currency !== "EUR" ? fmtCur(it.scan.total || net, it.scan.currency) : it.scan?.total ? money(it.scan.total) : money(net)} {it.scan?.total ? "общо" : "без ДДС"}</p>
@@ -274,7 +305,18 @@ export default function Uploader() {
                     {it.status === "skipped" && <p className="text-sm text-slate-500">{it.msg} Нищо не се записва.</p>}
                     {it.status === "inbox" && <p className="text-sm text-slate-600">{it.msg}</p>}
                     {it.status === "error" && <p className="text-sm text-rose-700">{it.msg}</p>}
-                    {it.status === "saved" && <p className="text-sm text-emerald-700">Записана и осчетоводена. <Link href={`/invoices/${it.id}`} className="font-medium underline">Фактура {it.number}</Link>{it.kind === "in" ? " · следва: платете я до падежа." : " · следва: проследете плащането от клиента."}</p>}
+                    {it.status === "saved" && it.fiscal && <p className="text-sm text-emerald-700">Записан и осчетоводен: продажбите са в касата и в дневника за продажби. <Link href={`/vat/fiscal/${it.id}`} className="font-medium underline">Отвори отчета</Link></p>}
+                    {it.status === "ready" && it.fiscal?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
+                    {it.status === "ready" && it.editing && it.fiscal && (
+                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-3">
+                        <label className="text-xs text-slate-600">От дата<DateInput value={it.fiscal.fiscal.dateFrom} onChange={(e) => editFiscal(it, { dateFrom: e.target.value })} className={field + " mt-0.5"} /></label>
+                        <label className="text-xs text-slate-600">До дата<DateInput value={it.fiscal.fiscal.dateTo} onChange={(e) => editFiscal(it, { dateTo: e.target.value })} className={field + " mt-0.5"} /></label>
+                        <label className="text-xs text-slate-600">ФУ №<input value={it.fiscal.fiscal.device} onChange={(e) => editFiscal(it, { device: e.target.value.toUpperCase() })} className={field + " mt-0.5 font-mono"} /></label>
+                        <label className="text-xs text-slate-600">Платено с карта (€)<input defaultValue={it.fiscal.fiscal.amounts.card ? (it.fiscal.fiscal.amounts.card / 100).toFixed(2) : ""} inputMode="decimal" onChange={(e) => editFiscal(it, {}, eur(e.target.value))} className={field + " mt-0.5 text-right"} /></label>
+                        <p className="col-span-2 self-end text-xs text-slate-500">Сумите по групи, сторното и продажбите по фактури се променят след записа, в <b>ДДС → Отчети от касов апарат</b>.</p>
+                      </div>
+                    )}
+                    {it.status === "saved" && !it.fiscal && <p className="text-sm text-emerald-700">Записана и осчетоводена. <Link href={`/invoices/${it.id}`} className="font-medium underline">Фактура {it.number}</Link>{it.kind === "in" ? " · следва: платете я до падежа." : " · следва: проследете плащането от клиента."}</p>}
                     {it.status === "ready" && it.msg && <p className="text-sm text-rose-700">{it.msg}</p>}
                     {it.status === "ready" && it.scan?.continuation && !(it.pages && it.pages.length > 1) && <p className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />Изглежда продължение на предишна страница. Ако е част от друга фактура, махнете този ред.</p>}
                     {it.status === "ready" && it.scan?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
@@ -292,9 +334,9 @@ export default function Uploader() {
                   </div>
                   {it.status === "ready" && (
                     <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
-                      <select aria-label="Вид" value={it.kind} onChange={(e) => upd(it.key, { kind: e.target.value as "out" | "in" })} className="h-9 rounded-lg bg-white px-2 text-xs ring-1 ring-slate-200">
+                      {!it.fiscal && <select aria-label="Вид" value={it.kind} onChange={(e) => upd(it.key, { kind: e.target.value as "out" | "in" })} className="h-9 rounded-lg bg-white px-2 text-xs ring-1 ring-slate-200">
                         <option value="out">Продажба</option><option value="in">Покупка</option>
-                      </select>
+                      </select>}
                       <button type="button" onClick={() => save(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"><Check size={14} />Запиши</button>
                       <button type="button" aria-label="Промени" title="Промени" onClick={() => upd(it.key, { editing: !it.editing })} className={"grid h-9 w-9 place-items-center rounded-lg ring-1 ring-slate-200 hover:text-slate-700 " + (it.editing ? "bg-sky-50 text-sky-700" : "text-slate-400")}><Pencil size={14} /></button>
                       <button type="button" aria-label="Махни" title="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>

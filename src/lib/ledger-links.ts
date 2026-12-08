@@ -11,6 +11,7 @@ export function sourceHref(docType: string, docId: number | null, entryId: numbe
     case "opening": return "/ledger/opening";
     case "trip": return `/payroll/trips/${docId}`;
     case "vat_protocol": return `/vat/protocols/${docId}`;
+    case "fiscal": return `/vat/fiscal/${docId}`;
     default: return `/ledger/entry/${entryId}`;
   }
 }

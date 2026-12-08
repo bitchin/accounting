@@ -8,7 +8,7 @@ import { activeCompanyId, dataDir, listCompanies } from "./db";
 
 type Q = PGlite | Transaction;
 
-export const ENTITIES = { invoice: "Фактура", payment: "Плащане", entry: "Счетоводен запис", asset: "Актив", employee: "Служител" } as const;
+export const ENTITIES = { invoice: "Фактура", payment: "Плащане", entry: "Счетоводен запис", asset: "Актив", employee: "Служител", fiscal: "Отчет от касов апарат" } as const;
 export type Entity = keyof typeof ENTITIES;
 export const isEntity = (s: string): s is Entity => s in ENTITIES;
 export const MAX_ATTACHMENT = 15 * 1024 * 1024;

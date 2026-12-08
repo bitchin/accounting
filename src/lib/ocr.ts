@@ -5,7 +5,25 @@ import { z } from "zod";
 import { aiConfig, keyFor } from "./ai/config";
 import { openaiChat, OpenAiError } from "./ai/openai";
 
+const Groups = z.object({ a: z.number(), b: z.number(), v: z.number(), g: z.number() }).describe("суми по данъчни групи А, Б, В, Г, с точка за десетичен знак; 0 ако групата липсва");
+const FiscalSchema = z.object({
+  device: z.string().describe("индивидуален номер на фискалното устройство (ФУ), напр. BN025136, или празно"),
+  fm: z.string().describe("номер на фискалната памет (ФП), обикновено 8 цифри до номера на ФУ, или празно"),
+  date_from: z.string().describe("начало на периода на отчета, YYYY-MM-DD. Ако заглавието липсва (отрязано), датата на първия видим дневен отчет (блок)"),
+  date_to: z.string().describe("край на периода на отчета, YYYY-MM-DD; ако липсва, датата на последния видим дневен отчет"),
+  first_block: z.string().describe("номер на първия видим дневен отчет (Блок), напр. 0378"),
+  last_block: z.string().describe("номер на последния дневен отчет (Блок)"),
+  turnover: Groups.describe("СУМА ОБОРОТ по групи (Оборот*А, *Б, *В, *Г), с ДДС"),
+  vat: Groups.describe("ДДС по групи (ДДС*А … ДДС*Г)"),
+  storno_turnover: Groups.describe("СУМА СТОРНО ОБОРОТ по групи"),
+  storno_vat: Groups.describe("сторно ДДС по групи"),
+  card: z.number().describe("платено с карта (дебитна/кредитна) за периода, ако е отпечатано; иначе 0"),
+});
+export type ScannedFiscal = z.infer<typeof FiscalSchema>;
+
 const InvoiceSchema = z.object({
+  doc_kind: z.enum(["invoice", "fiscal_report", "other"]).describe("invoice: фактура или известие; fiscal_report: отчет от касов апарат (дневен Z-отчет или периодичен отчет на фискално устройство, с Оборот*А/Б и ДДС по групи); other: нещо друго"),
+  fiscal: FiscalSchema.describe("само при fiscal_report; иначе празни текстове и нули"),
   is_invoice: z.boolean().describe("true, ако документът е фактура или кредитно/дебитно известие"),
   direction: z.enum(["purchase", "sale"]).describe("purchase: нашата фирма е получател (купувач); sale: нашата фирма е доставчик (продавач)"),
   counterparty_name: z.string().describe("името на другата фирма (не нашата)"),
@@ -33,6 +51,7 @@ const prompt = (company: { name: string; eik: string }) => `Ти разчита�
 Левът (BGN) вече е чужда валута с фиксиран курс 1,95583 лв. за 1 €; среща се в стари фактури (преди 2026 г.) и като допълнителна информация.
 Ако на фактурата сумите са посочени и в евро, и в левове, валутата е EUR и взимаш сумите в евро. Ако са само в левове, валутата е BGN.
 Ако фактурата е издадена от ${company.name}, това е продажба (sale); иначе е покупка (purchase).
+Ако документът е отчет от касов апарат (фискално устройство), doc_kind=fiscal_report, is_invoice=false и попълни само fiscal; полетата за фактура остави празни или 0.
 Ако поле липсва или не се чете, остави празен текст или 0 и го спомени в notes. Не измисляй стойности.`;
 
 export class OcrError extends Error {
@@ -49,6 +68,7 @@ export async function readInvoice(bytes: Buffer, mime: string, company: { name: 
   const key = keyFor(cfg, cfg.ocr);
   if (!key) throw new OcrError("nokey", cfg.ocr === "openai" ? "Липсва ключ за OpenAI (Данни за фирмата → Изкуствен интелект)." : "Липсва ключ за Claude (Данни за фирмата → Изкуствен интелект).");
   const out = cfg.ocr === "openai" ? await readOpenAi(key, cfg.openaiModel, bytes, mime, company, ask(part)) : await readClaude(key, cfg.anthropicModel, bytes, mime, company, ask(part));
+  if (out.doc_kind === "fiscal_report") return out;
   if (!out.is_invoice && !out.continuation) throw new OcrError("notinvoice", part && part.pages > 1 ? "На тази страница няма фактура." : "Това не прилича на фактура.");
   return out;
 }
