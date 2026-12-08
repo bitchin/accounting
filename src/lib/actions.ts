@@ -158,7 +158,7 @@ export type { ScanResult } from "./scan";
 
 export async function scanInvoice(fd: FormData): Promise<ScanResult> {
   const who = await requireRole("accountant");
-  const r = await scanUpload(fd.get("file"), who.user.name || who.user.username);
+  const r = await scanUpload(fd.get("file"), who.user.name || who.user.username, undefined, fd.getAll("image"));
   if (r.ok && "fiscal" in r) return { ok: false, code: "fiscal", message: "Това е отчет от касов апарат, а не фактура. Качете го в „Моят месец“ → „Документи за месеца“ или го въведете в ДДС → „Отчети от касов апарат“." };
   return r;
 }

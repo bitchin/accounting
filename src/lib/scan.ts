@@ -3,7 +3,7 @@ import "server-only";
 import { saveAttachment } from "./attachments";
 import { db } from "./db";
 import { logError } from "./errlog";
-import type { Part, ScannedFiscal } from "./ocr";
+import type { PageImage, Part, ScannedFiscal } from "./ocr";
 import { FISCAL_GROUPS, fiscalProblems, zeroGroups } from "./fiscal";
 import type { FiscalInput } from "./fiscal-db";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
@@ -17,7 +17,23 @@ export type ScanResult =
   | { ok: false; code: string; message: string };
 
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
-export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part): Promise<ScanResult | FiscalScan> {
+const MAX_IMAGES = 8, MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+
+/** Картините на страниците от сканиран PDF (полета „image“), ако браузърът ги е изпратил. */
+async function pageImages(images: FormDataEntryValue[]): Promise<PageImage[]> {
+  const out: PageImage[] = [];
+  for (const x of images.slice(0, MAX_IMAGES)) {
+    if (!(x instanceof File) || !x.size || x.size > MAX_IMAGE_BYTES || (x.type !== "image/jpeg" && x.type !== "image/png")) continue;
+    out.push({ bytes: Buffer.from(await x.arrayBuffer()), mime: x.type });
+  }
+  return out;
+}
+
+/**
+ * Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия.
+ * `images`: картини на страниците на сканиран PDF; ако ги има, се четат те, а PDF-ът се пази като прикачен файл.
+ */
+export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part, images: FormDataEntryValue[] = []): Promise<ScanResult | FiscalScan> {
   if (!(f instanceof File) || !f.size) return { ok: false, code: "nofile", message: "Изберете снимка или PDF." };
   const okTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
   if (!okTypes.includes(f.type)) return { ok: false, code: "type", message: "Поддържам снимки (JPG, PNG) и PDF." };
@@ -26,7 +42,8 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   catch (e) { logError("ocr:import", e); return { ok: false, code: "failed", message: "Липсва пакет за разпознаване. Спрете програмата и пуснете „npm install“." }; }
   let r;
   const bytes = Buffer.from(await f.arrayBuffer());
-  try { r = await ocr.readInvoice(bytes, f.type, await (await import("./queries")).getCompany(), part); }
+  const pics = f.type === "application/pdf" ? await pageImages(images) : [];
+  try { r = await ocr.readInvoice(bytes, f.type, await (await import("./queries")).getCompany(), part, pics); }
   catch (e) {
     if (e instanceof ocr.OcrError) { if (e.code === "failed") logError("ocr", e); return { ok: false, code: e.code, message: e.message }; }
     logError("ocr", e);

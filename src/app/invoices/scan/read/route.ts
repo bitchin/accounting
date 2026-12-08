@@ -14,6 +14,6 @@ export async function POST(req: Request) {
   let fd: FormData;
   try { fd = await req.formData(); } catch { return NextResponse.json({ ok: false, code: "nofile", message: "Файлът не пристигна. Опитайте пак." }, { status: 400 }); }
   const page = Number(fd.get("page")) || 0, pages = Number(fd.get("pages")) || 0;
-  const r = await scanUpload(fd.get("file"), by, page && pages ? { page, pages } : undefined);
+  const r = await scanUpload(fd.get("file"), by, page && pages ? { page, pages } : undefined, fd.getAll("image"));
   return NextResponse.json(r);
 }

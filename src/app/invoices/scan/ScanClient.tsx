@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, Camera, FileUp, KeyRound, Loader2, Sparkles }
 import { Card, Explain } from "@/components/ui";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
+import { scanImages } from "@/lib/pdf-thumb";
 import { scanInvoice, type ScanResult } from "@/lib/actions";
 import InvoiceForm from "../new/InvoiceForm";
 
@@ -35,6 +36,7 @@ export default function ScanClient({ parties, vatRegistered = true }: { parties:
     start(async () => {
       const fd = new FormData();
       fd.append("file", await shrink(f));
+      if (f.type === "application/pdf") (await scanImages(f).catch(() => [])).forEach((b, i) => fd.append("image", new File([b], `str${i + 1}.jpg`, { type: "image/jpeg" })));
       try { setRes(await scanInvoice(fd)); }
       catch { setRes({ ok: false, code: "failed", message: "Файлът е твърде голям или връзката прекъсна." }); }
     });

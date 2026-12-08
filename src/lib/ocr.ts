@@ -59,26 +59,35 @@ export class OcrError extends Error {
 }
 
 export type Part = { page: number; pages: number };
+/** Картина на страница, извадена от сканиран PDF в браузъра: моделите я четат много по-добре от самия PDF. */
+export type PageImage = { bytes: Buffer; mime: "image/jpeg" | "image/png" };
 const ask = (part?: Part) => part && part.pages > 1
   ? `Това е страница ${part.page} от ${part.pages} от PDF файл, в който може да има няколко фактури. Разчети фактурата на тази страница. Ако страницата само продължава фактура от предишната страница, отбележи continuation=true и попълни каквото се вижда. Ако на страницата няма фактура (празна, общи условия, опис), is_invoice=false.`
   : "Разчети тази фактура.";
 
-export async function readInvoice(bytes: Buffer, mime: string, company: { name: string; eik: string }, part?: Part): Promise<ScannedInvoice> {
+export async function readInvoice(bytes: Buffer, mime: string, company: { name: string; eik: string }, part?: Part, images: PageImage[] = []): Promise<ScannedInvoice> {
   const cfg = aiConfig();
   const key = keyFor(cfg, cfg.ocr);
   if (!key) throw new OcrError("nokey", cfg.ocr === "openai" ? "Липсва ключ за OpenAI (Данни за фирмата → Изкуствен интелект)." : "Липсва ключ за Claude (Данни за фирмата → Изкуствен интелект).");
-  const out = cfg.ocr === "openai" ? await readOpenAi(key, cfg.openaiModel, bytes, mime, company, ask(part)) : await readClaude(key, cfg.anthropicModel, bytes, mime, company, ask(part));
+  // сканиран PDF: вместо файла се пращат картините на страниците (в пълна резолюция), иначе самият файл
+  const files: PageImage[] | [{ bytes: Buffer; mime: string }] = images.length ? images : [{ bytes, mime }];
+  const text = ask(part) + (images.length > 1 ? ` Документът е на ${images.length} страници, приложени по ред.` : "");
+  const out = cfg.ocr === "openai" ? await readOpenAi(key, cfg.openaiModel, files, company, text) : await readClaude(key, cfg.anthropicModel, files, company, text);
   if (out.doc_kind === "fiscal_report") return out;
   if (!out.is_invoice && !out.continuation) throw new OcrError("notinvoice", part && part.pages > 1 ? "На тази страница няма фактура." : "Това не прилича на фактура.");
   return out;
 }
 
-async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }, text: string): Promise<ScannedInvoice> {
+type InFile = { bytes: Buffer; mime: string };
+
+async function readClaude(apiKey: string, model: string, files: InFile[], company: { name: string; eik: string }, text: string): Promise<ScannedInvoice> {
   const client = new Anthropic({ apiKey });
-  const data = bytes.toString("base64");
-  const file: Anthropic.Beta.BetaContentBlockParam = mime === "application/pdf"
-    ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
-    : { type: "image", source: { type: "base64", media_type: mime as "image/jpeg" | "image/png" | "image/webp" | "image/gif", data } };
+  const blocks: Anthropic.Beta.BetaContentBlockParam[] = files.map(({ bytes, mime }) => {
+    const data = bytes.toString("base64");
+    return mime === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
+      : { type: "image", source: { type: "base64", media_type: mime as "image/jpeg" | "image/png" | "image/webp" | "image/gif", data } };
+  });
   let res;
   try {
     res = await client.beta.messages.parse({
@@ -88,7 +97,7 @@ async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: st
       fallbacks: "default",
       output_config: { effort: "low", format: betaZodOutputFormat(InvoiceSchema) },
       system: prompt(company),
-      messages: [{ role: "user", content: [file, { type: "text", text }] }],
+      messages: [{ role: "user", content: [...blocks, { type: "text", text }] }],
     });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new OcrError("nokey", "Ключът за Claude не е валиден.");
@@ -102,16 +111,18 @@ async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: st
   return out;
 }
 
-async function readOpenAi(key: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }, text: string): Promise<ScannedInvoice> {
-  const data = `data:${mime};base64,${bytes.toString("base64")}`;
-  const part = mime === "application/pdf" ? { type: "file", file: { filename: "faktura.pdf", file_data: data } } : { type: "image_url", image_url: { url: data, detail: "high" } };
+async function readOpenAi(key: string, model: string, files: InFile[], company: { name: string; eik: string }, text: string): Promise<ScannedInvoice> {
+  const parts = files.map(({ bytes, mime }) => {
+    const data = `data:${mime};base64,${bytes.toString("base64")}`;
+    return mime === "application/pdf" ? { type: "file", file: { filename: "faktura.pdf", file_data: data } } : { type: "image_url", image_url: { url: data, detail: "high" } };
+  });
   const schema = z.toJSONSchema(InvoiceSchema) as Record<string, unknown>;
   delete schema.$schema;
   let c;
   try {
     c = await openaiChat(key, {
       model,
-      messages: [{ role: "system", content: prompt(company) }, { role: "user", content: [part, { type: "text", text }] }],
+      messages: [{ role: "system", content: prompt(company) }, { role: "user", content: [...parts, { type: "text", text }] }],
       response_format: { type: "json_schema", json_schema: { name: "invoice", strict: true, schema } },
     });
   } catch (e) {

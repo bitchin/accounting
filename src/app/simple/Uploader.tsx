@@ -10,7 +10,7 @@ import { quickSaveInvoice, sendToAccountant } from "@/lib/simple-actions";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
 import { groupPages, makePool, pagesLabel, pdfPageCount, pdfPages } from "@/lib/pdf-pages";
-import { pageImage } from "@/lib/pdf-thumb";
+import { pageImage, scanImages } from "@/lib/pdf-thumb";
 import DateInput from "@/components/DateInput";
 
 type Ok = Extract<ScanResult, { ok: true }>;
@@ -76,6 +76,11 @@ async function readOne(s: Src): Promise<Res> {
   const fd = new FormData();
   fd.append("file", new File([s.blob], s.name, { type: s.blob.type }));
   if (s.page && s.pages) { fd.append("page", String(s.page)); fd.append("pages", String(s.pages)); }
+  if (s.blob.type === "application/pdf") {
+    // сканиран PDF: страниците отиват и като картини в пълен размер, за да се чете дребният текст
+    const pics = await scanImages(s.blob).catch(() => []);
+    pics.forEach((b, i) => fd.append("image", new File([b], `str${i + 1}.jpg`, { type: "image/jpeg" })));
+  }
   try {
     const res = await fetch("/invoices/scan/read", { method: "POST", body: fd });
     const j = (await res.json().catch(() => null)) as Res | null;
