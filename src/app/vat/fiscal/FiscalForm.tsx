@@ -13,7 +13,7 @@ const parse = (s: string) => Math.round((parseFloat(s.replace(/\s/g, "").replace
 const eur = money;
 
 /** Форма за отчет от касов апарат: групите от отчета, сторното и какво става с парите. Показва сметките на живо. */
-export type InvoiceChoice = { id: number; number: string; date: string; party: string; net: number; vat: number; payment_method: string };
+export type InvoiceChoice = { id: number; number: string; date: string; party: string; net: number; vat: number; payment_method: string; no_receipt: boolean };
 
 export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalValues; account?: string; invoices?: InvoiceChoice[] }) {
   const empty: FiscalAmounts = { turnover: zeroGroups(), vat: zeroGroups(), sTurnover: zeroGroups(), sVat: zeroGroups(), invoicedBase: 0, invoicedVat: 0, card: 0 };
@@ -22,7 +22,7 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
   const setG = (f: "turnover" | "vat" | "sTurnover" | "sVat", k: GroupKey, s: string) => setA((x) => ({ ...x, [f]: { ...x[f], [k]: parse(s) } }));
   // издадените фактури в периода: отметнатите са платени с касов бон и се изваждат от оборота
   const inPeriod = invoices.filter((i) => from && to && i.date >= from && i.date <= to);
-  const [picked, setPicked] = useState<Set<number>>(() => new Set(v?.amounts.invoiceIds ?? invoices.filter((i) => i.payment_method !== "bank").map((i) => i.id)));
+  const [picked, setPicked] = useState<Set<number>>(() => new Set(v?.amounts.invoiceIds ?? invoices.filter((i) => !i.no_receipt).map((i) => i.id)));
   const sel = inPeriod.filter((i) => picked.has(i.id));
   const useList = inPeriod.length > 0;
   const eff: FiscalAmounts = useList ? { ...a, invoicedBase: sel.reduce((s, i) => s + i.net, 0), invoicedVat: sel.reduce((s, i) => s + i.vat, 0) } : a;
@@ -68,7 +68,7 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
         {useList ? (
           <div className="col-span-2 rounded-xl p-3 ring-1 ring-slate-200">
             <p className="text-sm font-medium">Фактури, за които има и касов бон</p>
-            <p className="text-xs text-slate-500">Отметнатите са платени в брой или с карта и са минали през касата. Сумите им се изваждат от оборота, за да не се брои ДДС два пъти, а фактурите се отбелязват като платени в касата. Оставете неотметнати платените по банка.</p>
+            <p className="text-xs text-slate-500">Отметнатите са платени в брой или с карта и са минали през касата. Сумите им се изваждат от оборота, за да не се брои ДДС два пъти, а фактурите се отбелязват като платени в касата. Оставете неотметнати платените по банка: на тях ще пише, че касов бон не е издаден.</p>
             <div className="mt-2 flex gap-2 text-xs"><button type="button" onClick={() => setPicked((s) => new Set([...s, ...inPeriod.map((i) => i.id)]))} className="rounded-md px-2 py-1 text-sky-700 ring-1 ring-sky-200">Отметни всички</button><button type="button" onClick={() => setPicked((s) => { const n = new Set(s); inPeriod.forEach((i) => n.delete(i.id)); return n; })} className="rounded-md px-2 py-1 text-slate-600 ring-1 ring-slate-200">Махни отметките</button></div>
             <ul className="mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto text-sm">
               {inPeriod.map((i) => (

@@ -43,6 +43,12 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   const bg = (d: string) => d.split("-").reverse().join(".");
   await post(t, v.dateTo, "fiscal", id, `Продажби през касов апарат ${v.device} за ${bg(v.dateFrom)}–${bg(v.dateTo)}`.replace(/\s+/g, " "),
     [["501", x.cash, 0], ["503", x.card, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
+  // отметнатите в отчета имат касов бон, неотметнатите от периода са „без касов бон“ (на фактурата пише така)
+  if (v.amounts.invoiceIds) {
+    const all = (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).map((i) => i.id);
+    const chosen = new Set(invs.map((i) => i.id));
+    for (const iid of all) await t.query("update invoices set no_receipt=$2 where id=$1", [iid, !chosen.has(iid)]);
+  }
   // платени в брой с касов бон: плащане в касата (Дт 501 / Кт 411), фактурата вече не чака плащане
   for (const i of invs) {
     const rest = i.net + i.vat - i.paid;
@@ -65,7 +71,24 @@ export async function dropFiscalPayments(t: Pick<PGlite, "query">, fiscalId: num
 
 /** Издадените фактури за периода на отчета: от тях се отбелязват тези с касов бон. */
 export async function fiscalInvoiceChoices(pg: Pick<PGlite, "query">, from: string, to: string) {
-  return (await pg.query<{ id: number; number: string; date: string; party: string; net: number; vat: number; payment_method: string }>(
-    `select i.id, i.number, i.date::text, p.name party, i.net, i.vat, i.payment_method from invoices i join parties p on p.id=i.party_id
+  return (await pg.query<{ id: number; number: string; date: string; party: string; net: number; vat: number; payment_method: string; no_receipt: boolean }>(
+    `select i.id, i.number, i.date::text, p.name party, i.net, i.vat, i.payment_method, i.no_receipt from invoices i join parties p on p.id=i.party_id
      where i.kind='out' and i.annulled_at is null and i.doc_type='invoice' and i.date between $1 and $2 order by i.date, i.number`, [from, to])).rows;
+}
+
+export type ReceiptInvoice = { number: string; date: string; base: number; vat: number };
+
+/** Издадените фактури (частта им по 20%) за периода, за които е издаден и касов бон: всички без отбелязаните „без касов бон“.
+ *  Тези продажби са и в оборота на касовия апарат, и в дневника като фактури, затова се изваждат от отчета. */
+export async function receiptInvoices(t: Pick<PGlite, "query">, from: string, to: string): Promise<ReceiptInvoice[]> {
+  return (await t.query<ReceiptInvoice>(`
+    select i.number, i.date::text, sum(l.net)::int base, sum(l.vat)::int vat
+    from invoices i join invoice_lines l on l.invoice_id=i.id
+    where i.kind='out' and i.annulled_at is null and not i.no_receipt and l.vat_rate=20 and i.date between $1 and $2
+    group by i.id, i.number, i.date order by i.date, i.number`, [from, to])).rows;
+}
+
+export async function invoicedWithReceipt(t: Pick<PGlite, "query">, from: string, to: string) {
+  const list = await receiptInvoices(t, from, to);
+  return { base: list.reduce((a, r) => a + r.base, 0), vat: list.reduce((a, r) => a + r.vat, 0), numbers: list.map((r) => r.number) };
 }

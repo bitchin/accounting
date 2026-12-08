@@ -41,7 +41,7 @@ export async function quickSaveFiscal(v: FiscalInput, scanFile?: number): Promis
   try {
     await pg.transaction(async (t) => {
       // фактурите в периода, отбелязани като платени в брой или с карта, са минали и през касата
-      const pre = v.amounts.invoiceIds ?? (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).filter((i) => i.payment_method !== "bank").map((i) => i.id);
+      const pre = v.amounts.invoiceIds ?? (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).filter((i) => !i.no_receipt).map((i) => i.id);
       id = await writeFiscal(t, null, { ...v, amounts: { ...v.amounts, invoiceIds: pre } }, who.user.username);
       if (scanFile) { await ensureAttachments(t); await t.query("update attachments set entity='fiscal', entity_id=$2 where id=$1 and entity='invoice' and entity_id=0", [scanFile, id]); }
     });

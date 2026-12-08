@@ -83,7 +83,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             {i.tax_date && <Info label="Дата на данъчното събитие" value={longDate(i.tax_date)} />}
             <Info label="Падеж" value={longDate(i.due)} />
             <Info label="Начин на плащане" value={paymentMethodLabel(i.payment_method)} />
-            {i.kind === "out" && <Info label="Касов бон" value={receipt ? <Link href={`/vat/fiscal/${receipt.id}`} className="text-sky-700 hover:underline">Издаден, в отчета на касов апарат {receipt.device}</Link> : "Няма (не е в отчет от касовия апарат)"} />}
+            {i.kind === "out" && <Info label="Касов бон" value={receipt ? <Link href={`/vat/fiscal/${receipt.id}`} className="text-sky-700 hover:underline">Издаден, в отчета на касов апарат {receipt.device}</Link> : i.no_receipt ? "Не е издаден: плащане по банка" : "Още не е отбелязана в отчет от касовия апарат"} />}
             <Info label="ЕИК / ДДС номер" value={[i.eik, i.vat_no].filter(Boolean).join(" · ") || "—"} />
           </Card>
           {i.kind === "out" && lateDays > 5 && !an && (
