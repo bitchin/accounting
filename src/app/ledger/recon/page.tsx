@@ -113,7 +113,7 @@ async function PartyDetail({ r, asOf, back }: { r: PartyRecon; asOf: string; bac
           <tbody className="divide-y divide-slate-100">
             {lines.map((l, i) => (
               <tr key={i}><td className="py-1.5">{dmy(l.date)}</td>
-                <td className="max-w-[280px] truncate py-1.5"><Link href={sourceHref(l.doc_type, l.doc_id, l.entry_id)} className="hover:underline">{docLabel(l.doc_type)}</Link> · {l.description}</td>
+                <td className="max-w-[360px] break-words py-1.5"><Link href={sourceHref(l.doc_type, l.doc_id, l.entry_id)} className="hover:underline">{docLabel(l.doc_type)}</Link> · {l.description}</td>
                 <td className="py-1.5 font-mono">{l.account}</td><td className="py-1.5 text-right">{l.debit ? money(l.debit) : ""}</td><td className="py-1.5 text-right">{l.credit ? money(l.credit) : ""}</td></tr>
             ))}
             {!lines.length && <tr><td colSpan={5} className="py-4 text-center text-slate-500">Няма редове по 411/401 за този контрагент.</td></tr>}
@@ -157,7 +157,7 @@ async function Unassigned({ asOf }: { asOf: string }) {
         <tbody className="divide-y divide-slate-100">
           {lines.map((l, i) => (
             <tr key={i}><td className="py-1.5">{dmy(l.date)}</td>
-              <td className="max-w-[320px] truncate py-1.5"><Link href={`/ledger/entry/${l.entry_id}`} className="hover:underline">№ {l.entry_id} {docLabel(l.doc_type)}</Link> · {l.description}</td>
+              <td className="max-w-[360px] break-words py-1.5"><Link href={`/ledger/entry/${l.entry_id}`} className="hover:underline">№ {l.entry_id} {docLabel(l.doc_type)}</Link> · {l.description}</td>
               <td className="py-1.5 font-mono">{l.account}</td><td className="py-1.5 text-right">{l.debit ? money(l.debit) : ""}</td><td className="py-1.5 text-right">{l.credit ? money(l.credit) : ""}</td></tr>
           ))}
           {!lines.length && <tr><td colSpan={5} className="py-4 text-center text-slate-500">Няма такива редове.</td></tr>}
@@ -196,7 +196,7 @@ async function Bank({ asOf, sel, diff }: { asOf: string; sel?: string; diff: num
                 <ul className="mt-3 divide-y divide-slate-100 text-sm tabular-nums">
                   {a.recons.slice(0, 6).map((r) => (
                     <li key={r.id} className={cx("flex items-center justify-between gap-2 py-1.5", r.id === diff && "font-semibold")}>
-                      <span className="min-w-0 truncate">{dmy(r.date)} · банка {money(r.statement)} · програма {money(r.ledger)}{r.note ? ` · ${r.note}` : ""}</span>
+                      <span className="min-w-0 break-words">{dmy(r.date)} · банка {money(r.statement)} · програма {money(r.ledger)}{r.note ? ` · ${r.note}` : ""}</span>
                       <span className="flex shrink-0 items-center gap-1">
                         {r.statement === r.ledger ? <Badge tone="green">✓</Badge> : <Badge tone="red">{money(r.ledger - r.statement)}</Badge>}
                         <ConfirmDelete small action={deleteBankRecon} fields={{ id: r.id, back: back(a.code) }} label="Изтрий сверката" warning="Изтриване?" />
@@ -219,7 +219,7 @@ async function Bank({ asOf, sel, diff }: { asOf: string; sel?: string; diff: num
             <tbody className="divide-y divide-slate-100">
               {moves.map((l, i) => (
                 <tr key={i}><td className="py-1.5">{dmy(l.date)}</td>
-                  <td className="max-w-[360px] truncate py-1.5"><Link href={sourceHref(l.doc_type, l.doc_id, l.entry_id)} className="hover:underline">{l.description}</Link></td>
+                  <td className="max-w-[360px] break-words py-1.5"><Link href={sourceHref(l.doc_type, l.doc_id, l.entry_id)} className="hover:underline">{l.description}</Link></td>
                   <td className="py-1.5 text-right">{l.debit ? money(l.debit) : ""}</td><td className="py-1.5 text-right">{l.credit ? money(l.credit) : ""}</td></tr>
               ))}
               {!moves.length && <tr><td colSpan={4} className="py-4 text-center text-slate-500">Няма движения.</td></tr>}

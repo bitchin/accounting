@@ -165,7 +165,7 @@ function TaskRow({ t }: { t: Task }) {
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
           <span>до {dmy(t.due)}</span>
           {t.repeat !== "none" && <span className="inline-flex items-center gap-1"><RepeatIcon size={12} />{REPEAT_LABEL[t.repeat].toLowerCase()}</span>}
-          {t.note && <span className="truncate">· {t.note}</span>}
+          {t.note && <span className="break-words">· {t.note}</span>}
         </p>
       </div>
       <Badge tone={n < 0 ? "red" : n <= 1 ? "amber" : n <= 7 ? "sky" : "slate"}>{left(t.due)}</Badge>

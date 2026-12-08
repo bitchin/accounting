@@ -30,7 +30,7 @@ export default async function Civil({ searchParams }: { searchParams: Promise<{ 
         {rows.map((c) => (
           <div key={c.id} className="flex items-center gap-2 pr-3 hover:bg-slate-50/70 md:pr-4">
           <Link href={`/civil/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-4 md:px-5">
-            <div className="min-w-0 flex-1"><p className="truncate font-medium">{c.name}</p><p className="truncate text-sm text-slate-500">{c.description} · {shortDate(c.date)} {c.date.slice(0, 4)}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate font-medium">{c.name}</p><p className="break-words text-sm text-slate-500">{c.description} · {shortDate(c.date)} {c.date.slice(0, 4)}</p></div>
             <div className="text-right"><p className="font-semibold tabular-nums">{money(c.amount)}</p>{c.paid_on ? <Badge tone="green">Платен</Badge> : <span className="text-xs text-slate-500">за плащане {money(calcCivil(c.amount, c.insured).net)}</span>}</div>
           </Link>
           <RowMenu label={`Действия за ${c.name}`} slots={1} actions={[

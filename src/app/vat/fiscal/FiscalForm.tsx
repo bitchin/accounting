@@ -74,7 +74,7 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
               {inPeriod.map((i) => (
                 <li key={i.id}><label className="flex cursor-pointer items-center gap-2 py-1.5">
                   <input type="checkbox" name="inv_ids" value={i.id} checked={picked.has(i.id)} onChange={() => toggle(i.id)} className="h-4 w-4" />
-                  <span className="min-w-0 flex-1 truncate">№ {i.number} · {i.date.split("-").reverse().join(".")} · {i.party}</span>
+                  <span className="min-w-0 flex-1 break-words">№ {i.number} · {i.date.split("-").reverse().join(".")} · {i.party}</span>
                   <span className="tabular-nums">{eur(i.net + i.vat)}</span>
                 </label></li>
               ))}

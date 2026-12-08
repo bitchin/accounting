@@ -40,8 +40,8 @@ export default async function Cash({ searchParams }: { searchParams: Promise<{ d
                 {p.direction === "in" ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{p.party ?? p.description}</p>
-                <p className="truncate text-sm text-slate-500">{p.party ? p.description : "без фактура"} · {shortDate(p.date)}</p>
+                <p className={p.party ? "truncate font-medium" : "break-words font-medium"}>{p.party ?? p.description}</p>
+                <p className="break-words text-sm text-slate-500">{p.party ? p.description : "без фактура"} · {shortDate(p.date)}</p>
               </div>
               <div className="text-right">
                 <p className={cx("font-semibold tabular-nums", p.direction === "in" && "text-emerald-700")}>{p.direction === "in" ? "+" : "−"}{money(p.amount)}</p>

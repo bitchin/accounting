@@ -117,7 +117,7 @@ async function Journal({ from, to, type }: { from: string; to: string; type?: st
                   <td className="px-3 py-2 align-top" rowSpan={e.lines.length}><Link href={`/ledger/entry/${e.id}`} className="font-medium text-emerald-700 hover:underline">{e.id}</Link></td>
                   <td className="px-3 py-2 align-top" rowSpan={e.lines.length}>{dmy(e.date)}</td>
                   <td className="px-3 py-2 align-top" rowSpan={e.lines.length}><Link href={sourceHref(e.doc_type, e.doc_id, e.id)} className="hover:underline">{docLabel(e.doc_type)}</Link>{e.doc_no ? ` № ${e.doc_no}` : ""}</td>
-                  <td className="max-w-[260px] truncate px-3 py-2 align-top" rowSpan={e.lines.length} title={e.description}>{e.reversed_by ? <span className="mr-1 rounded bg-rose-50 px-1.5 text-xs font-medium text-rose-700">сторниран</span> : null}{e.description}{e.party ? ` · ${e.party}` : ""}</td>
+                  <td className="min-w-[200px] max-w-[360px] break-words px-3 py-2 align-top" rowSpan={e.lines.length} title={e.description}>{e.reversed_by ? <span className="mr-1 rounded bg-rose-50 px-1.5 text-xs font-medium text-rose-700">сторниран</span> : null}{e.description}{e.party ? ` · ${e.party}` : ""}</td>
                 </> : null}
                 <td className={cx("px-3 py-2 font-mono", l.credit && "pl-8")} title={l.name}>{l.debit ? "Дт" : "Кт"} {l.account}</td>
                 <td className={cx("px-3 py-2 text-right", l.debit < 0 && "text-rose-600")}>{n(l.debit)}</td><td className={cx("px-3 py-2 text-right", l.credit < 0 && "text-rose-600")}>{n(l.credit)}</td>

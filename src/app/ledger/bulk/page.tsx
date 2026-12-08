@@ -106,7 +106,7 @@ export default async function Bulk({ searchParams }: { searchParams: Promise<SP>
                     <td className="px-3 py-2"><Link href={`/ledger/entry/${r.entry_id}`} className="font-medium text-emerald-700 hover:underline">{r.entry_id}</Link></td>
                     <td className="px-3 py-2">{dmy(r.date)}</td>
                     <td className="px-3 py-2">{docLabel(r.doc_type)} {EDITABLE_TYPES.includes(r.doc_type) ? "" : <Badge tone="slate">от документ</Badge>} {r.reversed && <Badge tone="red">сторниран</Badge>}</td>
-                    <td className="max-w-[280px] truncate px-3 py-2" title={r.description}>{r.description}</td>
+                    <td className="min-w-[200px] max-w-[360px] break-words px-3 py-2" title={r.description}>{r.description}</td>
                     <td className="px-3 py-2 font-mono">{r.account}</td>
                     <td className={cx("px-3 py-2 text-right", r.debit < 0 && "text-rose-600")}>{r.debit ? money(r.debit) : ""}</td>
                     <td className={cx("px-3 py-2 text-right", r.credit < 0 && "text-rose-600")}>{r.credit ? money(r.credit) : ""}</td>

@@ -106,7 +106,7 @@ export default async function Payroll({ searchParams }: { searchParams: Promise<
           <details className="group" open={sp.open === String(l.id)}>
             <summary className="flex cursor-pointer list-none items-center gap-3 p-4 pr-24 md:px-5 md:pr-28 lg:pr-36">
               <div className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-semibold", avatar(l.id))}>{initials(l.name)}</div>
-              <div className="min-w-0 flex-1"><p className="truncate font-medium">{l.name}</p><p className="truncate text-sm text-slate-500">{l.note}</p>{l.warn && <p className="text-sm font-medium text-rose-700">{l.warn}</p>}</div>
+              <div className="min-w-0 flex-1"><p className="truncate font-medium">{l.name}</p><p className="break-words text-sm text-slate-500">{l.note}</p>{l.warn && <p className="text-sm font-medium text-rose-700">{l.warn}</p>}</div>
               <div className="text-right"><p className="font-semibold tabular-nums">{money(l.payable)}</p><p className="text-xs text-slate-500">по сметка</p></div>
               <ChevronDown size={18} className="text-slate-400 transition group-open:rotate-180" />
             </summary>

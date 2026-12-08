@@ -128,7 +128,7 @@ export default function ImportClient({ accounts = [] }: { accounts?: { code: str
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{l.counterparty || l.description}</p>
-                      <p className="truncate text-sm text-slate-500">{l.counterparty ? l.description : ""}{l.counterparty && l.description ? " · " : ""}{shortDate(l.date)}</p>
+                      <p className="break-words text-sm text-slate-500">{l.counterparty ? l.description : ""}{l.counterparty && l.description ? " · " : ""}{shortDate(l.date)}</p>
                     </div>
                     <p className={cx("font-semibold tabular-nums", l.direction === "in" && "text-emerald-700")}>{l.direction === "in" ? "+" : "−"}{money(l.amount)}</p>
                   </div>

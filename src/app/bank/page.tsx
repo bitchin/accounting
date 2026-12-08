@@ -89,8 +89,9 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
               {p.direction === "in" ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{p.party ?? p.description}</p>
-              <p className="flex min-w-0 items-center gap-2 text-sm text-slate-500"><span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", KIND[kindOf(p)].badge)}>{kindOf(p) === "linked" ? `ф-ра ${p.invoice_number}` : kindOf(p) === "other" ? (p.counter_account === "46x" ? "заплати и осигуровки" : accountName(p.counter_account ?? "")) : KIND[kindOf(p)].label}</span><span className="truncate">{p.party ? p.description : ""}{p.party ? " · " : ""}{shortDate(p.date)}</span></p>
+              <p className={cx("font-medium", p.party ? "truncate" : "break-words")}>{p.party ?? p.description}</p>
+              <p className="flex min-w-0 items-center gap-2 text-sm text-slate-500"><span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", KIND[kindOf(p)].badge)}>{kindOf(p) === "linked" ? `ф-ра ${p.invoice_number}` : kindOf(p) === "other" ? (p.counter_account === "46x" ? "заплати и осигуровки" : accountName(p.counter_account ?? "")) : KIND[kindOf(p)].label}</span><span className="shrink-0">{shortDate(p.date)}</span></p>
+              {p.party && p.description && <p className="mt-0.5 break-words text-xs text-slate-500">{p.description}</p>}
             </div>
             <p className={cx("font-semibold tabular-nums", p.direction === "in" && "text-emerald-700")}>{p.direction === "in" ? "+" : "−"}{money(p.amount)}</p>
           </Link>

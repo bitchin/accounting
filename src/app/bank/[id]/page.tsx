@@ -31,6 +31,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
         <div>
           <p className="text-sm text-slate-500">{p.direction === "in" ? "Постъпление" : "Плащане"}{p.invoice_number ? ` по ф-ра ${p.invoice_number}` : ""}</p>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{p.direction === "in" ? "+" : "−"}{money(p.amount)}</h1>
+          <p className="text-sm text-slate-500">{p.date}{p.party ? ` · ${p.party}` : ""}</p>
         </div>
       </div>
 
@@ -52,7 +53,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
                       {!others.some((o) => o.account === p.counter_account) && p.counter_account && <option value={`acc:${p.counter_account}`}>Сметка {p.counter_account}</option>}
                     </optgroup>
                   </select></div>
-                <div><label className="mb-1.5 block text-sm font-medium">Описание</label><input name="description" defaultValue={p.description} className={input} /></div>
+                <div><label className="mb-1.5 block text-sm font-medium">Описание</label><textarea name="description" defaultValue={p.description} rows={3} className={input + " h-auto py-2 leading-relaxed"} /><p className="mt-1 text-xs text-slate-500">Основанието от банката, както е в извлечението (тук са и номерата на фактурите, ако банката ги дава).</p></div>
                 {(p.money_account === "501" ? p.direction === "in" : false) && <div><label className="mb-1.5 block text-sm font-medium">Номер на касовата бележка</label><input name="receipt_no" defaultValue={p.receipt_no ?? ""} className={input} placeholder="фискален бон (по желание)" />{!p.receipt_no && <p className="mt-1 text-xs text-amber-800">Няма записан номер. При плащане в брой обикновено се издава фискален бон (Наредба Н-18).</p>}</div>}
                 <div className="grid grid-cols-2 gap-3">
                   <div><label className="mb-1.5 block text-sm font-medium">Сума, EUR</label><input name="amount" defaultValue={(p.amount / 100).toFixed(2)} inputMode="decimal" className={input} /></div>

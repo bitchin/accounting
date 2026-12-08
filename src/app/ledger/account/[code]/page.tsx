@@ -58,7 +58,7 @@ export default async function AccountPage({ params, searchParams }: { params: Pr
               <tr key={i} className="hover:bg-slate-50">
                 <td className="px-3 py-2">{dmy(m.date)}</td>
                 <td className="px-3 py-2"><Link href={`/ledger/entry/${m.entry_id}`} className="text-emerald-700 hover:underline">№ {m.entry_id}</Link> <span className="text-slate-500">{docLabel(m.doc_type)}{m.doc_no ? ` ${m.doc_no}` : ""}</span></td>
-                <td className="max-w-[260px] truncate px-3 py-2" title={m.description}>{m.description}</td>
+                <td className="min-w-[200px] max-w-[360px] break-words px-3 py-2" title={m.description}>{m.description}</td>
                 <td className="max-w-[180px] truncate px-3 py-2" title={m.party ?? ""}>{m.party ?? ""}{m.qty ? <span className="text-slate-500"> · {Number(m.qty).toLocaleString("bg-BG", { maximumFractionDigits: 3 })} к-во</span> : null}{m.currency ? <span className="text-slate-500"> · {m.currency}</span> : null}</td>
                 <td className="px-3 py-2 font-mono">{m.other ?? ""}</td>
                 <td className="px-3 py-2 text-right">{m.debit ? money(m.debit) : ""}</td><td className="px-3 py-2 text-right">{m.credit ? money(m.credit) : ""}</td>

@@ -253,7 +253,7 @@ function Journal({ rows, empty }: { rows: { seq: number; invoiceId: number; link
           <span className="w-6 shrink-0 text-sm tabular-nums text-slate-400">{r.seq}</span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{r.partyName}</p>
-            <p className="truncate text-sm text-slate-500">№ {r.number} · {shortDate(r.date)} · {r.note}</p>
+            <p className="break-words text-sm text-slate-500">№ {r.number} · {shortDate(r.date)} · {r.note}</p>
           </div>
           <div className="text-right">
             <p className="font-semibold tabular-nums">{money(r.base)}</p>

@@ -45,7 +45,7 @@ export default async function Taxes({ searchParams }: { searchParams: Promise<{ 
           <p className="mt-3 text-2xl font-semibold tabular-nums">{money(expTotal)}</p>
           <p className="text-xs text-slate-500">за {y}{d.expTaxPaid ? ` · платено ${money(d.expTaxPaid)}` : ""}</p>
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
-            {d.exp.map((e) => <li key={e.id} className="flex items-center justify-between gap-2 py-2"><span className="min-w-0"><span className="block truncate">{e.description}</span><span className="text-xs text-slate-500">{shortDate(e.date)} · основа {money(e.base)}</span></span><span className="flex items-center gap-2 tabular-nums">{money(Math.round(e.base * EXP_TAX_RATE / 100))}<RowMenu label="Действия" actions={[
+            {d.exp.map((e) => <li key={e.id} className="flex items-center justify-between gap-2 py-2"><span className="min-w-0"><span className="block break-words">{e.description}</span><span className="text-xs text-slate-500">{shortDate(e.date)} · основа {money(e.base)}</span></span><span className="flex items-center gap-2 tabular-nums">{money(Math.round(e.base * EXP_TAX_RATE / 100))}<RowMenu label="Действия" actions={[
               { label: "Платежно за данъка", href: `/taxes/payment-order?what=exptax&y=${y}`, icon: "pay" },
               { label: "Изтрий", action: deleteExpenseTax, fields: { id: e.id, year: y }, danger: true, confirm: "Начисленият данък и записът му ще се изтрият." },
             ]} /></span></li>)}
