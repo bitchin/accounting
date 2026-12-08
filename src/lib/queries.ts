@@ -47,7 +47,7 @@ export async function listParties() {
   return (await pg.query<{ id: number; name: string; country: string; pay_days: number | null; default_category: string | null; discount_pct: number }>("select id, name, country, pay_days, default_category, discount_pct::float8 discount_pct from parties order by name")).rows;
 }
 
-export type PaymentRow = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_number: string | null; party: string | null; counter_account?: string | null };
+export type PaymentRow = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_number: string | null; party: string | null; counter_account?: string | null; invoice_id?: number | null };
 export async function listPayments(moneyAccount: string = "503"): Promise<PaymentRow[]> {
   const pg = await db();
   // прехвърлянията между собствени сметки (банка, каса, други банкови сметки) се виждат и от двете страни, с обърната посока

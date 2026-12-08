@@ -9,10 +9,19 @@ import Notice from "@/components/Notice";
 import { listPayments, NOW } from "@/lib/queries";
 import { listBankAccounts } from "@/lib/banking";
 import { money, monthName, shortDate } from "@/lib/format";
+import { accountName } from "@/lib/accounts";
 
 export const dynamic = "force-dynamic";
 
-export default async function Bank({ searchParams }: { searchParams: Promise<{ imported?: string; deleted?: string; acc?: string; unmatched?: string; p?: string; rematched?: string; linked?: string; pos?: string; check?: string }> }) {
+type Kind = "linked" | "open" | "pos" | "other";
+const KIND: Record<Kind, { chip: string; label: string; dot: string; border: string; badge: string }> = {
+  linked: { chip: "Свързани с фактура", label: "свързано", dot: "bg-emerald-500", border: "border-emerald-400", badge: "bg-emerald-50 text-emerald-800" },
+  open: { chip: "За свързване", label: "за свързване", dot: "bg-amber-500", border: "border-amber-400", badge: "bg-amber-50 text-amber-800" },
+  pos: { chip: "Картов терминал", label: "терминал", dot: "bg-violet-500", border: "border-violet-300", badge: "bg-violet-50 text-violet-800" },
+  other: { chip: "Други (данъци, заплати…)", label: "друго", dot: "bg-slate-400", border: "border-slate-200", badge: "bg-slate-100 text-slate-700" },
+};
+
+export default async function Bank({ searchParams }: { searchParams: Promise<{ imported?: string; deleted?: string; acc?: string; unmatched?: string; p?: string; f?: string; rematched?: string; linked?: string; pos?: string; check?: string }> }) {
   const sp = await searchParams;
   const imported = sp.imported;
   const accounts = await listBankAccounts();
@@ -20,7 +29,14 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
   const code = cur?.code ?? "503";
   const all = await listPayments(code);
   // ?unmatched=1&p=2026-10: само плащанията без фактура и без посочена сметка за месеца (от „Приключване на месеца“)
-  const list = sp.unmatched ? all.filter((x) => !(x as { invoice_id?: number | null }).invoice_id && (!x.counter_account || x.counter_account === "498") && (!sp.p || x.date.startsWith(sp.p))) : all;
+  // вид на всеки ред: свързан с фактура, за свързване, от картовия терминал или друго (данъци, заплати…)
+  const kindOf = (x: (typeof all)[number]): Kind => x.invoice_id ? "linked" : !x.counter_account || x.counter_account === "498" ? "open"
+    : x.counter_account === "4981" || (x.counter_account === "602" && /transaction fee/i.test(x.description)) ? "pos" : "other";
+  const f: Kind | "all" = sp.unmatched ? "open" : (["linked", "open", "pos", "other"] as const).find((k) => k === sp.f) ?? "all";
+  const inMonth = all.filter((x) => !sp.p || x.date.startsWith(sp.p));
+  const counts = { all: inMonth.length, linked: 0, open: 0, pos: 0, other: 0 };
+  for (const x of inMonth) counts[kindOf(x)]++;
+  const list = f === "all" ? inMonth : inMonth.filter((x) => kindOf(x) === f);
   const ym = NOW.date.slice(0, 7);
   const nov = list.filter((p) => p.date.startsWith(ym));
   const inSum = nov.filter((p) => p.direction === "in").reduce((s, p) => s + p.amount, 0);
@@ -54,17 +70,27 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
         <Link href="/debtors" className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-3.5 font-medium ring-1 ring-slate-200 hover:bg-slate-50"><AlarmClock size={16} />Длъжници и лихви</Link>
         <Link href="/offset" className="inline-flex h-10 items-center gap-2 rounded-xl bg-white px-3.5 font-medium ring-1 ring-slate-200 hover:bg-slate-50"><ArrowLeftRight size={16} />Прихващане</Link>
       </div>
-      <Card className="divide-y divide-slate-100">
-        {list.length === 0 && <p className="p-5 text-sm text-slate-500">Още няма плащания по тази сметка.</p>}
+      <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1 text-sm md:mx-0 md:px-0">
+        {(["all", "open", "linked", "pos", "other"] as const).map((k) => {
+          const q = new URLSearchParams({ ...(sp.acc ? { acc: sp.acc } : {}), ...(sp.p ? { p: sp.p } : {}), ...(k !== "all" ? { f: k } : {}) }).toString();
+          return (
+            <Link key={k} href={`/bank${q ? `?${q}` : ""}`} className={cx("inline-flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 font-medium ring-1 transition", f === k ? "bg-slate-900 text-white ring-slate-900" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50")}>
+              {k !== "all" && <span className={cx("h-2.5 w-2.5 rounded-full", KIND[k].dot)} />}{k === "all" ? "Всички" : KIND[k].chip}<span className={cx("tabular-nums", f === k ? "text-slate-300" : "text-slate-500")}>{counts[k]}</span>
+            </Link>
+          );
+        })}
+      </div>
+      <Card className="divide-y divide-slate-100 overflow-hidden">
+        {list.length === 0 && <p className="p-5 text-sm text-slate-500">{f === "open" ? "Няма плащания за свързване." : "Още няма плащания по тази сметка."}</p>}
         {list.map((p) => (
-          <div key={p.id} className="flex items-center gap-2 pr-3 transition hover:bg-slate-50/70 md:pr-4">
+          <div key={p.id} className={cx("flex items-center gap-2 border-l-4 pr-3 transition hover:bg-slate-50/70 md:pr-4", KIND[kindOf(p)].border)}>
           <Link href={`/bank/${p.id}`} className="flex min-w-0 flex-1 items-center gap-3 p-4 md:px-5">
             <span className={cx("grid h-10 w-10 shrink-0 place-items-center rounded-xl", p.direction === "in" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>
               {p.direction === "in" ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium">{p.party ?? p.description}</p>
-              <p className="truncate text-sm text-slate-500">{p.party ? p.description : "без фактура"} · {shortDate(p.date)}</p>
+              <p className="flex min-w-0 items-center gap-2 text-sm text-slate-500"><span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", KIND[kindOf(p)].badge)}>{kindOf(p) === "linked" ? `ф-ра ${p.invoice_number}` : kindOf(p) === "other" ? (p.counter_account === "46x" ? "заплати и осигуровки" : accountName(p.counter_account ?? "")) : KIND[kindOf(p)].label}</span><span className="truncate">{p.party ? p.description : ""}{p.party ? " · " : ""}{shortDate(p.date)}</span></p>
             </div>
             <p className={cx("font-semibold tabular-nums", p.direction === "in" && "text-emerald-700")}>{p.direction === "in" ? "+" : "−"}{money(p.amount)}</p>
           </Link>
