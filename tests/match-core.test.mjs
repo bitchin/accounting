@@ -40,3 +40,21 @@ test("частично плащане: най-старите първо", () => 
   assert.equal(r[0].confidence, "low");
   assert.deepEqual(r[0].alloc, [{ id: 1, amount: 12026 }, { id: 2, amount: 13254 }]);
 });
+
+test("превод от Glovo отива в 4982, а фактурата им с номер в основанието е удържана", () => {
+  const invs = [inv(1, "in", "5000425388", "Глово България ЕООД", "2026-11-30", 12000), inv(2, "out", "60", "Глово България ЕООД", "2026-11-30", 44530)];
+  const r = matchLines([L("2026-12-05", "in", 44530, "GLOVO BULGARIA EOOD / TILL 5000425388")], invs);
+  assert.equal(r[0].kind, "pos"); assert.equal(r[0].account, "4982");
+  assert.deepEqual(r[0].deduct, [{ id: 1, amount: 12000 }]);
+  const r2 = matchLines([L("2026-12-05", "in", 1000, "BOLT OPERATIONS OU payout")], []);
+  assert.equal(r2[0].kind, "pos"); assert.deepEqual(r2[0].deduct, []);
+});
+
+test("платформите се познават и на кирилица", async () => {
+  const { platformOf } = await import("../src/lib/match-core.ts");
+  assert.equal(platformOf("Глово България ЕООД"), "glovo");
+  assert.equal(platformOf("WOLT BULGARIA EOOD"), "volt");
+  assert.equal(platformOf("Волт Ентърпрайзис"), "volt");
+  assert.equal(platformOf("Болт Оперейшънс"), "bolt");
+  assert.equal(platformOf("Болтове и гайки ООД"), null);
+});

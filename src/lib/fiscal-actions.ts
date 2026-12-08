@@ -15,7 +15,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function fromForm(fd: FormData): FiscalInput {
   const g = (p: string) => { const o = zeroGroups(); for (const x of FISCAL_GROUPS) o[x.key] = cents(fd.get(`${p}_${x.key}`)); return o; };
-  const amounts: FiscalAmounts = { turnover: g("t"), vat: g("v"), sTurnover: g("st"), sVat: g("sv"), invoicedBase: cents(fd.get("inv_base")), invoicedVat: cents(fd.get("inv_vat")), card: cents(fd.get("card")),
+  const amounts: FiscalAmounts = { turnover: g("t"), vat: g("v"), sTurnover: g("st"), sVat: g("sv"), invoicedBase: cents(fd.get("inv_base")), invoicedVat: cents(fd.get("inv_vat")), card: cents(fd.get("card")), platform: cents(fd.get("platform")),
     // списък с фактури (дори празен): сумите се смятат от тях
     ...(fd.get("inv_list") ? { invoiceIds: fd.getAll("inv_ids").map(Number).filter(Boolean) } : {}) };
   return { device: str(fd.get("device")), fm: str(fd.get("fm")), dateFrom: str(fd.get("date_from")), dateTo: str(fd.get("date_to")),

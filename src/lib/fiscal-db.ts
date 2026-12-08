@@ -46,7 +46,7 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   const x = fiscalTotals(v.amounts);
   const bg = (d: string) => d.split("-").reverse().join(".");
   await post(t, v.dateTo, "fiscal", id, `Продажби през касов апарат ${v.device} за ${bg(v.dateFrom)}–${bg(v.dateTo)}`.replace(/\s+/g, " "),
-    [["501", x.cash, 0], ["4981", x.card, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
+    [["501", x.cash, 0], ["4981", x.card, 0], ["4982", x.platform, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
   // отметнатите в отчета имат касов бон, неотметнатите от периода са „без касов бон“ (на фактурата пише така)
   if (explicit) {
     const all = (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).map((i) => i.id);

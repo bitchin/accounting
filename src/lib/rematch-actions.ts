@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "./access";
 import { audit, db } from "./db";
 import { ownWords } from "./matching";
-import { rematchCore } from "./rematch";
+import { deductPlatformInvoice, rematchCore } from "./rematch";
 
 export async function rematchBank(fd: FormData) {
   await requireRole("accountant");
@@ -20,4 +20,22 @@ export async function rematchBank(fd: FormData) {
   });
   revalidatePath("/", "layout");
   redirect(`/bank?rematched=${c.payments}&linked=${c.linked}&pos=${c.pos}&check=${c.check}`);
+}
+
+/** „Удържана от платформата“: фактурата на Bolt, Glovo или Wolt е платена, като е приспадната от превода им (Дт 401 / Кт 4982). */
+export async function deductPlatform(fd: FormData) {
+  await requireRole("accountant");
+  const pg = await db();
+  const id = Number(fd.get("id"));
+  let err = "";
+  await pg.transaction(async (t) => {
+    const r = (await t.query<{ date: string; kind: string; annulled: boolean; left: number }>(`select i.date::text, i.kind, i.annulled_at is not null annulled,
+      (i.net + i.vat - coalesce((select sum(amount) from payments where invoice_id=i.id),0))::int "left" from invoices i where i.id=$1`, [id])).rows[0];
+    if (!r || r.kind !== "in" || r.annulled) { err = "Документът не е получена фактура."; return; }
+    if (r.left <= 0) { err = "Фактурата вече е платена."; return; }
+    const pid = await deductPlatformInvoice(t, id, r.left, r.date);
+    await audit(t, "deduct", "payment", pid, { invoice: id, amount: r.left });
+  });
+  revalidatePath("/", "layout");
+  redirect(err ? `/invoices/${id}?err=${encodeURIComponent(err)}` : `/invoices/${id}?saved=1`);
 }

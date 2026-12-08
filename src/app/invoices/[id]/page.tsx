@@ -10,6 +10,8 @@ import { paymentMethodLabel } from "@/lib/invoice-payment";
 import { catLabel } from "@/lib/accounts";
 import { longDate, money, shortDate } from "@/lib/format";
 import { annulInvoice, deleteInvoice, flipInvoiceKind, restoreInvoice } from "@/lib/edit-actions";
+import { deductPlatform } from "@/lib/rematch-actions";
+import { platformOf } from "@/lib/match-core";
 import AnnulForm from "@/components/AnnulForm";
 import Entries from "@/components/Entries";
 import Attachments from "@/components/Attachments";
@@ -62,6 +64,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
           {i.kind === "in" && !i.locked && i.payments.length === 0 && i.notes.length === 0 && <ConfirmDelete action={deleteInvoice} fields={{ id: i.id }} warning="Документът и записите му ще се изтрият." />}
           {i.kind === "out" && !an && !i.locked && <AnnulForm action={annulInvoice} id={i.id} open={sp.annul === "1"} docName={docName} />}
           {!an && !i.locked && !isNote && i.payments.every((p) => p.fiscal_id) && i.notes.length === 0 && <ConfirmDelete action={flipInvoiceKind} fields={{ id: i.id }} icon={<ArrowLeftRight size={18} />} confirm="Да, премести я" label={i.kind === "out" ? "Не е наша: направи я получена" : "Наша е: направи я издадена"} warning={i.kind === "out" ? "Документът ще се премести при получените (покупки): излиза от дневника за продажбите и ДДС-то му става данъчен кредит. Видът на разхода е избран автоматично, проверете го с „Редактирай“." : "Документът ще се премести при издадените (продажби): влиза в дневника за продажбите. Видът на прихода е избран автоматично, проверете го с „Редактирай“."} />}
+          {!an && i.kind === "in" && !isNote && left > 0 && platformOf(i.party) && <form action={deductPlatform}><input type="hidden" name="id" value={i.id} /><button className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50" title="Платформата е приспаднала сумата от превода си към вас"><Banknote size={18} />Удържана от платформата</button></form>}
           {an && !i.locked && <ConfirmDelete action={restoreInvoice} fields={{ id: i.id }} confirm="Да, възстанови" label="Възстанови" warning="Документът ще се осчетоводи отново и ще влезе в дневника за продажбите." />}
         </div>
       </div>

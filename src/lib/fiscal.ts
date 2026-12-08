@@ -18,6 +18,8 @@ export type FiscalAmounts = {
   invoicedBase: number; invoicedVat: number;
   /** Платено с карта (Дт 4981 до превода от терминала; преводът в банката го закрива); останалото е в брой (Дт 501). */
   card: number;
+  /** Платено през платформи за доставка (Bolt, Glovo, Wolt): Дт 4982, докато платформата преведе парите (без комисионната си). */
+  platform?: number;
   /** Издадените фактури, за които има и касов бон: сумите им са в оборота на касата и се изваждат оттам. */
   invoiceIds?: number[];
 };
@@ -41,8 +43,9 @@ export function fiscalTotals(x: FiscalAmounts) {
   const exempt = a.gross - a.vat; // при група А ДДС е 0
   const base = base20 + base9 + exempt, vat = vat20 + vat9;
   const total = base + vat;
-  const cash = total - x.card;
-  return { base20, vat20, base9, vat9, exempt, base, vat, total, cash, card: x.card };
+  const platform = x.platform ?? 0;
+  const cash = total - x.card - platform;
+  return { base20, vat20, base9, vat9, exempt, base, vat, total, cash, card: x.card, platform };
 }
 
 /** Проверки преди записа: на езика на собственика. */
@@ -54,6 +57,7 @@ export function fiscalProblems(x: FiscalAmounts, period: { from: string; to: str
   if (t.total <= 0) out.push("Сумата на продажбите след сторното е нула или отрицателна.");
   if (t.base20 < 0 || t.vat20 < 0) out.push("Продажбите по фактури са повече от оборота на касовия апарат по 20%.");
   if (x.card < 0 || x.card > t.total) out.push("Платеното с карта трябва да е между 0 и общата сума.");
+  if (t.platform < 0 || x.card + t.platform > t.total) out.push("Платеното с карта и през платформите заедно не може да е повече от общата сума.");
   for (const g of FISCAL_GROUPS) {
     if (!g.rate) continue;
     const gross = x.turnover[g.key] - x.sTurnover[g.key], vat = x.vat[g.key] - x.sVat[g.key];

@@ -5,7 +5,7 @@ export type MInvoice = { id: number; kind: "out" | "in"; number: string; party: 
 export type Alloc = { id: number; amount: number };
 export type MResult =
   | { kind: "invoice"; alloc: Alloc[]; confidence: "high" | "mid" | "low"; reason: string; byNumber?: boolean }
-  | { kind: "pos"; account: string; reason: string }
+  | { kind: "pos"; account: string; reason: string; deduct?: Alloc[] }
   | { kind: "none" };
 
 const CYR: Record<string, string> = {
@@ -38,6 +38,14 @@ export function posKind(l: MLine): "sale" | "fee" | null {
   if (l.direction === "in" && /payment on tid|payment on mypos|плащане с карта на пос/.test(t)) return "sale";
   if (l.direction === "out" && /transaction fee|такса за трансакция/.test(t) && l.amount < 2000) return "fee";
   return null;
+}
+
+const PF_NAME: Record<string, string> = { glovo: "Glovo", bolt: "Bolt", volt: "Wolt", foodpanda: "foodpanda" };
+
+/** Платформа за доставка, ако текстът е от нея (Bolt, Glovo, Wolt и др.). */
+export function platformOf(text: string): string | null {
+  const m = canon(text).match(/(^| )(glovo|bolt|volt|foodpanda)( |$)/);
+  return m ? m[2] : null;
 }
 
 function hasNumber(text: string, number: string) {
@@ -90,7 +98,14 @@ export function matchLines(lines: MLine[], invoices: MInvoice[], own: Set<string
         ? `В основанието има ${byNum.length} фактури, но сумата не съвпада точно${rest > 0 ? ` (остават ${(rest / 100).toFixed(2)} € без фактура: вероятно фактура, която още не е качена)` : ""}.`
         : rest > 0 ? `Номерът съвпада; плащането е с ${(rest / 100).toFixed(2)} € повече от фактурата (вероятно и за фактура, която още не е качена).` : "Номерът съвпада, но сумата е по-малка. Ще остане да се доплати." };
     }
-    // 2) фирмата: думите от името ѝ са в реда (латиница или кирилица)
+    // 2) превод от платформа за доставка: закрива вземането от нея (4982), а фактурите ѝ с номер в основанието са удържани
+    const pf = l.direction === "in" ? platformOf(text) : null;
+    if (pf) {
+      const theirs = invoices.filter((i) => i.kind === "in" && (left.get(i.id) ?? 0) > 0 && canon(i.party).split(" ").includes(pf) && hasNumber(text, i.number));
+      const deduct = take(theirs.map((i) => ({ id: i.id, amount: left.get(i.id)! })));
+      return { kind: "pos", account: "4982", deduct, reason: `Превод от ${PF_NAME[pf] ?? pf}: парите от поръчките са в отчета от касовия апарат.${deduct.length ? ` Фактурите им ${theirs.map((i) => i.number).join(", ")} са удържани от превода.` : ""}` };
+    }
+    // 3) фирмата: думите от името ѝ са в реда (латиница или кирилица)
     const named = cands.filter((i) => [...iw.get(i.id)!].some((w) => w.length >= 4 && tw.has(w)));
     if (named.length) {
       const one = named.find((i) => i.left === l.amount);

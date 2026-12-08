@@ -17,7 +17,7 @@ type Kind = "linked" | "open" | "pos" | "other";
 const KIND: Record<Kind, { chip: string; label: string; dot: string; border: string; badge: string }> = {
   linked: { chip: "Свързани с фактура", label: "свързано", dot: "bg-emerald-500", border: "border-emerald-400", badge: "bg-emerald-50 text-emerald-800" },
   open: { chip: "За свързване", label: "за свързване", dot: "bg-amber-500", border: "border-amber-400", badge: "bg-amber-50 text-amber-800" },
-  pos: { chip: "Картов терминал", label: "терминал", dot: "bg-violet-500", border: "border-violet-300", badge: "bg-violet-50 text-violet-800" },
+  pos: { chip: "Терминал и платформи", label: "терминал", dot: "bg-violet-500", border: "border-violet-300", badge: "bg-violet-50 text-violet-800" },
   other: { chip: "Други (данъци, заплати…)", label: "друго", dot: "bg-slate-400", border: "border-slate-200", badge: "bg-slate-100 text-slate-700" },
 };
 
@@ -31,7 +31,7 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
   // ?unmatched=1&p=2026-10: само плащанията без фактура и без посочена сметка за месеца (от „Приключване на месеца“)
   // вид на всеки ред: свързан с фактура, за свързване, от картовия терминал или друго (данъци, заплати…)
   const kindOf = (x: (typeof all)[number]): Kind => x.invoice_id ? "linked" : !x.counter_account || x.counter_account === "498" ? "open"
-    : x.counter_account === "4981" || (x.counter_account === "602" && /transaction fee/i.test(x.description)) ? "pos" : "other";
+    : x.counter_account === "4981" || x.counter_account === "4982" || (x.counter_account === "602" && /transaction fee/i.test(x.description)) ? "pos" : "other";
   const f: Kind | "all" = sp.unmatched ? "open" : (["linked", "open", "pos", "other"] as const).find((k) => k === sp.f) ?? "all";
   const inMonth = all.filter((x) => !sp.p || x.date.startsWith(sp.p));
   const counts = { all: inMonth.length, linked: 0, open: 0, pos: 0, other: 0 };
@@ -90,7 +90,7 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
             </span>
             <div className="min-w-0 flex-1">
               <p className={cx("font-medium", p.party ? "truncate" : "break-words")}>{p.party ?? p.description}</p>
-              <p className="flex min-w-0 items-center gap-2 text-sm text-slate-500"><span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", KIND[kindOf(p)].badge)}>{kindOf(p) === "linked" ? `ф-ра ${p.invoice_number}` : kindOf(p) === "other" ? (p.counter_account === "46x" ? "заплати и осигуровки" : accountName(p.counter_account ?? "")) : KIND[kindOf(p)].label}</span><span className="shrink-0">{shortDate(p.date)}</span></p>
+              <p className="flex min-w-0 items-center gap-2 text-sm text-slate-500"><span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", KIND[kindOf(p)].badge)}>{kindOf(p) === "linked" ? `ф-ра ${p.invoice_number}` : kindOf(p) === "other" ? (p.counter_account === "46x" ? "заплати и осигуровки" : accountName(p.counter_account ?? "")) : p.counter_account === "4982" ? "платформа" : KIND[kindOf(p)].label}</span><span className="shrink-0">{shortDate(p.date)}</span></p>
               {p.party && p.description && <p className="mt-0.5 break-words text-xs text-slate-500">{p.description}</p>}
             </div>
             <p className={cx("font-semibold tabular-nums", p.direction === "in" && "text-emerald-700")}>{p.direction === "in" ? "+" : "−"}{money(p.amount)}</p>

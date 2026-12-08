@@ -157,7 +157,7 @@ export async function importStatement(items: { line: StatementLine; invoiceId: n
         await mark(await createPayment(t, { date: l.date, direction: l.direction, amount: l.amount, description: label, counterAccount: acc, moneyAccount }));
         // запомняме избора: следващия път същата фирма се предлага със същата сметка
         const rk = ruleKey(l);
-        if (rk && acc !== "498" && acc !== "4981" && acc !== "602") await t.query("insert into bank_rules (rule_key, direction, account) values ($1,$2,$3) on conflict (rule_key, direction) do update set account=$3, uses=bank_rules.uses+1, updated_at=now()", [rk, l.direction, acc]);
+        if (rk && acc !== "498" && acc !== "4981" && acc !== "4982" && acc !== "602") await t.query("insert into bank_rules (rule_key, direction, account) values ($1,$2,$3) on conflict (rule_key, direction) do update set account=$3, uses=bank_rules.uses+1, updated_at=now()", [rk, l.direction, acc]);
       }
       n++;
     }

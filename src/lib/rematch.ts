@@ -6,12 +6,18 @@ import { matchLines, type MInvoice } from "./match-core";
 type Row = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_id: number | null; money_account: string; stmt_key: string | null };
 export type RematchCounts = { payments: number; linked: number; pos: number; check: number };
 
+/** Фактурата на платформата е удържана от превода ѝ: Дт 401 / Кт 4982 (плащане без банка). */
+export async function deductPlatformInvoice(t: Tx, invoiceId: number, amount: number, date: string) {
+  const i = (await t.query<{ number: string; name: string }>("select i.number, p.name from invoices i join parties p on p.id=i.party_id where i.id=$1", [invoiceId])).rows[0];
+  return createPayment(t, { date, direction: "out", amount, description: `Удържана от превода на ${i?.name ?? "платформата"} (ф-ра ${i?.number ?? invoiceId})`, invoiceId, counterAccount: null, moneyAccount: "4982" });
+}
+
 export async function rematchCore(t: Tx, from: string, own: Set<string>): Promise<RematchCounts> {
   const c: RematchCounts = { payments: 0, linked: 0, pos: 0, check: 0 };
   const lu = (await lockedUntil(t)) ?? "1900-01-01";
   const rows = (await t.query<Row>(`select id, date::text, direction, amount, description, invoice_id, money_account, stmt_key from payments
     where money_account like '50%' and fiscal_id is null and date >= $1 and date > $2
-      and ((invoice_id is null and coalesce(counter_account,'498')='498') or (invoice_id is not null and description ~* 'payment on (tid|mypos)'))
+      and ((invoice_id is null and coalesce(counter_account,'498') in ('498','4982')) or (invoice_id is not null and description ~* 'payment on (tid|mypos)'))
     order by date, id`, [from, lu])).rows;
   if (!rows.length) return c;
   // картовите плащания от терминала не са плащания по фактури: първо се откачат
@@ -34,7 +40,11 @@ export async function rematchCore(t: Tx, from: string, own: Set<string>): Promis
       await unpost(t, "payment", r.id);
       await postPayment(t, r.id, { date: r.date, direction: r.direction, amount: r.amount, description: r.description, invoiceId, counterAccount: counter, moneyAccount: r.money_account });
     };
-    if (m.kind === "pos") { await repost(null, m.account); c.pos++; continue; }
+    if (m.kind === "pos") {
+      await repost(null, m.account); c.pos++;
+      for (const d of m.deduct ?? []) { await deductPlatformInvoice(t, d.id, d.amount, r.date); c.linked++; }
+      continue;
+    }
     // сигурно: фирма и сума, или номерата на фактурите в основанието
     if (m.kind === "invoice" && (m.confidence === "high" || m.byNumber)) {
       const total = m.alloc.reduce((s, a) => s + a.amount, 0);
