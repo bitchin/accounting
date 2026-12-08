@@ -39,7 +39,7 @@ export default async function Simple({ searchParams }: { searchParams: Promise<{
   await ensureInbox(pg);
   const [co, inv, pay, pvat, cvat, decl, dl, inbox] = await Promise.all([
     getCompany(), listInvoices(), payrollMonth(y, m), vatMonth(py, pm, today), vatMonth(y, m, today), declarations(py, pm),
-    companyDeadlines(entry, today, 10, 45), pg.query<{ n: number }>("select count(*)::int n from inbox_docs where status='pending'").then((r) => r.rows[0].n),
+    companyDeadlines(entry, today, 10, 45), pg.query<{ n: number }>("select count(*)::int n from inbox_docs where status='pending' and not deleted").then((r) => r.rows[0].n),
   ]);
   const [prevPay, needs, cl] = await Promise.all([payrollMonth(py, pm), guideNeeds(), monthSteps(py, pm)]);
   // отчети от касов апарат за миналия и за текущия месец

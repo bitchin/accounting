@@ -71,7 +71,7 @@ export async function guideNeeds(): Promise<Need[]> {
   }
 
   // 6) при счетоводителя
-  const pending = (await pg.query<{ n: number }>("select count(*)::int n from inbox_docs where status='pending'")).rows[0].n;
+  const pending = (await pg.query<{ n: number }>("select count(*)::int n from inbox_docs where status='pending' and not deleted")).rows[0].n;
   if (pending) add({ key: "inbox", title: `${pending} документа чакат счетоводителя`, why: "Качени са, но още не са прегледани и осчетоводени.", href: "/inbox", action: "Виж", due: null, level: "soon" });
 
   const rank = { urgent: 0, soon: 1, setup: 2 };

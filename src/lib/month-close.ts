@@ -37,7 +37,7 @@ export async function monthSteps(y: number, m: number) {
   const [co, pay, vat, checks, lu] = await Promise.all([getCompany(), payrollMonth(y, m), vatMonth(y, m, NOW.date), runChecks(from, to), lockedUntil(pg)]);
   const one = async (sql: string, p: unknown[]) => Number((await pg.query<{ n: number }>(sql, p)).rows[0]?.n ?? 0);
   const [pending, inCnt, outCnt, bankMoves, cashBal, stockItems, assetsN, deprN] = await Promise.all([
-    one("select count(*)::int n from inbox_docs where status='pending'", []),
+    one("select count(*)::int n from inbox_docs where status='pending' and not deleted", []),
     one("select count(*)::int n from invoices where kind='in' and date between $1 and $2 and annulled_at is null", [from, to]),
     one("select count(*)::int n from invoices where kind='out' and date between $1 and $2 and annulled_at is null", [from, to]),
     one("select count(*)::int n from journal_lines l join journal j on j.id=l.entry_id where j.date between $1 and $2 and l.account like '50%' and l.account<>'501'", [from, to]),
