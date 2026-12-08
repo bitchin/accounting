@@ -11,11 +11,13 @@ import { CASH_OTHER, PAY_OTHER } from "@/lib/accounts";
 import { money } from "@/lib/format";
 import { input } from "@/lib/styles";
 import { deletePayment, updatePayment } from "@/lib/edit-actions";
+import { rematchPayment } from "@/lib/rematch-actions";
+import { Search } from "lucide-react";
 import DateInput from "@/components/DateInput";
 
 export const dynamic = "force-dynamic";
 
-export default async function PaymentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string; saved?: string }> }) {
+export default async function PaymentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ err?: string; saved?: string; found?: string; hit?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const p = await getPayment(Number(id));
   if (!p) notFound();
@@ -25,7 +27,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
   return (
     <>
       <Link href={p.money_account === "501" ? "/cash" : "/bank"} className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />{p.money_account === "501" ? "Каса" : "Банка"}</Link>
-      <Notice err={sp.err} ok={sp.saved && "Промените са запазени и осчетоводени отново."} />
+      <Notice err={sp.err ?? (sp.hit === "0" ? sp.found || "Не намерих фактура за това плащане." : undefined)} ok={sp.saved ? "Промените са запазени и осчетоводени отново." : sp.hit === "1" ? `Засякох го наново. ${sp.found ?? ""}` : undefined} />
       <div className="mb-6 flex items-center gap-3">
         <span className={cx("grid h-12 w-12 place-items-center rounded-2xl", p.direction === "in" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600")}>{p.direction === "in" ? <ArrowDownLeft /> : <ArrowUpRight />}</span>
         <div>
@@ -40,6 +42,12 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
           {fromPayroll ? (
             <Card className="p-5 text-sm text-slate-700">{p.description}. Това плащане е създадено от заплатите и не се редактира тук.</Card>
           ) : (
+            <>
+            {/^50/.test(p.money_account) && <form action={rematchPayment} className="flex flex-wrap items-center gap-3">
+              <input type="hidden" name="id" value={p.id} />
+              <button className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50"><Search size={18} />Намери фактурите</button>
+              <span className="text-sm text-slate-500">Търси наново по номерата в описанието, по фирмата и по сумата{p.invoice_id ? " (сегашната връзка се маха)" : ""}.</span>
+            </form>}
             <Card className="p-5 md:p-6">
               <form action={updatePayment} className="space-y-4">
                 <input type="hidden" name="id" value={p.id} />
@@ -62,6 +70,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
                 <button className="h-11 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white hover:bg-emerald-700">Запази промените</button>
               </form>
             </Card>
+            </>
           )}
           <Entries entries={p.entries} />
         </div>

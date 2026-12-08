@@ -5,7 +5,7 @@ import { matchLines, type MInvoice } from "./match-core";
 import { refreshFiscalFor } from "./fiscal-db";
 
 type Row = { id: number; date: string; direction: "in" | "out"; amount: number; description: string; invoice_id: number | null; money_account: string; stmt_key: string | null };
-export type RematchCounts = { payments: number; linked: number; pos: number; check: number };
+export type RematchCounts = { payments: number; linked: number; pos: number; check: number; note?: string };
 
 /** Фактурата на платформата е удържана от превода ѝ: Дт 401 / Кт 4982 (плащане без банка). */
 export async function deductPlatformInvoice(t: Tx, invoiceId: number, amount: number, date: string) {
@@ -15,13 +15,23 @@ export async function deductPlatformInvoice(t: Tx, invoiceId: number, amount: nu
   return id;
 }
 
-export async function rematchCore(t: Tx, from: string, own: Set<string>): Promise<RematchCounts> {
+/** only: засича само това плащане (бутонът „Намери фактурите“ в плащането), и предложенията с по-малка сигурност. */
+export async function rematchCore(t: Tx, from: string, own: Set<string>, only?: number): Promise<RematchCounts> {
   const c: RematchCounts = { payments: 0, linked: 0, pos: 0, check: 0 };
   const lu = (await lockedUntil(t)) ?? "1900-01-01";
-  const rows = (await t.query<Row>(`select id, date::text, direction, amount, description, invoice_id, money_account, stmt_key from payments
+  const rows = only
+    ? (await t.query<Row>(`select id, date::text, direction, amount, description, invoice_id, money_account, stmt_key from payments
+        where id=$1 and money_account like '50%' and fiscal_id is null and date > $2 and coalesce(counter_account,'') <> '46x'`, [only, lu])).rows
+    : (await t.query<Row>(`select id, date::text, direction, amount, description, invoice_id, money_account, stmt_key from payments
     where money_account like '50%' and fiscal_id is null and date >= $1 and date > $2
       and ((invoice_id is null and coalesce(counter_account,'498') in ('498','4982')) or (invoice_id is not null and description ~* 'payment on (tid|mypos)'))
     order by date, id`, [from, lu])).rows;
+  if (only && !rows.length) return { ...c, note: "Това плащане не може да се засича наново (от заплатите, от касовия апарат или в приключен период)." };
+  // при едно плащане: първо се откача от сегашната фактура, за да се търси наново
+  if (only) for (const r of rows.filter((r) => r.invoice_id)) {
+    await t.query("update payments set invoice_id=null, counter_account='498' where id=$1", [r.id]);
+    r.invoice_id = null;
+  }
   if (!rows.length) return c;
   // картовите плащания от терминала не са плащания по фактури: първо се откачат
   for (const r of rows.filter((r) => r.invoice_id)) {
@@ -44,6 +54,7 @@ export async function rematchCore(t: Tx, from: string, own: Set<string>): Promis
       await unpost(t, "payment", r.id);
       await postPayment(t, r.id, { date: r.date, direction: r.direction, amount: r.amount, description: r.description, invoiceId, counterAccount: counter, moneyAccount: r.money_account });
     };
+    if (only) c.note = m.kind === "none" ? "Не намерих фактура за това плащане. Изберете я ръчно от „Към какво е“." : m.reason;
     if (m.kind === "pos") {
       await repost(null, m.account); c.pos++;
       if (m.account === "4982") pfDates.add(r.date);
@@ -51,7 +62,7 @@ export async function rematchCore(t: Tx, from: string, own: Set<string>): Promis
       continue;
     }
     // сигурно: фирма и сума, или номерата на фактурите в основанието
-    if (m.kind === "invoice" && (m.confidence === "high" || m.byNumber)) {
+    if (m.kind === "invoice" && (m.confidence === "high" || m.byNumber || only)) {
       const total = m.alloc.reduce((s, a) => s + a.amount, 0);
       if (m.alloc.length === 1 && total === r.amount) await repost(m.alloc[0].id, null);
       else {
