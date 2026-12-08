@@ -37,7 +37,7 @@ export default function ImportClient({ accounts = [] }: { accounts?: { code: str
       let m: Match;
       try { m = await matchStatement(lines); } catch { setError("Нещо се обърка при търсенето на фактурите. Опитайте пак."); return; }
       setLines(lines); setMatch(m);
-      setChoice(m.suggestions.map((s) => (s.dup ? "skip" : s.invoiceId ? `inv:${s.invoiceId}` : `acc:${s.account}`)));
+      setChoice(m.suggestions.map((s) => (s.dup ? "skip" : s.alloc ? "alloc" : s.invoiceId ? `inv:${s.invoiceId}` : `acc:${s.account}`)));
     });
   }
 
@@ -46,8 +46,8 @@ export default function ImportClient({ accounts = [] }: { accounts?: { code: str
 
   function save() {
     if (!lines) return;
-    const items = lines.map((line, i) => ({ line, c: choice[i] })).filter((x) => x.c !== "skip").map(({ line, c }) => ({
-      line, invoiceId: c.startsWith("inv:") ? Number(c.slice(4)) : null, account: c.startsWith("acc:") ? c.slice(4) : null,
+    const items = lines.map((line, i) => ({ line, c: choice[i], s: match!.suggestions[i] })).filter((x) => x.c !== "skip").map(({ line, c, s }) => ({
+      line, invoiceId: c.startsWith("inv:") ? Number(c.slice(4)) : null, account: c.startsWith("acc:") ? c.slice(4) : null, alloc: c === "alloc" ? s.alloc : undefined,
     }));
     start(async () => {
       try { const r = await importStatement(items, acct); router.push(`/bank?acc=${acct}&imported=${r.saved}`); }
@@ -130,8 +130,10 @@ export default function ImportClient({ accounts = [] }: { accounts?: { code: str
                     <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
                       {s.dup ? <Badge tone="slate">Вече записано</Badge> : s.confidence ? <Badge tone={conf[s.confidence].tone}>{conf[s.confidence].label}</Badge> : <Badge tone="slate">Без фактура</Badge>}
                       <span>{s.reason}</span>
+                      {s.alloc && c === "alloc" && <span className="w-full text-xs text-slate-500">{s.alloc.map((a) => { const o = match.open.find((x) => x.id === a.id); return `${o ? o.number.replace(/^0+/, "") : a.id}: ${money(a.amount)}`; }).join(" · ")}</span>}
                     </p>
                     <select aria-label="Свържи с" className={input} value={c} onChange={(e) => setChoice((p) => p.map((v, j) => (j === i ? e.target.value : v)))}>
+                      {s.alloc && <option value="alloc">Разпредели по {s.alloc.length} {s.alloc.length === 1 ? "фактура" : "фактури"} ({money(s.alloc.reduce((t, a) => t + a.amount, 0))})</option>}
                       {invs.length > 0 && <optgroup label={l.direction === "in" ? "Клиентът плаща фактура" : "Плащате фактура"}>
                         {invs.map((o) => <option key={o.id} value={`inv:${o.id}`}>{o.label} (остават {money(o.left)})</option>)}
                       </optgroup>}

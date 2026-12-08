@@ -118,7 +118,7 @@ export async function approvePayroll(fd: FormData) {
 }
 
 import type { StatementLine } from "./statement";
-import { suggest } from "./matching";
+import { stmtKey, suggest } from "./matching";
 import { PAY_OTHER } from "./accounts";
 
 export async function matchStatement(lines: StatementLine[]) {
@@ -126,25 +126,36 @@ export async function matchStatement(lines: StatementLine[]) {
   return suggest(lines.slice(0, 2000));
 }
 
-export async function importStatement(items: { line: StatementLine; invoiceId: number | null; account: string | null }[], moneyAccount = "503") {
+export async function importStatement(items: { line: StatementLine; invoiceId: number | null; account: string | null; alloc?: { id: number; amount: number }[] }[], moneyAccount = "503") {
   await requireRole("accountant");
   const pg = await db();
   if (!/^50[34]\d*$/.test(moneyAccount) || !(await pg.query("select 1 from accounts where code=$1", [moneyAccount])).rows.length) throw new Error("Невалидна банкова сметка");
   let n = 0;
   await pg.transaction(async (t) => {
-    for (const { line: l, invoiceId, account } of items) {
+    for (const { line: l, invoiceId, account, alloc } of items) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(l.date) || !(l.amount > 0) || (l.direction !== "in" && l.direction !== "out")) throw new Error("Невалиден ред в извлечението");
       const label = [l.counterparty, l.description].filter(Boolean).join(" · ") || "Плащане по извлечение";
-      if (invoiceId) {
-        const { rows } = await t.query<{ kind: string }>("select kind from invoices where id=$1", [invoiceId]);
-        if (!rows[0] || (rows[0].kind === "out") !== (l.direction === "in")) throw new Error("Фактурата не отговаря на посоката на плащането");
-        await createPayment(t, { date: l.date, direction: l.direction, amount: l.amount, description: label, invoiceId, moneyAccount });
+      const key = stmtKey(l);
+      const mark = (id: number) => t.query("update payments set stmt_key=$2 where id=$1", [id, key]);
+      // едно плащане за една или няколко фактури; ако сумата е повече, остатъкът е „за уточнение“
+      const parts = alloc?.length ? alloc : invoiceId ? [{ id: invoiceId, amount: l.amount }] : [];
+      if (parts.length) {
+        let rest = l.amount;
+        for (const a of parts) {
+          const amt = Math.min(Math.round(a.amount), rest);
+          if (!(amt > 0)) continue;
+          const { rows } = await t.query<{ kind: string }>("select kind from invoices where id=$1", [a.id]);
+          if (!rows[0] || (rows[0].kind === "out") !== (l.direction === "in")) throw new Error("Фактурата не отговаря на посоката на плащането");
+          await mark(await createPayment(t, { date: l.date, direction: l.direction, amount: amt, description: label, invoiceId: a.id, moneyAccount }));
+          rest -= amt;
+        }
+        if (rest > 0) await mark(await createPayment(t, { date: l.date, direction: l.direction, amount: rest, description: label, counterAccount: "498", moneyAccount }));
       } else {
         const acc = PAY_OTHER.find((o) => o.account === account)?.account ?? "498";
-        await createPayment(t, { date: l.date, direction: l.direction, amount: l.amount, description: label, counterAccount: acc, moneyAccount });
+        await mark(await createPayment(t, { date: l.date, direction: l.direction, amount: l.amount, description: label, counterAccount: acc, moneyAccount }));
         // запомняме избора: следващия път същата фирма се предлага със същата сметка
-        const key = ruleKey(l);
-        if (key && acc !== "498") await t.query("insert into bank_rules (rule_key, direction, account) values ($1,$2,$3) on conflict (rule_key, direction) do update set account=$3, uses=bank_rules.uses+1, updated_at=now()", [key, l.direction, acc]);
+        const rk = ruleKey(l);
+        if (rk && acc !== "498" && acc !== "4981" && acc !== "602") await t.query("insert into bank_rules (rule_key, direction, account) values ($1,$2,$3) on conflict (rule_key, direction) do update set account=$3, uses=bank_rules.uses+1, updated_at=now()", [rk, l.direction, acc]);
       }
       n++;
     }

@@ -96,7 +96,7 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
         <p className="font-semibold">Какво ще се запише</p>
         <ul className="mt-1 space-y-0.5 tabular-nums">
           <li>Продажби без фактура: <b>{eur(t.total)}</b>, от тях основа {eur(t.base)} и ДДС {eur(t.vat)}</li>
-          <li>Каса (501): {eur(t.cash)}{t.card ? ` · Банка, с карта (503): ${eur(t.card)}` : ""}</li>
+          <li>Каса (501): {eur(t.cash)}{t.card ? ` · С карта, чака превод от терминала (4981): ${eur(t.card)}` : ""}</li>
           <li className="text-slate-600">Дневник за продажби, документ вид 81: кл. 11 {eur(t.base20)} / кл. 21 {eur(t.vat20)}{t.base9 ? ` · кл. 13 ${eur(t.base9)} / кл. 24 ${eur(t.vat9)}` : ""}{t.exempt ? ` · кл. 19 ${eur(t.exempt)}` : ""}</li>
         </ul>
         {problems.map((p) => <p key={p} className="mt-1 text-amber-800">{p}</p>)}

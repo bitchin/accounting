@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ButtonLink, Card, PageHeader, StatTile, cx } from "@/components/ui";
 import RowMenu from "@/components/RowMenu";
 import { deletePayment } from "@/lib/edit-actions";
+import { rematchBank } from "@/lib/rematch-actions";
 import Notice from "@/components/Notice";
 import { listPayments, NOW } from "@/lib/queries";
 import { listBankAccounts } from "@/lib/banking";
@@ -11,7 +12,7 @@ import { money, monthName, shortDate } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-export default async function Bank({ searchParams }: { searchParams: Promise<{ imported?: string; deleted?: string; acc?: string; unmatched?: string; p?: string }> }) {
+export default async function Bank({ searchParams }: { searchParams: Promise<{ imported?: string; deleted?: string; acc?: string; unmatched?: string; p?: string; rematched?: string; linked?: string; pos?: string; check?: string }> }) {
   const sp = await searchParams;
   const imported = sp.imported;
   const accounts = await listBankAccounts();
@@ -28,8 +29,10 @@ export default async function Bank({ searchParams }: { searchParams: Promise<{ i
   const total = accounts.reduce((s, a) => s + a.balance, 0);
   return (
     <>
-      <PageHeader title="Банка" subtitle={cur ? `${cur.name}${cur.iban ? ` · ${cur.iban}` : ""}` : "Разплащателна сметка в евро"} action={<div className="flex flex-wrap gap-2"><ExcelLink r="payments" params={{ acc: code }} /><ButtonLink href="/bank/import" variant="secondary"><Upload size={18} />Качи извлечение</ButtonLink><ButtonLink href="/bank/pay-suppliers" variant="secondary">Плати доставчици</ButtonLink><ButtonLink href={`/bank/new?acc=${code}`}><Plus size={18} />Ново плащане</ButtonLink></div>} />
+      <PageHeader title="Банка" subtitle={cur ? `${cur.name}${cur.iban ? ` · ${cur.iban}` : ""}` : "Разплащателна сметка в евро"} action={<div className="flex flex-wrap gap-2"><ExcelLink r="payments" params={{ acc: code }} /><ButtonLink href="/bank/import" variant="secondary"><Upload size={18} />Качи извлечение</ButtonLink><form action={rematchBank}><button className="inline-flex h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50" title="Свързва вече качените плащания без фактура с фактурите (и тези, качени по-късно)"><ArrowLeftRight size={18} />Засечи отново с фактурите</button></form><ButtonLink href="/bank/pay-suppliers" variant="secondary">Плати доставчици</ButtonLink><ButtonLink href={`/bank/new?acc=${code}`}><Plus size={18} />Ново плащане</ButtonLink></div>} />
       {imported && <div className="mb-4 flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100"><CheckCircle2 size={18} />Записах {imported} плащания от извлечението. Фактурите са отбелязани като платени.</div>}
+      {sp.rematched !== undefined && <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-100"><p className="flex items-center gap-2 font-medium"><CheckCircle2 size={18} />Засичането мина: {sp.rematched} плащания са свързани с {sp.linked} фактури.</p>
+        <p className="mt-1">{Number(sp.pos) > 0 && <>{sp.pos} реда са от картовия терминал (оборот от касовия апарат и такси) и вече не чакат фактура. </>}{Number(sp.check) > 0 ? <>{sp.check} плащания приличат на фирма с фактури, но сумата не съвпада точно: <Link href="/bank?unmatched=1" className="font-medium underline">прегледайте ги</Link> и изберете фактурите.</> : "Няма плащания за ръчна проверка."}</p></div>}
       {sp.unmatched && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">Показани са само плащанията, които още не са свързани с фактура или сметка. Отворете плащане и изберете към какво е. <Link href="/bank" className="font-medium underline">Покажи всички</Link></div>}
       <Notice ok={sp.deleted && "Плащането е изтрито, а записите му са премахнати."} />
       {accounts.length > 1 && (

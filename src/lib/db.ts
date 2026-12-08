@@ -192,6 +192,7 @@ alter table employees add column if not exists end_notified_at date;
 alter table payroll_runs add column if not exists paid_on date;
 alter table payments add column if not exists money_account text not null default '503';
 alter table payments add column if not exists fiscal_id int;
+alter table payments add column if not exists stmt_key text;
 create table if not exists offsets (id serial primary key, date date not null, out_invoice_id int not null, in_invoice_id int not null, amount int not null, note text, created_at timestamptz default now());
 alter table payments add column if not exists vat_month int;
 create table if not exists journal (id serial primary key, date date not null, doc_type text not null, doc_id int, description text not null);

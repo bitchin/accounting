@@ -11,7 +11,7 @@ export type FiscalInput = {
 export type FiscalRow = { id: number; device: string; fm: string; date_from: string; date_to: string; first_block: string; last_block: string; amounts: FiscalAmounts; account: string; note: string | null };
 export const FISCAL_SELECT = "select id, device, fm, date_from::text, date_to::text, first_block, last_block, amounts, account, note from fiscal_reports";
 
-/** Записва (нов или променен) отчет и го осчетоводява: Дт 501 (в брой) и 503 (с карта) / Кт приходи и 4532. Връща id. */
+/** Записва (нов или променен) отчет и го осчетоводява: Дт 501 (в брой) и 4981 (с карта, до превода от терминала) / Кт приходи и 4532. Връща id. */
 export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v: FiscalInput, by: string): Promise<number> {
   const isNew = !id;
   // фактури с касов бон: сумите им се вземат от самите фактури. Без изричен списък: всички издадени фактури
@@ -46,7 +46,7 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   const x = fiscalTotals(v.amounts);
   const bg = (d: string) => d.split("-").reverse().join(".");
   await post(t, v.dateTo, "fiscal", id, `Продажби през касов апарат ${v.device} за ${bg(v.dateFrom)}–${bg(v.dateTo)}`.replace(/\s+/g, " "),
-    [["501", x.cash, 0], ["503", x.card, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
+    [["501", x.cash, 0], ["4981", x.card, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
   // отметнатите в отчета имат касов бон, неотметнатите от периода са „без касов бон“ (на фактурата пише така)
   if (explicit) {
     const all = (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).map((i) => i.id);
@@ -125,10 +125,10 @@ export async function dropInvoiceFiscalPayments(t: Pick<PGlite, "query">, invoic
 /** Еднократно при стартиране: старите отчети (записани без списък) се преизчисляват по отметките на фактурите. */
 export async function refreshAllFiscalOnce(pg: Pick<PGlite, "query">) {
   await pg.query("create table if not exists app_flags (key text primary key)");
-  if ((await pg.query("select 1 from app_flags where key='fiscal_auto_v1'")).rows.length) return;
+  if ((await pg.query("select 1 from app_flags where key='fiscal_auto_v2'")).rows.length) return;
   const dates = (await pg.query<{ d: string }>("select date_to::text d from fiscal_reports")).rows.map((r) => r.d);
   await (pg as PGlite).transaction(async (t) => {
     await refreshFiscalFor(t, ...dates);
-    await t.query("insert into app_flags values ('fiscal_auto_v1') on conflict do nothing");
+    await t.query("insert into app_flags values ('fiscal_auto_v2') on conflict do nothing");
   });
 }
