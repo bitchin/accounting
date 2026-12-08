@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireRole } from "./access";
 import { activeCompanyId, audit, createInvoice, dataDir, db, listCompanies, vatLocked } from "./db";
-import { ensureAttachments } from "./attachments";
+import { ensureAttachments, saveAttachment } from "./attachments";
 import { ensureInbox } from "./inbox";
 import { readInvoiceForm } from "./invoice-form";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
@@ -69,4 +69,22 @@ export async function sendToAccountant(fd: FormData): Promise<{ ok: boolean; err
   await audit(pg, "upload", "inbox", null, { files: 1, via: "simple" });
   revalidatePath("/inbox");
   return { ok: true };
+}
+
+/** Файл, който не можа да бъде разчетен, но ще се попълни на ръка: пази се като прикачен (още без фактура) и се връзва при записа. */
+export async function stashScan(fd: FormData): Promise<{ ok: true; id: number } | { ok: false; err: string }> {
+  const who = await requireRole("accountant");
+  const f = fd.get("file");
+  if (!(f instanceof File) || !f.size) return { ok: false, err: "Няма файл." };
+  if (f.size > 15 * 1024 * 1024) return { ok: false, err: "Файлът е по-голям от 15 MB." };
+  const id = await saveAttachment(await db(), "invoice", 0, { name: f.name || "dokument.pdf", type: f.type || "application/pdf", bytes: Buffer.from(await f.arrayBuffer()) }, who.user.name || who.user.username);
+  return { ok: true, id };
+}
+
+/** Вече въведените контрагенти за подсказките при преглед на разчетените документи. */
+export async function partySuggestions(): Promise<{ id: number; name: string; eik: string }[]> {
+  await requireRole("accountant");
+  const { rows } = await (await db()).query<{ id: number; name: string; eik: string | null }>(
+    "select p.id, p.name, p.eik from parties p left join (select party_id, count(*) n from invoices group by party_id) i on i.party_id=p.id order by coalesce(i.n,0) desc, p.name limit 2000");
+  return rows.map((r) => ({ id: r.id, name: r.name, eik: r.eik ?? "" }));
 }

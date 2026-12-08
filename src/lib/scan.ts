@@ -54,8 +54,9 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   const pg = await db();
   const eik = r.counterparty_eik.replace(/\D/g, "");
   const vatNo = r.counterparty_vat.replace(/\s/g, "").toUpperCase();
-  const { rows: found } = await pg.query<{ id: number }>(
-    "select id from parties where ($1<>'' and eik=$1) or ($2<>'' and upper(vat_no)=$2) or lower(name)=lower($3) order by id limit 1", [eik, vatNo, r.counterparty_name.trim()]);
+  // вече въведен контрагент: първо по ЕИК и ДДС номер, после по име; от него се попълва нечетливото име
+  const { rows: found } = await pg.query<{ id: number; name: string; eik: string | null }>(
+    "select id, name, eik from parties where ($1<>'' and eik=$1) or ($2<>'' and upper(vat_no)=$2) or ($3<>'' and lower(name)=lower($3)) order by ($1<>'' and eik=$1) desc, id limit 1", [eik, vatNo, r.counterparty_name.trim()]);
   const partyId = found[0] ? String(found[0].id) : "";
   if (partyId && r.number) {
     const { rows } = await pg.query("select 1 from invoices where party_id=$1 and number=$2", [Number(partyId), r.number]);
@@ -68,7 +69,7 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   return {
     ok: true, kind, warnings, continuation: !!r.continuation, total: Math.round(r.total * 100), currency, scanFile,
     prefill: {
-      partyId, partyName: r.counterparty_name, eik, foreign: !!r.counterparty_country && r.counterparty_country.toUpperCase() !== "BG",
+      partyId, partyName: r.counterparty_name.trim() || found[0]?.name || "", eik: eik || found[0]?.eik || "", foreign: !!r.counterparty_country && r.counterparty_country.toUpperCase() !== "BG",
       number: r.number, description: r.description, category: cats.includes(r.category) ? r.category : kind === "in" ? "other" : "products",
       price: (Math.round(r.net * 100) / 100).toFixed(2), date: isDate(r.date) ? r.date : "", due: isDate(r.due) ? r.due : isDate(r.date) ? r.date : "",
       rate: String(rate),
