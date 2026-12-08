@@ -20,7 +20,7 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
   const p = await getPayment(Number(id));
   if (!p) notFound();
   const fromPayroll = p.counter_account === "46x";
-  const invs = p.invoice_id ? (await listInvoices(p.direction === "in" ? "out" : "in")).filter((i) => i.status !== "paid" || i.id === p.invoice_id) : [];
+  const invs = p.money_account === "501" && !p.invoice_id ? [] : (await listInvoices(p.direction === "in" ? "out" : "in")).filter((i) => i.status !== "paid" || i.id === p.invoice_id);
   const others = (p.money_account === "501" ? CASH_OTHER : PAY_OTHER).filter((o) => o.dir === "both" || o.dir === p.direction);
   return (
     <>
@@ -42,18 +42,16 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
             <Card className="p-5 md:p-6">
               <form action={updatePayment} className="space-y-4">
                 <input type="hidden" name="id" value={p.id} />
-                {p.invoice_id ? (
-                  <div><label className="mb-1.5 block text-sm font-medium">Фактура</label>
-                    <select name="invoice_id" defaultValue={p.invoice_id} className={input}>
-                      {invs.map((i) => <option key={i.id} value={i.id}>{i.party} · ф-ра {i.number}</option>)}
-                    </select></div>
-                ) : (
-                  <div><label className="mb-1.5 block text-sm font-medium">Какво е</label>
-                    <select name="account" defaultValue={p.counter_account ?? "498"} className={input}>
-                      {others.map((o) => <option key={o.account} value={o.account}>{o.label}</option>)}
-                      {!others.some((o) => o.account === p.counter_account) && p.counter_account && <option value={p.counter_account}>Сметка {p.counter_account}</option>}
-                    </select></div>
-                )}
+                <div><label className="mb-1.5 block text-sm font-medium">Към какво е</label>
+                  <select name="link" defaultValue={p.invoice_id ? `inv:${p.invoice_id}` : `acc:${p.counter_account ?? "498"}`} className={input}>
+                    {invs.length > 0 && <optgroup label={p.direction === "in" ? "Клиентът плаща фактура" : "Плащате фактура"}>
+                      {invs.map((i) => <option key={i.id} value={`inv:${i.id}`}>{i.party} · ф-ра {i.number} · {money(i.net + i.vat)}{i.id !== p.invoice_id && i.paid ? ` (остават ${money(i.net + i.vat - i.paid)})` : ""}</option>)}
+                    </optgroup>}
+                    <optgroup label="Без фактура">
+                      {others.map((o) => <option key={o.account} value={`acc:${o.account}`}>{o.label}</option>)}
+                      {!others.some((o) => o.account === p.counter_account) && p.counter_account && <option value={`acc:${p.counter_account}`}>Сметка {p.counter_account}</option>}
+                    </optgroup>
+                  </select></div>
                 <div><label className="mb-1.5 block text-sm font-medium">Описание</label><input name="description" defaultValue={p.description} className={input} /></div>
                 {(p.money_account === "501" ? p.direction === "in" : false) && <div><label className="mb-1.5 block text-sm font-medium">Номер на касовата бележка</label><input name="receipt_no" defaultValue={p.receipt_no ?? ""} className={input} placeholder="фискален бон (по желание)" />{!p.receipt_no && <p className="mt-1 text-xs text-amber-800">Няма записан номер. При плащане в брой обикновено се издава фискален бон (Наредба Н-18).</p>}</div>}
                 <div className="grid grid-cols-2 gap-3">

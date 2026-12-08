@@ -142,10 +142,16 @@ export async function updatePayment(fd: FormData) {
     if (!(amount > 0)) { err = "Сумата трябва да е положителна."; return; }
     const date = str(fd.get("date"));
     const description = str(fd.get("description")) || "Плащане";
-    const invoiceId = p.invoice_id ? Number(fd.get("invoice_id")) || p.invoice_id : null;
-    let counter = p.counter_account;
+    // „Към какво е“: inv:<фактура> или acc:<сметка> (по-старата форма праща invoice_id/account)
+    const link = str(fd.get("link"));
+    const invoiceId = link.startsWith("inv:") ? Number(link.slice(4)) || null : link.startsWith("acc:") ? null : p.invoice_id ? Number(fd.get("invoice_id")) || p.invoice_id : null;
+    if (invoiceId && invoiceId !== p.invoice_id) {
+      const inv = (await t.query<{ kind: string; annulled: boolean }>("select kind, annulled_at is not null annulled from invoices where id=$1", [invoiceId])).rows[0];
+      if (!inv || inv.annulled || (inv.kind === "out") !== (p.direction === "in")) { err = "Тази фактура не отговаря на плащането (посока или анулирана)."; return; }
+    }
+    let counter = invoiceId ? null : p.counter_account;
     if (!invoiceId) {
-      const acc = str(fd.get("account"));
+      const acc = link.startsWith("acc:") ? link.slice(4) : str(fd.get("account"));
       if (acc && (PAY_OTHER.some((o) => o.account === acc) || CASH_OTHER.some((o) => o.account === acc) || ["421", "501", "503"].includes(acc) || /^50\d+$/.test(acc))) counter = acc;
     }
     await t.query("update payments set date=$2, amount=$3, description=$4, invoice_id=$5, counter_account=$6, receipt_no=$7 where id=$1", [id, date, amount, description, invoiceId, counter, str(fd.get("receipt_no")).slice(0, 40) || null]);
