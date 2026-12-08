@@ -120,7 +120,13 @@ export default function Uploader() {
   const apply = (key: string, r: Res, single: boolean) => {
     const h = hintRef.current;
     if (isFiscal(r)) upd(key, { status: "ready", fiscal: r, scan: undefined, kind: undefined, msg: undefined, code: undefined });
-    else if (r.ok) upd(key, { status: "ready", scan: r, kind: h === "auto" ? r.kind : h, msg: undefined, code: undefined });
+    else if (r.ok) {
+      // видът идва от документа (чия фирма е получател), дори да е избрано друго: изборът горе лесно се забравя
+      const warn = h !== "auto" && h !== r.kind
+        ? [`Избрали сте „${h === "out" ? "Продажби" : "Покупки"}“, но по документа това е ${r.kind === "in" ? "покупка: вашата фирма е получател" : "продажба: вашата фирма е доставчик"}. Записвам я като ${r.kind === "in" ? "покупка" : "продажба"}; ако не е така, сменете вида вдясно.`]
+        : [];
+      upd(key, { status: "ready", scan: { ...r, warnings: [...warn, ...r.warnings] }, kind: r.kind, msg: undefined, code: undefined });
+    }
     else if (r.code === "notinvoice" && !single) upd(key, { status: "skipped", msg: r.message, code: r.code });
     else upd(key, { status: "error", msg: r.message, code: r.code });
   };
