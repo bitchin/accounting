@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertTriangle, Receipt, ArrowDownLeft, ArrowUpRight, Check, FileStack, FileUp, Inbox, Loader2, Pencil, RotateCcw, SkipForward, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, Eye, Receipt, ArrowDownLeft, ArrowUpRight, Check, FileStack, FileUp, Inbox, Loader2, Pencil, RotateCcw, SkipForward, Sparkles, X } from "lucide-react";
 import type { ScanResult } from "@/lib/actions";
 import type { FiscalScan } from "@/lib/scan";
 import { quickSaveFiscal } from "@/lib/fiscal-actions";
@@ -9,7 +9,7 @@ import { fiscalTotals } from "@/lib/fiscal";
 import { quickSaveInvoice, sendToAccountant } from "@/lib/simple-actions";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
-import { groupPages, makePool, pagesLabel, pdfPageCount, pdfPages } from "@/lib/pdf-pages";
+import { fullPage, groupPages, halves, imageHalves, makePool, pagesLabel, pdfPageCount, pdfPages, renderPdfPage } from "@/lib/pdf-pages";
 import DateInput from "@/components/DateInput";
 
 type Ok = Extract<ScanResult, { ok: true }>;
@@ -22,7 +22,7 @@ type Item = {
   scan?: Ok; fiscal?: FiscalScan; kind?: "out" | "in"; msg?: string; code?: string; id?: number; number?: string; editing?: boolean;
 };
 type Batch = { key: string; name: string; pages: number; done: number; merging: boolean };
-type Src = { blob: Blob; name: string; page?: number; pages?: number; batch?: string };
+type Src = { blob: Blob; name: string; page?: number; pages?: number; batch?: string; tiles?: Blob[]; views?: Blob[]; main?: Blob };
 
 const LIMIT = 4; // страници, които се четат едновременно
 
@@ -43,6 +43,8 @@ async function shrink(f: File): Promise<File> {
 async function readOne(s: Src): Promise<Res> {
   const fd = new FormData();
   fd.append("file", new File([s.blob], s.name, { type: s.blob.type }));
+  if (s.main) fd.append("main", new File([s.main], "stranica.jpg", { type: "image/jpeg" }));
+  (s.tiles ?? []).forEach((t, i) => fd.append("img", new File([t], `chast-${i + 1}.jpg`, { type: "image/jpeg" })));
   if (s.page && s.pages) { fd.append("page", String(s.page)); fd.append("pages", String(s.pages)); }
   try {
     const res = await fetch("/invoices/scan/read", { method: "POST", body: fd });
@@ -50,6 +52,18 @@ async function readOne(s: Src): Promise<Res> {
     if (j) return j;
     return { ok: false, code: "failed", message: res.status === 413 ? "Файлът е твърде голям." : res.redirected ? "Изтекла е сесията. Влезте отново." : `Сървърът върна грешка (${res.status}).` };
   } catch { return { ok: false, code: "failed", message: "Връзката прекъсна. Опитайте пак." }; }
+}
+
+/** Увеличени половини на страница от PDF; празно, ако страницата не може да се нарисува. */
+async function tilesOf(bytes: ArrayBuffer, page: number): Promise<{ tiles: Blob[]; view?: Blob; main?: Blob }> {
+  const r = await renderPdfPage(bytes, page);
+  if (!r) return { tiles: [] };
+  const c = r.canvas;
+  // картинка на страницата за прегледа (браузърите на телефона не показват PDF в прозорец)
+  const view = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.8));
+  // сканирана страница: за разчитане се праща картината вместо PDF (в PDF моделите я виждат в ниска резолюция)
+  const main = r.hasText ? null : await fullPage(c);
+  return { tiles: await halves(c), view: view ?? undefined, main: main ?? undefined };
 }
 
 const eur = (s: string) => Math.round((parseFloat(String(s).replace(",", ".")) || 0) * 100);
@@ -62,6 +76,8 @@ export default function Uploader() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [drag, setDrag] = useState(false);
   const [hint, setHint] = useState<"auto" | "out" | "in">("auto");
+  const [view, setView] = useState<string | null>(null); // ред, отворен за преглед до документа
+  const [zoom, setZoom] = useState(false);
   const pool = useRef(makePool(LIMIT));
   const srcs = useRef(new Map<string, Src>()); // какво е изпратено за всеки ред (за „Опитай пак“ и „Към счетоводителя“)
   const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, Res> }>());
@@ -73,7 +89,12 @@ export default function Uploader() {
   const apply = (key: string, r: Res, single: boolean) => {
     const h = hintRef.current;
     if (isFiscal(r)) upd(key, { status: "ready", fiscal: r, scan: undefined, kind: undefined, msg: undefined, code: undefined });
-    else if (r.ok) upd(key, { status: "ready", scan: r, kind: h === "auto" ? r.kind : h, msg: undefined, code: undefined });
+    else if (r.ok) {
+      // посоката се взема от самия документ (кой е издател и кой получател); изборът горе е само подсказка
+      const mismatch = h !== "auto" && h !== r.kind;
+      const scan = mismatch ? { ...r, warnings: [`Бяхте избрали „${h === "out" ? "Продажби" : "Покупки"}“, но по документа това е ${r.kind === "in" ? "покупка (вашата фирма е получател)" : "продажба (вашата фирма е издател)"}. Записва се като ${r.kind === "in" ? "покупка" : "продажба"}; сменете, ако е грешно.`, ...r.warnings] } : r;
+      upd(key, { status: "ready", scan, kind: r.kind, msg: undefined, code: undefined });
+    }
     else if (r.code === "notinvoice" && !single) upd(key, { status: "skipped", msg: r.message, code: r.code });
     else upd(key, { status: "error", msg: r.message, code: r.code });
   };
@@ -82,6 +103,10 @@ export default function Uploader() {
   function queueSingle(key: string, s: Src, original: File) {
     pool.current(async () => {
       upd(key, { status: "reading" });
+      if (!s.tiles) {
+        if (s.blob.type === "application/pdf") { const t = await tilesOf(await s.blob.arrayBuffer(), 1); s.tiles = t.tiles; s.views = t.view ? [t.view] : undefined; s.main = t.main; }
+        else { s.tiles = await imageHalves(s.blob); s.views = [s.blob]; }
+      }
       const r = await readOne(s);
       if (r.ok || r.code === "denied") { apply(key, r, true); return; }
       const sent = await toAccountant(original, `${r.message}`);
@@ -123,8 +148,8 @@ export default function Uploader() {
           upd(key, { status: "reading" });
           let r: Res;
           try {
-            const blob = await pdfPages(bytes.slice(0), [p]);
-            const s: Src = { blob, name: `${base(f.name)}-str${p}.pdf`, page: p, pages: n, batch };
+            const [blob, t] = await Promise.all([pdfPages(bytes.slice(0), [p]), tilesOf(bytes, p)]);
+            const s: Src = { blob, name: `${base(f.name)}-str${p}.pdf`, page: p, pages: n, batch, tiles: t.tiles, views: t.view ? [t.view] : undefined, main: t.main };
             srcs.current.set(key, s);
             r = await readOne(s);
           } catch { r = { ok: false, code: "failed", message: "Страницата не можа да бъде отделена от файла." }; }
@@ -162,7 +187,10 @@ export default function Uploader() {
       let r: Res;
       try {
         const blob = await pdfPages(rec.bytes.slice(0), g);
-        const s: Src = { blob, name: `${base(rec.file.name)}-${pagesLabel(g).replace(/\D+/g, "-").replace(/^-|-$/g, "")}.pdf`, batch };
+        // увеличени части на първата и последната страница (там са данните и сумите)
+        const tiles = [...(srcs.current.get(key)?.tiles ?? []), ...(srcs.current.get(`${batch}-${g[g.length - 1]}`)?.tiles ?? [])];
+        const views = g.flatMap((pg) => srcs.current.get(`${batch}-${pg}`)?.views ?? []);
+        const s: Src = { views, blob, name: `${base(rec.file.name)}-${pagesLabel(g).replace(/\D+/g, "-").replace(/^-|-$/g, "")}.pdf`, batch, tiles };
         srcs.current.set(key, s);
         r = await readOne(s);
       } catch { r = { ok: false, code: "failed", message: "Страниците не можаха да бъдат събрани." }; }
@@ -196,6 +224,7 @@ export default function Uploader() {
       return;
     }
     if (!it.scan || !it.kind) return;
+    if (eur(it.scan.prefill.price) <= 0 && !it.scan.prefill.lines?.length) { upd(it.key, { editing: true, msg: "Сумата не е разчетена. Погледнете документа (бутон „Виж“) и я попълнете." }); return; }
     upd(it.key, { status: "saving", editing: false });
     const r = await quickSaveInvoice({ kind: it.kind, prefill: it.scan.prefill, scanFile: it.scan.scanFile }).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
     upd(it.key, r.ok ? { status: "saved", id: r.id, number: r.number } : { status: "ready", msg: r.err });
@@ -220,6 +249,40 @@ export default function Uploader() {
     upd(it.key, { fiscal: { ...it.fiscal, fiscal: f, warnings }, msg: undefined });
   }
 
+  const fiscalFields = (it: Item) => it.fiscal && (
+    <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2">
+      <label className="text-xs text-slate-600">От дата<DateInput value={it.fiscal.fiscal.dateFrom} onChange={(e) => editFiscal(it, { dateFrom: e.target.value })} className={field + " mt-0.5"} /></label>
+      <label className="text-xs text-slate-600">До дата<DateInput value={it.fiscal.fiscal.dateTo} onChange={(e) => editFiscal(it, { dateTo: e.target.value })} className={field + " mt-0.5"} /></label>
+      <label className="text-xs text-slate-600">ФУ №<input value={it.fiscal.fiscal.device} onChange={(e) => editFiscal(it, { device: e.target.value.toUpperCase() })} className={field + " mt-0.5 font-mono"} /></label>
+      <label className="text-xs text-slate-600">Платено с карта (€)<input defaultValue={it.fiscal.fiscal.amounts.card ? (it.fiscal.fiscal.amounts.card / 100).toFixed(2) : ""} inputMode="decimal" onChange={(e) => editFiscal(it, {}, eur(e.target.value))} className={field + " mt-0.5 text-right"} /></label>
+      <p className="col-span-2 text-xs text-slate-500">Сумите по групи, сторното и продажбите по фактури се променят след записа, в <b>ДДС → Отчети от касов апарат</b>.</p>
+    </div>
+  );
+  const invoiceFields = (it: Item) => {
+    const p = it.scan?.prefill;
+    if (!p) return null;
+    return (
+      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2">
+        <label className="col-span-2 text-xs text-slate-600">Фирма<input value={p.partyName} onChange={(e) => edit(it, { partyName: e.target.value })} className={field + " mt-0.5"} /></label>
+        <label className="text-xs text-slate-600">ЕИК<input value={p.eik} inputMode="numeric" onChange={(e) => edit(it, { eik: e.target.value.replace(/\s/g, "") })} className={field + " mt-0.5"} /></label>
+        <label className="text-xs text-slate-600">Номер<input value={p.number} onChange={(e) => edit(it, { number: e.target.value })} className={field + " mt-0.5"} /></label>
+        <label className="text-xs text-slate-600">Дата<DateInput value={p.date} onChange={(e) => edit(it, { date: e.target.value, due: p.due && p.due >= e.target.value ? p.due : e.target.value })} className={field + " mt-0.5"} /></label>
+        <label className="text-xs text-slate-600">ДДС<select value={p.rate} onChange={(e) => edit(it, { rate: e.target.value })} className={field + " mt-0.5"}><option value="20">20%</option><option value="9">9%</option><option value="0">0%</option></select></label>
+        <label className="col-span-2 text-xs text-slate-600">Сума без ДДС{it.scan?.currency && it.scan.currency !== "EUR" ? ` (${it.scan.currency})` : " (€)"}<input value={p.price} inputMode="decimal" onChange={(e) => edit(it, { price: e.target.value.replace(",", ".") })} className={field + " mt-0.5 text-right"} /></label>
+        <label className="col-span-2 text-xs text-slate-600">Описание<input value={p.description} onChange={(e) => edit(it, { description: e.target.value })} className={field + " mt-0.5"} /></label>
+      </div>
+    );
+  };
+
+  /** Адрес за преглед на страницата/файла, от който е разчетен редът. */
+  const urls = useRef(new WeakMap<Blob, string>());
+  const u = (b: Blob) => { if (!urls.current.has(b)) urls.current.set(b, URL.createObjectURL(b)); return urls.current.get(b)!; };
+  const urlOf = (key: string) => {
+    const s = srcs.current.get(key);
+    if (!s) return null;
+    return { url: u(s.blob), pdf: s.blob.type === "application/pdf", views: (s.views ?? []).map(u) };
+  };
+
   const remove = (key: string) => setItems((xs) => xs.filter((x) => x.key !== key));
   const ready = items.filter((i) => i.status === "ready");
   const busy = items.some((i) => i.status === "queued" || i.status === "reading");
@@ -228,7 +291,7 @@ export default function Uploader() {
   return (
     <div>
       <div className="mb-3 inline-flex rounded-xl bg-slate-100 p-1 text-sm">
-        {([["auto", "Програмата да разбере"], ["out", "Продажби (приход)"], ["in", "Покупки (разход)"]] as const).map(([k, l]) => (
+        {([["auto", "Програмата да разбере"], ["out", "Предимно продажби"], ["in", "Предимно покупки"]] as const).map(([k, l]) => (
           <button key={k} type="button" onClick={() => setHint(k)} className={"rounded-lg px-3 py-1.5 font-medium transition " + (hint === k ? "bg-white shadow-sm" : "text-slate-600")}>{l}</button>
         ))}
       </div>
@@ -281,11 +344,21 @@ export default function Uploader() {
             const where = it.pages ? <span className="mr-1.5 inline-block rounded-md bg-slate-100 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-slate-600">{pagesLabel(it.pages)}</span> : null;
             return (
               <div key={it.key} className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
-                <div className="flex items-start gap-3">
-                  <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + (it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500")}>
-                    {it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />}
-                  </span>
-                  <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
+                  {(() => {
+                    const icon = it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />;
+                    const tone = it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500";
+                    const thumb = urlOf(it.key)?.views[0];
+                    if (!thumb) return <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + tone}>{icon}</span>;
+                    return (
+                      <button type="button" onClick={() => setView(it.key)} title="Виж документа" aria-label="Виж документа" className="relative h-16 w-12 shrink-0 overflow-hidden rounded-md bg-white ring-1 ring-slate-200 hover:ring-2 hover:ring-sky-400">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={thumb} alt="" className="h-full w-full object-cover object-top" />
+                        <span className={"absolute bottom-0 right-0 grid h-5 w-5 place-items-center rounded-tl-md [&>svg]:h-3 [&>svg]:w-3 " + tone}>{icon}</span>
+                      </button>
+                    );
+                  })()}
+                  <div className="min-w-0 flex-1 basis-40">
                     {it.fiscal ? (() => {
                       const f = it.fiscal.fiscal, t = fiscalTotals(f.amounts), d = (x: string) => (x ? x.split("-").reverse().join(".") : "?");
                       return (
@@ -307,43 +380,27 @@ export default function Uploader() {
                     {it.status === "error" && <p className="text-sm text-rose-700">{it.msg}</p>}
                     {it.status === "saved" && it.fiscal && <p className="text-sm text-emerald-700">Записан и осчетоводен: продажбите са в касата и в дневника за продажби. <Link href={`/vat/fiscal/${it.id}`} className="font-medium underline">Отвори отчета</Link></p>}
                     {it.status === "ready" && it.fiscal?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
-                    {it.status === "ready" && it.editing && it.fiscal && (
-                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-3">
-                        <label className="text-xs text-slate-600">От дата<DateInput value={it.fiscal.fiscal.dateFrom} onChange={(e) => editFiscal(it, { dateFrom: e.target.value })} className={field + " mt-0.5"} /></label>
-                        <label className="text-xs text-slate-600">До дата<DateInput value={it.fiscal.fiscal.dateTo} onChange={(e) => editFiscal(it, { dateTo: e.target.value })} className={field + " mt-0.5"} /></label>
-                        <label className="text-xs text-slate-600">ФУ №<input value={it.fiscal.fiscal.device} onChange={(e) => editFiscal(it, { device: e.target.value.toUpperCase() })} className={field + " mt-0.5 font-mono"} /></label>
-                        <label className="text-xs text-slate-600">Платено с карта (€)<input defaultValue={it.fiscal.fiscal.amounts.card ? (it.fiscal.fiscal.amounts.card / 100).toFixed(2) : ""} inputMode="decimal" onChange={(e) => editFiscal(it, {}, eur(e.target.value))} className={field + " mt-0.5 text-right"} /></label>
-                        <p className="col-span-2 self-end text-xs text-slate-500">Сумите по групи, сторното и продажбите по фактури се променят след записа, в <b>ДДС → Отчети от касов апарат</b>.</p>
-                      </div>
-                    )}
+                    {it.status === "ready" && it.editing && it.fiscal && fiscalFields(it)}
                     {it.status === "saved" && !it.fiscal && <p className="text-sm text-emerald-700">Записана и осчетоводена. <Link href={`/invoices/${it.id}`} className="font-medium underline">Фактура {it.number}</Link>{it.kind === "in" ? " · следва: платете я до падежа." : " · следва: проследете плащането от клиента."}</p>}
                     {it.status === "ready" && it.msg && <p className="text-sm text-rose-700">{it.msg}</p>}
                     {it.status === "ready" && it.scan?.continuation && !(it.pages && it.pages.length > 1) && <p className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />Изглежда продължение на предишна страница. Ако е част от друга фактура, махнете този ред.</p>}
                     {it.status === "ready" && it.scan?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
-                    {it.status === "ready" && it.editing && p && (
-                      <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-3">
-                        <label className="col-span-2 text-xs text-slate-600">Фирма<input value={p.partyName} onChange={(e) => edit(it, { partyName: e.target.value })} className={field + " mt-0.5"} /></label>
-                        <label className="text-xs text-slate-600">ЕИК<input value={p.eik} inputMode="numeric" onChange={(e) => edit(it, { eik: e.target.value.replace(/\s/g, "") })} className={field + " mt-0.5"} /></label>
-                        <label className="text-xs text-slate-600">Номер<input value={p.number} onChange={(e) => edit(it, { number: e.target.value })} className={field + " mt-0.5"} /></label>
-                        <label className="text-xs text-slate-600">Дата<DateInput value={p.date} onChange={(e) => edit(it, { date: e.target.value, due: p.due && p.due >= e.target.value ? p.due : e.target.value })} className={field + " mt-0.5"} /></label>
-                        <label className="text-xs text-slate-600">Сума без ДДС{it.scan?.currency && it.scan.currency !== "EUR" ? ` (${it.scan.currency})` : " (€)"}<input value={p.price} inputMode="decimal" onChange={(e) => edit(it, { price: e.target.value.replace(",", ".") })} className={field + " mt-0.5 text-right"} /></label>
-                        <label className="text-xs text-slate-600">ДДС<select value={p.rate} onChange={(e) => edit(it, { rate: e.target.value })} className={field + " mt-0.5"}><option value="20">20%</option><option value="9">9%</option><option value="0">0%</option></select></label>
-                        <label className="col-span-2 text-xs text-slate-600 sm:col-span-3">Описание<input value={p.description} onChange={(e) => edit(it, { description: e.target.value })} className={field + " mt-0.5"} /></label>
-                      </div>
-                    )}
+                    {it.status === "ready" && it.editing && p && invoiceFields(it)}
                   </div>
                   {it.status === "ready" && (
-                    <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                    <div className="flex w-full shrink-0 flex-wrap justify-end gap-1.5 sm:w-auto sm:flex-nowrap">
                       {!it.fiscal && <select aria-label="Вид" value={it.kind} onChange={(e) => upd(it.key, { kind: e.target.value as "out" | "in" })} className="h-9 rounded-lg bg-white px-2 text-xs ring-1 ring-slate-200">
                         <option value="out">Продажба</option><option value="in">Покупка</option>
                       </select>}
                       <button type="button" onClick={() => save(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"><Check size={14} />Запиши</button>
+                      <button type="button" aria-label="Виж документа" title="Виж документа до данните" onClick={() => setView(it.key)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-sky-700 ring-1 ring-sky-200 hover:bg-sky-50"><Eye size={14} /><span className="hidden sm:inline">Виж</span></button>
                       <button type="button" aria-label="Промени" title="Промени" onClick={() => upd(it.key, { editing: !it.editing })} className={"grid h-9 w-9 place-items-center rounded-lg ring-1 ring-slate-200 hover:text-slate-700 " + (it.editing ? "bg-sky-50 text-sky-700" : "text-slate-400")}><Pencil size={14} /></button>
                       <button type="button" aria-label="Махни" title="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                     </div>
                   )}
                   {it.status === "error" && it.code !== "denied" && srcs.current.has(it.key) && (
-                    <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                    <div className="flex w-full shrink-0 flex-wrap justify-end gap-1.5 sm:w-auto sm:flex-nowrap">
+                      <button type="button" aria-label="Виж документа" onClick={() => setView(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-sky-700 ring-1 ring-sky-200 hover:bg-sky-50"><Eye size={14} /></button>
                       <button type="button" onClick={() => retry(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700"><RotateCcw size={14} />Опитай пак</button>
                       <button type="button" onClick={() => sendPage(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Inbox size={14} />Към счетоводителя</button>
                       <button type="button" aria-label="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
@@ -359,6 +416,55 @@ export default function Uploader() {
           <p className="flex items-center gap-1.5 pt-1 text-xs text-slate-500"><Sparkles size={13} />{busy ? "Докато се чете, може да записвате готовите. " : ""}Проверете фирмата и сумата преди „Запиши“ (молив = промяна). За по-сложни фактури използвайте <Link href="/invoices/scan" className="underline">подробното разчитане</Link>.</p>
         </div>
       )}
+      {view && (() => {
+        const list = items.filter((i) => srcs.current.has(i.key) && i.status !== "queued" && i.status !== "reading");
+        const idx = list.findIndex((i) => i.key === view);
+        const it = list[idx];
+        if (!it) return null;
+        const src = urlOf(it.key)!;
+        const p = it.scan?.prefill;
+        const go = (d: number) => setView(list[(idx + d + list.length) % list.length].key);
+        const saveNext = async () => { const next = list.slice(idx + 1).concat(list.slice(0, idx)).find((x) => x.status === "ready"); await save(it); if (next) setView(next.key); else setView(null); };
+        return (
+          <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-slate-900/60 p-0 sm:p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setView(null); }}>
+            <div className="flex w-full max-w-6xl flex-col overflow-hidden bg-white sm:rounded-2xl md:grid md:grid-cols-[1fr_380px]">
+              <div className="relative h-[45vh] bg-slate-100 md:h-auto">
+                {src.views.length ? (
+                  <div className="h-full overflow-auto">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {src.views.map((v, i) => <img key={v} src={v} alt={`Страница ${i + 1}`} onClick={() => setZoom((z) => !z)} className={(zoom ? "max-w-none w-[200%] cursor-zoom-out" : "w-full cursor-zoom-in") + " mb-2 block bg-white shadow-sm"} />)}
+                  </div>
+                ) : src.pdf ? <iframe title="Документ" src={`${src.url}#toolbar=0&navpanes=0&view=FitH`} className="h-full w-full" /> : /* eslint-disable-line @next/next/no-img-element */ <img src={src.url} alt="Документ" className="h-full w-full object-contain" />}
+                <span className="absolute bottom-2 left-2 flex gap-1.5"><button type="button" onClick={() => setZoom((z) => !z)} className="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-medium shadow">{zoom ? "Цяла страница" : "Увеличи"}</button><a href={src.url} target="_blank" rel="noreferrer" className="rounded-lg bg-white/90 px-2.5 py-1 text-xs font-medium shadow">Отвори файла</a></span>
+              </div>
+              <div className="flex min-h-0 flex-1 flex-col">
+                <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
+                  <button type="button" aria-label="Предишен" onClick={() => go(-1)} className="grid h-8 w-8 place-items-center rounded-lg ring-1 ring-slate-200"><ChevronLeft size={16} /></button>
+                  <p className="min-w-0 flex-1 truncate text-center text-sm font-semibold">{it.pages ? pagesLabel(it.pages) + " · " : ""}{idx + 1} от {list.length}</p>
+                  <button type="button" aria-label="Следващ" onClick={() => go(1)} className="grid h-8 w-8 place-items-center rounded-lg ring-1 ring-slate-200"><ChevronRight size={16} /></button>
+                  <button type="button" aria-label="Затвори" onClick={() => setView(null)} className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 ring-1 ring-slate-200"><X size={16} /></button>
+                </div>
+                <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-sm">
+                  <p className="truncate text-xs text-slate-500">{it.name}</p>
+                  {it.fiscal ? <p className="mt-1 font-semibold">Отчет от касов апарат {it.fiscal.fiscal.device}</p> : p ? <p className="mt-1 font-semibold">{p.partyName || "Неразпозната фирма"}{p.number && ` · № ${p.number}`}</p> : null}
+                  {it.status === "saved" && <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-emerald-800">Записано. <Link href={it.fiscal ? `/vat/fiscal/${it.id}` : `/invoices/${it.id}`} className="font-medium underline">Отвори</Link></p>}
+                  {(it.status === "error" || it.status === "skipped" || it.status === "inbox") && <p className="mt-2 text-slate-600">{it.msg}</p>}
+                  {it.status === "ready" && it.msg && <p className="mt-2 text-rose-700">{it.msg}</p>}
+                  {it.status === "ready" && (it.fiscal ? fiscalFields(it) : invoiceFields(it))}
+                  {it.status === "ready" && (it.fiscal?.warnings ?? it.scan?.warnings ?? []).map((w, i) => <p key={i} className="mt-2 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
+                </div>
+                {it.status === "ready" && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
+                    {!it.fiscal && <select aria-label="Вид" value={it.kind} onChange={(e) => upd(it.key, { kind: e.target.value as "out" | "in" })} className="h-10 rounded-lg bg-white px-2 text-sm ring-1 ring-slate-200"><option value="out">Продажба</option><option value="in">Покупка</option></select>}
+                    <button type="button" onClick={saveNext} className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white hover:bg-emerald-700"><Check size={15} />Запиши и следващ</button>
+                    <button type="button" onClick={() => { const n = list[idx + 1] ?? list[idx - 1]; remove(it.key); setView(n ? n.key : null); }} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"><X size={15} />Махни</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

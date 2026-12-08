@@ -7,6 +7,11 @@ import { scanUpload } from "@/lib/scan";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
+/** Картината на сканирана страница: разчита се вместо PDF-а. */
+async function mainImage(x: FormDataEntryValue | null) {
+  return x instanceof File && x.size && x.size < 8 * 1024 * 1024 && x.type === "image/jpeg" ? { bytes: Buffer.from(await x.arrayBuffer()), mime: x.type } : undefined;
+}
+
 export async function POST(req: Request) {
   let by: string;
   try { const who = await requireRole("accountant"); by = who.user.name || who.user.username; }
@@ -14,6 +19,9 @@ export async function POST(req: Request) {
   let fd: FormData;
   try { fd = await req.formData(); } catch { return NextResponse.json({ ok: false, code: "nofile", message: "Файлът не пристигна. Опитайте пак." }, { status: 400 }); }
   const page = Number(fd.get("page")) || 0, pages = Number(fd.get("pages")) || 0;
-  const r = await scanUpload(fd.get("file"), by, page && pages ? { page, pages } : undefined);
+  // увеличени части на страницата (до 4 изображения), за по-точно четене на ситните цифри
+  const extras: { bytes: Buffer; mime: string }[] = [];
+  for (const x of fd.getAll("img").slice(0, 4)) if (x instanceof File && x.size && x.size < 5 * 1024 * 1024 && x.type === "image/jpeg") extras.push({ bytes: Buffer.from(await x.arrayBuffer()), mime: x.type });
+  const r = await scanUpload(fd.get("file"), by, page && pages ? { page, pages } : undefined, extras, await mainImage(fd.get("main")));
   return NextResponse.json(r);
 }

@@ -3,7 +3,7 @@ import "server-only";
 import { saveAttachment } from "./attachments";
 import { db } from "./db";
 import { logError } from "./errlog";
-import type { Part, ScannedFiscal } from "./ocr";
+import type { Extra, Part, ScannedFiscal } from "./ocr";
 import { FISCAL_GROUPS, fiscalProblems, zeroGroups } from "./fiscal";
 import type { FiscalInput } from "./fiscal-db";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
@@ -17,7 +17,7 @@ export type ScanResult =
   | { ok: false; code: string; message: string };
 
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
-export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part): Promise<ScanResult | FiscalScan> {
+export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part, extras: Extra[] = [], main?: Extra): Promise<ScanResult | FiscalScan> {
   if (!(f instanceof File) || !f.size) return { ok: false, code: "nofile", message: "Изберете снимка или PDF." };
   const okTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
   if (!okTypes.includes(f.type)) return { ok: false, code: "type", message: "Поддържам снимки (JPG, PNG) и PDF." };
@@ -26,7 +26,8 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   catch (e) { logError("ocr:import", e); return { ok: false, code: "failed", message: "Липсва пакет за разпознаване. Спрете програмата и пуснете „npm install“." }; }
   let r;
   const bytes = Buffer.from(await f.arrayBuffer());
-  try { r = await ocr.readInvoice(bytes, f.type, await (await import("./queries")).getCompany(), part); }
+  // сканирана страница: моделът чете картината ѝ (в пълен размер), а към документа остава оригиналният файл
+  try { r = await ocr.readInvoice(main?.bytes ?? bytes, main?.mime ?? f.type, await (await import("./queries")).getCompany(), part, extras); }
   catch (e) {
     if (e instanceof ocr.OcrError) { if (e.code === "failed") logError("ocr", e); return { ok: false, code: e.code, message: e.message }; }
     logError("ocr", e);

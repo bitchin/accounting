@@ -6,6 +6,7 @@ import { Card, Explain } from "@/components/ui";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
 import { scanInvoice, type ScanResult } from "@/lib/actions";
+import { fullPage, halves, pdfPageCount, renderPdfPage } from "@/lib/pdf-pages";
 import InvoiceForm from "../new/InvoiceForm";
 
 /** Смалява снимката от телефона, за да се качва бързо (до 2000 px, JPEG). */
@@ -35,6 +36,17 @@ export default function ScanClient({ parties, vatRegistered = true }: { parties:
     start(async () => {
       const fd = new FormData();
       fd.append("file", await shrink(f));
+      // сканиран PDF от една страница: картината ѝ и увеличени половини, за да се четат ситните цифри
+      if (f.type === "application/pdf") {
+        const b = await f.arrayBuffer();
+        if ((await pdfPageCount(b.slice(0))) === 1) {
+          const r = await renderPdfPage(b, 1);
+          if (r) {
+            if (!r.hasText) { const m = await fullPage(r.canvas); if (m) fd.append("main", new File([m], "stranica.jpg", { type: "image/jpeg" })); }
+            (await halves(r.canvas)).forEach((t, i) => fd.append("img", new File([t], `chast-${i + 1}.jpg`, { type: "image/jpeg" })));
+          }
+        }
+      }
       try { setRes(await scanInvoice(fd)); }
       catch { setRes({ ok: false, code: "failed", message: "Файлът е твърде голям или връзката прекъсна." }); }
     });

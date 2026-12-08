@@ -41,7 +41,7 @@ const InvoiceSchema = z.object({
   vat_rate: z.number().describe("ставка на ДДС в проценти: 20, 9 или 0"),
   total: z.number().describe("сума за плащане във валутата на фактурата"),
   continuation: z.boolean().describe("true само ако документът е страница от многостраничен PDF и е продължение на фактура от предишната страница (няма собствено заглавие „Фактура“ с номер и дата в началото, а продължава редовете или итоговете). За първа или единствена страница на фактура: false"),
-  notes: z.string().describe("нещо, което човек трябва да провери (нечетливо поле, необичайна ставка), на български, или празно. Фактура в евро е нормална и не се коментира"),
+  notes: z.string().describe("до 2 кратки изречения на прост български: какво човек трябва да провери (напр. „Сумата не се чете.“). Без имена на полета и технически думи; празно, ако всичко е ясно. Фактура в евро е нормална и не се коментира"),
 });
 export type ScannedInvoice = z.infer<typeof InvoiceSchema>;
 
@@ -59,21 +59,30 @@ export class OcrError extends Error {
 }
 
 export type Part = { page: number; pages: number };
+/** Допълнителни изображения към документа: увеличени горна и долна половина на страницата. */
+export type Extra = { bytes: Buffer; mime: string };
+const extraNote = "Приложени са и увеличени изрязани части от страницата (горна и долна половина), за да се четат по-добре ситните цифри: номер, дата, ЕИК и сумите. Използвай ги за точните стойности.";
 const ask = (part?: Part) => part && part.pages > 1
   ? `Това е страница ${part.page} от ${part.pages} от PDF файл, в който може да има няколко фактури. Разчети фактурата на тази страница. Ако страницата само продължава фактура от предишната страница, отбележи continuation=true и попълни каквото се вижда. Ако на страницата няма фактура (празна, общи условия, опис), is_invoice=false.`
   : "Разчети тази фактура.";
 
-export async function readInvoice(bytes: Buffer, mime: string, company: { name: string; eik: string }, part?: Part): Promise<ScannedInvoice> {
+export async function readInvoice(bytes: Buffer, mime: string, company: { name: string; eik: string }, part?: Part, extras: Extra[] = []): Promise<ScannedInvoice> {
   const cfg = aiConfig();
   const key = keyFor(cfg, cfg.ocr);
   if (!key) throw new OcrError("nokey", cfg.ocr === "openai" ? "Липсва ключ за OpenAI (Данни за фирмата → Изкуствен интелект)." : "Липсва ключ за Claude (Данни за фирмата → Изкуствен интелект).");
-  const out = cfg.ocr === "openai" ? await readOpenAi(key, cfg.openaiModel, bytes, mime, company, ask(part)) : await readClaude(key, cfg.anthropicModel, bytes, mime, company, ask(part));
+  const text = ask(part) + (extras.length ? `\n${extraNote}` : "");
+  const run = (careful: boolean) => cfg.ocr === "openai" ? readOpenAi(key, cfg.openaiModel, bytes, mime, company, text, extras) : readClaude(key, cfg.anthropicModel, bytes, mime, company, text, extras, careful);
+  let out = await run(false);
+  // бързото четене не е хванало основното (номер, дата или сума): още един опит, по-внимателен
+  if (out.doc_kind === "invoice" && out.is_invoice && !out.continuation && (!out.number || !/^\d{4}-\d{2}-\d{2}$/.test(out.date) || !(out.total > 0))) {
+    try { const again = await run(true); if (again.total > 0 || (again.number && !out.number)) out = again; } catch { /* оставяме първия резултат */ }
+  }
   if (out.doc_kind === "fiscal_report") return out;
   if (!out.is_invoice && !out.continuation) throw new OcrError("notinvoice", part && part.pages > 1 ? "На тази страница няма фактура." : "Това не прилича на фактура.");
   return out;
 }
 
-async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }, text: string): Promise<ScannedInvoice> {
+async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }, text: string, extras: Extra[], careful: boolean): Promise<ScannedInvoice> {
   const client = new Anthropic({ apiKey });
   const data = bytes.toString("base64");
   const file: Anthropic.Beta.BetaContentBlockParam = mime === "application/pdf"
@@ -86,9 +95,9 @@ async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: st
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "low", format: betaZodOutputFormat(InvoiceSchema) },
+      output_config: { effort: careful ? "high" : "low", format: betaZodOutputFormat(InvoiceSchema) },
       system: prompt(company),
-      messages: [{ role: "user", content: [file, { type: "text", text }] }],
+      messages: [{ role: "user", content: [file, ...extras.map((x): Anthropic.Beta.BetaContentBlockParam => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: x.bytes.toString("base64") } })), { type: "text", text }] }],
     });
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) throw new OcrError("nokey", "Ключът за Claude не е валиден.");
@@ -102,7 +111,7 @@ async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: st
   return out;
 }
 
-async function readOpenAi(key: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }, text: string): Promise<ScannedInvoice> {
+async function readOpenAi(key: string, model: string, bytes: Buffer, mime: string, company: { name: string; eik: string }, text: string, extras: Extra[]): Promise<ScannedInvoice> {
   const data = `data:${mime};base64,${bytes.toString("base64")}`;
   const part = mime === "application/pdf" ? { type: "file", file: { filename: "faktura.pdf", file_data: data } } : { type: "image_url", image_url: { url: data, detail: "high" } };
   const schema = z.toJSONSchema(InvoiceSchema) as Record<string, unknown>;
@@ -111,7 +120,7 @@ async function readOpenAi(key: string, model: string, bytes: Buffer, mime: strin
   try {
     c = await openaiChat(key, {
       model,
-      messages: [{ role: "system", content: prompt(company) }, { role: "user", content: [part, { type: "text", text }] }],
+      messages: [{ role: "system", content: prompt(company) }, { role: "user", content: [part, ...extras.map((x) => ({ type: "image_url", image_url: { url: `data:${x.mime};base64,${x.bytes.toString("base64")}`, detail: "high" } })), { type: "text", text }] }],
       response_format: { type: "json_schema", json_schema: { name: "invoice", strict: true, schema } },
     });
   } catch (e) {
