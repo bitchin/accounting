@@ -281,7 +281,7 @@ export default function Uploader() {
       return;
     }
     if (!it.scan || !it.kind) return;
-    if (eur(it.scan.prefill.price) <= 0 && !it.scan.prefill.lines?.length) { upd(it.key, { editing: true, msg: "Сумата не е разчетена. Погледнете документа (бутон „Виж“) и я попълнете." }); return; }
+    if (Math.abs(eur(it.scan.prefill.price)) <= 0 && !it.scan.prefill.lines?.length) { upd(it.key, { editing: true, msg: "Сумата не е разчетена. Погледнете документа (бутон „Виж“) и я попълнете." }); return; }
     upd(it.key, { status: "saving", editing: false });
     let scanFile = it.scan.scanFile;
     const src = srcs.current.get(it.key);
@@ -292,7 +292,7 @@ export default function Uploader() {
       const st = await stashScan(fd).catch(() => null);
       if (st?.ok) { scanFile = st.id; upd(it.key, { scan: { ...it.scan, scanFile } }); }
     }
-    const r = await quickSaveInvoice({ kind: it.kind, prefill: it.scan.prefill, scanFile }).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
+    const r = await quickSaveInvoice({ kind: it.kind, prefill: it.scan.prefill, scanFile, docType: it.scan.docType, refInvoiceId: it.scan.refInvoiceId }).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
     upd(it.key, r.ok ? { status: "saved", id: r.id, number: r.number } : { status: "ready", msg: r.err });
   }
 
@@ -333,6 +333,7 @@ export default function Uploader() {
           <PartyField name={p.partyName} eik={p.eik} partyId={p.partyId} parties={parties} cls={field}
             onType={(v) => edit(it, { partyName: v })} onPick={(x) => edit(it, { partyId: String(x.id), partyName: x.name, eik: x.eik })} />
         </div>
+        <label className="col-span-2 text-xs text-slate-600">Вид документ<select value={it.scan?.docType ?? "invoice"} onChange={(e) => it.scan && upd(it.key, { scan: { ...it.scan, docType: e.target.value as "invoice" | "credit" | "debit" } })} className={field + " mt-0.5"}><option value="invoice">Фактура</option><option value="credit">Кредитно известие (намалява сумата)</option><option value="debit">Дебитно известие (увеличава сумата)</option></select></label>
         <label className="text-xs text-slate-600">ЕИК<input value={p.eik} inputMode="numeric" onChange={(e) => edit(it, { eik: e.target.value.replace(/\s/g, "") })} className={field + " mt-0.5"} /></label>
         <label className="text-xs text-slate-600">Номер<input value={p.number} onChange={(e) => edit(it, { number: e.target.value })} className={field + " mt-0.5"} /></label>
         <label className="text-xs text-slate-600">Дата<DateInput value={p.date} onChange={(e) => edit(it, { date: e.target.value, due: p.due && p.due >= e.target.value ? p.due : e.target.value })} className={field + " mt-0.5"} /></label>
@@ -438,7 +439,7 @@ export default function Uploader() {
                       );
                     })() : p ? (
                       <>
-                        <p className="truncate font-medium">{where}{p.partyName || "Неразпозната фирма"} {p.number && <span className="text-slate-500">· № {p.number}</span>}</p>
+                        <p className="truncate font-medium">{where}{it.scan?.docType === "credit" && <span className="mr-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Кредитно известие</span>}{it.scan?.docType === "debit" && <span className="mr-1 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">Дебитно известие</span>}{p.partyName || "Неразпозната фирма"} {p.number && <span className="text-slate-500">· № {p.number}</span>}</p>
                         <p className="text-sm text-slate-600">{p.date ? p.date.split("-").reverse().join(".") : "без дата"} · {it.scan?.currency && it.scan.currency !== "EUR" ? fmtCur(it.scan.total || net, it.scan.currency) : it.scan?.total ? money(it.scan.total) : money(net)} {it.scan?.total ? "общо" : "без ДДС"}</p>
                       </>
                     ) : <p className="truncate font-medium">{where}{it.name}</p>}
@@ -450,7 +451,7 @@ export default function Uploader() {
                     {it.status === "saved" && it.fiscal && <p className="text-sm text-emerald-700">Записан и осчетоводен: продажбите са в касата и в дневника за продажби. <Link href={`/vat/fiscal/${it.id}`} className="font-medium underline">Отвори отчета</Link></p>}
                     {it.status === "ready" && it.fiscal?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
                     {it.status === "ready" && it.editing && it.fiscal && fiscalFields(it)}
-                    {it.status === "saved" && !it.fiscal && <p className="text-sm text-emerald-700">Записана и осчетоводена. <Link href={`/invoices/${it.id}`} className="font-medium underline">Фактура {it.number}</Link>{it.kind === "in" ? " · следва: платете я до падежа." : " · следва: проследете плащането от клиента."}</p>}
+                    {it.status === "saved" && !it.fiscal && <p className="text-sm text-emerald-700">Записана и осчетоводена. <Link href={`/invoices/${it.id}`} className="font-medium underline">{it.scan?.docType === "credit" ? "Кредитно известие" : it.scan?.docType === "debit" ? "Дебитно известие" : "Фактура"} {it.number}</Link>{it.scan?.docType === "credit" ? (it.kind === "in" ? " · намалява задължението към доставчика." : " · намалява вземането от клиента.") : it.kind === "in" ? " · следва: платете я до падежа." : " · следва: проследете плащането от клиента."}</p>}
                     {it.status === "ready" && it.msg && <p className="text-sm text-rose-700">{it.msg}</p>}
                     {it.status === "ready" && it.scan?.continuation && !(it.pages && it.pages.length > 1) && <p className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />Изглежда продължение на предишна страница. Ако е част от друга фактура, махнете този ред.</p>}
                     {it.status === "ready" && it.scan?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}

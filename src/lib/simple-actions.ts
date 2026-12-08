@@ -14,7 +14,7 @@ import type { Prefill } from "@/app/invoices/new/InvoiceForm";
 export type QuickResult = { ok: true; id: number; number: string } | { ok: false; err: string };
 
 /** Записва фактура направо от разчетените данни (без формата). */
-export async function quickSaveInvoice(data: { kind: "out" | "in"; prefill: Prefill; scanFile?: number }): Promise<QuickResult> {
+export async function quickSaveInvoice(data: { kind: "out" | "in"; prefill: Prefill; scanFile?: number; docType?: "invoice" | "credit" | "debit"; refInvoiceId?: number }): Promise<QuickResult> {
   const who = await requireRole("accountant");
   const p = { ...data.prefill };
   // променена фирма в прегледа: първо се търси съществуваща по ЕИК, после по точно име, за да няма двойни контрагенти
@@ -24,14 +24,16 @@ export async function quickSaveInvoice(data: { kind: "out" | "in"; prefill: Pref
   }
   const fd = new FormData();
   fd.set("kind", data.kind);
+  if (data.docType === "credit" || data.docType === "debit") { fd.set("doc_type", data.docType); if (data.refInvoiceId) fd.set("ref_invoice_id", String(data.refInvoiceId)); }
   if (p.partyId) fd.set("party_id", p.partyId);
   else { fd.set("party_name", p.partyName); fd.set("eik", p.eik); if (p.foreign) fd.set("eu", "on"); }
   fd.set("number", p.number); fd.set("date", p.date); fd.set("due", p.due || p.date); fd.set("description", p.description); fd.set("category", p.category);
   if (p.currency && p.currency !== "EUR") { fd.set("currency", p.currency); fd.set("fx_rate", p.fxRate ?? ""); }
   const zeroReason = data.kind === "out" && p.foreign ? "vod" : "other0";
+  // известията идват понякога с минус: цената се записва положителна, видът на документа казва, че намалява
   for (const l of p.lines?.length ? p.lines : [{ description: p.description, unit: "бр.", qty: "1", price: p.price, rate: p.rate, reason: null, category: p.category }]) {
     fd.append("line_desc", l.description || p.description || "—"); fd.append("line_unit", l.unit || "бр."); fd.append("line_qty", l.qty || "1");
-    fd.append("line_price", l.price); fd.append("line_rate", l.rate); fd.append("line_reason", l.rate === "0" ? l.reason || zeroReason : ""); fd.append("line_cat", l.category || p.category);
+    fd.append("line_price", String(l.price).trim().replace(/^-\s*/, "")); fd.append("line_rate", l.rate); fd.append("line_reason", l.rate === "0" ? l.reason || zeroReason : ""); fd.append("line_cat", l.category || p.category);
   }
   if (!p.date) return { ok: false, err: "Не разчетох датата. Отворете „Прегледай“ и я въведете." };
   const pg = await db();

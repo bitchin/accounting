@@ -13,7 +13,9 @@ const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 /** Разчетен отчет от касов апарат (вместо фактура). */
 export type FiscalScan = { ok: true; fiscal: FiscalInput; warnings: string[]; scanFile?: number };
 export type ScanResult =
-  | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number; continuation: boolean }
+  | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number; continuation: boolean;
+      /** Кредитно или дебитно известие и фактурата, към която е (ако е намерена). */
+      docType?: "invoice" | "credit" | "debit"; refNumber?: string; refInvoiceId?: number }
   | { ok: false; code: string; message: string };
 
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
@@ -33,6 +35,8 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
     logError("ocr", e);
     return { ok: false, code: "failed", message: "Нещо се обърка. Опитайте пак." };
   }
+  // известията понякога са с минус: сумите се пазят положителни, а видът казва, че намаляват
+  r = { ...r, net: Math.abs(r.net), vat: Math.abs(r.vat), total: Math.abs(r.total) };
   if (r.doc_kind === "fiscal_report") return fiscalScan(r.fiscal, r.notes, f, bytes, by);
   const warnings: string[] = [];
   const kind = r.direction === "sale" ? "out" : "in";
@@ -62,12 +66,17 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
     const { rows } = await pg.query("select 1 from invoices where party_id=$1 and number=$2", [Number(partyId), r.number]);
     if (rows.length) warnings.unshift("Внимание: фактура с този номер от тази фирма вече е въведена.");
   }
+  const docType = r.doc_type === "credit" || r.doc_type === "debit" ? r.doc_type : "invoice";
+  let refInvoiceId: number | undefined;
+  if (docType !== "invoice" && partyId && r.ref_number.trim())
+    refInvoiceId = (await pg.query<{ id: number }>("select id from invoices where party_id=$1 and kind=$2 and ltrim(number,'0')=ltrim($3,'0') and doc_type='invoice' limit 1", [Number(partyId), kind, r.ref_number.trim()])).rows[0]?.id;
+  if (docType === "credit") warnings.unshift(`Това е кредитно известие${r.ref_number ? ` към фактура № ${r.ref_number}` : ""}: намалява сумата${refInvoiceId ? "" : ". Фактурата не е намерена сред въведените, известието се записва самостоятелно"}.`);
   const cats = kind === "in" ? ["materials", "fuel", "rent", "utilities", "services", "other"] : ["products", "services", "goods", "other"];
   // снимката се пази като прикачен файл (entity_id 0 = още без фактура) и се връзва при записа
   let scanFile: number | undefined;
   try { scanFile = await saveAttachment(pg, "invoice", 0, { name: f.name || "faktura.jpg", type: f.type, bytes }, by); } catch (e) { logError("scan:attach", e); }
   return {
-    ok: true, kind, warnings, continuation: !!r.continuation, total: Math.round(r.total * 100), currency, scanFile,
+    ok: true, kind, warnings, continuation: !!r.continuation, docType, refNumber: r.ref_number.trim(), refInvoiceId, total: Math.round(r.total * 100), currency, scanFile,
     prefill: {
       partyId, partyName: r.counterparty_name.trim() || found[0]?.name || "", eik: eik || found[0]?.eik || "", foreign: !!r.counterparty_country && r.counterparty_country.toUpperCase() !== "BG",
       number: r.number, description: r.description, category: cats.includes(r.category) ? r.category : kind === "in" ? "other" : "products",
