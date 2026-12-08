@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { docEntries } from "@/lib/queries";
 import { money, shortDate } from "@/lib/format";
 import { FISCAL_GROUPS, fiscalTotals } from "@/lib/fiscal";
-import { FISCAL_SELECT, type FiscalRow } from "@/lib/fiscal-db";
+import { FISCAL_SELECT, fiscalInvoiceChoices, type FiscalRow } from "@/lib/fiscal-db";
 import { deleteFiscalReport } from "@/lib/fiscal-actions";
 import FiscalForm from "../FiscalForm";
 
@@ -25,6 +25,9 @@ export default async function FiscalReport({ params, searchParams }: { params: P
   const [y, m] = r.date_to.split("-").map(Number);
   const locked = (await pg.query("select 1 from vat_periods where year=$1 and month=$2", [y, m])).rows.length > 0;
   const t = fiscalTotals(r.amounts), a = r.amounts;
+  const ym = (d: string, k: number) => { const [yy, mm] = d.split("-").map(Number); const n = yy * 12 + mm - 1 + k; return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}-01`; };
+  const choices = await fiscalInvoiceChoices(pg, ym(r.date_from, -2), ym(r.date_to, 3));
+  const chosen = choices.filter((c) => a.invoiceIds?.includes(c.id));
   return (
     <>
       <Link href="/vat/fiscal" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Отчети от касов апарат</Link>
@@ -47,6 +50,12 @@ export default async function FiscalReport({ params, searchParams }: { params: P
               </tbody>
             </table>
             <p className="mt-3 text-sm text-slate-600">В каса: <b>{money(t.cash)}</b>{t.card ? <> · с карта: <b>{money(t.card)}</b></> : null}{a.invoicedBase ? <> · извадени продажби по фактури: {money(a.invoicedBase + a.invoicedVat)}</> : null}. В дневника за продажби за {String(m).padStart(2, "0")}.{y} като документ вид 81.</p>
+            {chosen.length > 0 && (
+              <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
+                <p className="font-medium">Фактури с касов бон (извадени от оборота, отбелязани като платени в брой)</p>
+                <ul className="mt-1 space-y-0.5 tabular-nums">{chosen.map((c) => <li key={c.id}><Link href={`/invoices/${c.id}`} className="text-sky-700 hover:underline">№ {c.number}</Link> · {shortDate(c.date)} · {c.party} · {money(c.net + c.vat)}</li>)}</ul>
+              </div>
+            )}
           </Card>
           <Entries entries={entries} />
           <Attachments entity="fiscal" id={r.id} back={`/vat/fiscal/${r.id}`} title="Снимка или PDF на отчета" />
@@ -55,7 +64,7 @@ export default async function FiscalReport({ params, searchParams }: { params: P
           {locked ? <Card className="p-5"><p className="text-sm text-amber-800">ДДС месецът е приключен, затова отчетът не може да се променя.</p></Card> : (
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Промени отчета</h2><ConfirmDelete small action={deleteFiscalReport} fields={{ id: r.id }} label="Изтрий" warning="Отчетът и счетоводните му записи ще се изтрият." /></div>
-              <FiscalForm v={r} />
+              <FiscalForm v={r} invoices={choices} />
             </Card>
           )}
         </div>

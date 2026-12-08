@@ -98,6 +98,7 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
       number: r.number, description: r.description, category: cats.includes(r.category) ? r.category : kind === "in" ? "other" : "products",
       price: (Math.round(r.net * 100) / 100).toFixed(2), date: isDate(r.date) ? r.date : "", due: isDate(r.due) ? r.due : isDate(r.date) ? r.date : "",
       rate: String(rate),
+      ...(["bank", "cash", "card"].includes(r.payment_method) ? { paymentMethod: r.payment_method } : {}),
       ...(currency !== "EUR" ? { currency, fxRate: currency === "BGN" ? String(BGN_RATE).replace(".", ",") : "" } : {}),
     },
   };

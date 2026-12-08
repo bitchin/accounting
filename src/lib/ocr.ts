@@ -35,6 +35,7 @@ const InvoiceSchema = z.object({
   number: z.string().describe("номер на фактурата точно както е отпечатан"),
   date: z.string().describe("дата на издаване, YYYY-MM-DD"),
   due: z.string().describe("падеж/срок за плащане, YYYY-MM-DD, или празно ако няма"),
+  payment_method: z.enum(["bank", "cash", "card", "unknown"]).describe("начин на плащане, както е посочен на документа: bank (банков превод), cash (в брой), card (с карта), unknown (не е посочен)"),
   description: z.string().describe("кратко описание на български какво е купено/продадено, до 60 знака"),
   category: z.enum(["materials", "fuel", "rent", "utilities", "services", "other"]).describe("вид разход: materials (материали, суровини, стоки), fuel (гориво, транспорт), rent (наем), utilities (ток, вода, интернет, телефон), services (счетоводство, реклама, ремонт, други услуги), other"),
   currency: z.string().describe("трибуквен код ISO 4217 на валутата, в която е фактурата: EUR, BGN, USD, GBP и т.н."),

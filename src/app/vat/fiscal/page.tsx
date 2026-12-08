@@ -4,9 +4,9 @@ import { Badge, Card, Explain, PageHeader } from "@/components/ui";
 import Notice from "@/components/Notice";
 import RowMenu from "@/components/RowMenu";
 import { db } from "@/lib/db";
-import { money, shortDate } from "@/lib/format";
+import { money, shortDate, todayIso } from "@/lib/format";
 import { fiscalTotals } from "@/lib/fiscal";
-import { FISCAL_SELECT, type FiscalRow } from "@/lib/fiscal-db";
+import { FISCAL_SELECT, fiscalInvoiceChoices, type FiscalRow } from "@/lib/fiscal-db";
 import FiscalForm from "./FiscalForm";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +15,9 @@ export default async function FiscalReports({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const pg = await db();
   const rows = (await pg.query<FiscalRow>(`${FISCAL_SELECT} order by date_to desc, id desc`)).rows;
+  // издадените фактури от последните месеци: формата показва тези в периода на отчета
+  const today = todayIso();
+  const choices = await fiscalInvoiceChoices(pg, `${Number(today.slice(0, 4)) - 1}${today.slice(4, 8)}01`, today);
   return (
     <>
       <Link href="/vat" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />ДДС</Link>
@@ -44,7 +47,7 @@ export default async function FiscalReports({ searchParams }: { searchParams: Pr
         <div className="space-y-4 lg:sticky lg:top-8 lg:self-start">
           <Card className="p-5">
             <h2 className="mb-3 font-semibold">Нов отчет</h2>
-            <FiscalForm account={rows[0]?.account} />
+            <FiscalForm account={rows[0]?.account} invoices={choices} />
           </Card>
           <Explain title="Какво става">
             Всеки месец разпечатайте от касовия апарат периодичен отчет за месеца и го въведете тук (или го качете като снимка/PDF). Програмата записва продажбите като

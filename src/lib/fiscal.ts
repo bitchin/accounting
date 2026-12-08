@@ -18,6 +18,8 @@ export type FiscalAmounts = {
   invoicedBase: number; invoicedVat: number;
   /** Платено с карта (влиза в банката, Дт 503); останалото е в брой (Дт 501). */
   card: number;
+  /** Издадените фактури, за които има и касов бон: сумите им са в оборота на касата и се изваждат оттам. */
+  invoiceIds?: number[];
 };
 
 export const REVENUE_ACCOUNTS = [

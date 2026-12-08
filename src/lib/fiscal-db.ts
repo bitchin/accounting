@@ -1,7 +1,7 @@
 import "server-only";
 // Запис и осчетоводяване на отчет от касов апарат.
 import type { PGlite } from "@electric-sql/pglite";
-import { audit, post, unpost, vatLocked } from "./db";
+import { audit, createPayment, post, unpost, vatLocked } from "./db";
 import { fiscalProblems, fiscalTotals, REVENUE_ACCOUNTS, type FiscalAmounts } from "./fiscal";
 
 export type FiscalInput = {
@@ -14,8 +14,14 @@ export const FISCAL_SELECT = "select id, device, fm, date_from::text, date_to::t
 /** Записва (нов или променен) отчет и го осчетоводява: Дт 501 (в брой) и 503 (с карта) / Кт приходи и 4532. Връща id. */
 export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v: FiscalInput, by: string): Promise<number> {
   const isNew = !id;
-  const problems = fiscalProblems(v.amounts, { from: v.dateFrom, to: v.dateTo });
-  if (problems.length) throw new Error(problems[0]);
+  // фактури с касов бон: сумите им се вземат от самите фактури
+  const ids = [...new Set((v.amounts.invoiceIds ?? []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+  const invs = ids.length ? (await t.query<{ id: number; number: string; date: string; net: number; vat: number; paid: number }>(
+    `select i.id, i.number, i.date::text, i.net, i.vat, coalesce((select sum(amount) from payments p where p.invoice_id=i.id and p.direction='in' and (p.fiscal_id is null or p.fiscal_id<>$2)),0)::int paid
+     from invoices i where i.id = any($1::int[]) and i.kind='out' and i.annulled_at is null order by i.date, i.number`, [ids, id ?? 0])).rows : [];
+  v = { ...v, amounts: { ...v.amounts, invoiceIds: invs.map((i) => i.id), ...(ids.length ? { invoicedBase: invs.reduce((s, i) => s + i.net, 0), invoicedVat: invs.reduce((s, i) => s + i.vat, 0) } : {}) } };
+  const problems2 = fiscalProblems(v.amounts, { from: v.dateFrom, to: v.dateTo });
+  if (problems2.length) throw new Error(problems2[0]);
   const account = REVENUE_ACCOUNTS.some(([a]) => a === v.account) ? v.account : "704";
   if (await vatLocked(t, v.dateTo)) throw new Error("ДДС месецът на отчета е приключен. Отворете го отново от раздел ДДС, ако наистина трябва.");
   // същият касов апарат за застъпващ се период: почти сигурно двойно въвеждане
@@ -28,6 +34,7 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
     if (!old) throw new Error("Отчетът не е намерен.");
     if (await vatLocked(t, old.date_to)) throw new Error("ДДС месецът на отчета е приключен.");
     await unpost(t, "fiscal", id);
+    await dropFiscalPayments(t, id);
     await t.query("update fiscal_reports set device=$2, fm=$3, date_from=$4, date_to=$5, first_block=$6, last_block=$7, amounts=$8, account=$9, note=$10 where id=$1", [id, ...vals]);
   } else {
     id = (await t.query<{ id: number }>("insert into fiscal_reports (device, fm, date_from, date_to, first_block, last_block, amounts, account, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id", vals)).rows[0].id;
@@ -36,6 +43,29 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   const bg = (d: string) => d.split("-").reverse().join(".");
   await post(t, v.dateTo, "fiscal", id, `Продажби през касов апарат ${v.device} за ${bg(v.dateFrom)}–${bg(v.dateTo)}`.replace(/\s+/g, " "),
     [["501", x.cash, 0], ["503", x.card, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
+  // платени в брой с касов бон: плащане в касата (Дт 501 / Кт 411), фактурата вече не чака плащане
+  for (const i of invs) {
+    const rest = i.net + i.vat - i.paid;
+    await t.query("update invoices set payment_method='cash' where id=$1 and payment_method='bank'", [i.id]);
+    if (rest <= 0) continue;
+    const pid = await createPayment(t, { date: i.date, direction: "in", amount: rest, description: `Фактура ${i.number}: платена в брой, касов бон (${v.device || "касов апарат"})`, invoiceId: i.id, moneyAccount: "501" });
+    await t.query("update payments set fiscal_id=$2 where id=$1", [pid, id]);
+  }
   await audit(t, isNew ? "create" : "update", "fiscal", id, { device: v.device, from: v.dateFrom, to: v.dateTo, total: x.total, vat: x.vat, by });
   return id;
+}
+
+/** Плащанията, записани от отчета (фактури с касов бон): махат се при промяна или изтриване на отчета. */
+export async function dropFiscalPayments(t: Pick<PGlite, "query">, fiscalId: number) {
+  for (const p of (await t.query<{ id: number }>("select id from payments where fiscal_id=$1", [fiscalId])).rows) {
+    await unpost(t as Parameters<typeof unpost>[0], "payment", p.id);
+    await t.query("delete from payments where id=$1", [p.id]);
+  }
+}
+
+/** Издадените фактури за периода на отчета: от тях се отбелязват тези с касов бон. */
+export async function fiscalInvoiceChoices(pg: Pick<PGlite, "query">, from: string, to: string) {
+  return (await pg.query<{ id: number; number: string; date: string; party: string; net: number; vat: number; payment_method: string }>(
+    `select i.id, i.number, i.date::text, p.name party, i.net, i.vat, i.payment_method from invoices i join parties p on p.id=i.party_id
+     where i.kind='out' and i.annulled_at is null and i.doc_type='invoice' and i.date between $1 and $2 order by i.date, i.number`, [from, to])).rows;
 }

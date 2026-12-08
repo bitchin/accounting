@@ -5,6 +5,7 @@ import { Badge, Card, Explain } from "@/components/ui";
 import Notice from "@/components/Notice";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import { getInvoice } from "@/lib/queries";
+import { db } from "@/lib/db";
 import { paymentMethodLabel } from "@/lib/invoice-payment";
 import { catLabel } from "@/lib/accounts";
 import { longDate, money, shortDate } from "@/lib/format";
@@ -31,6 +32,9 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const docName = DOC_LABEL[i.doc_type];
   const an = i.annulled;
   // чл. 113, ал. 4 ЗДДС: фактурата се издава до 5 дни след данъчното събитие
+  // издадена фактура: има ли и касов бон (отбелязана в отчет от касовия апарат)
+  const receipt = i.kind === "out" ? (await (await db()).query<{ id: number; device: string }>(
+    "select f.id, f.device from payments p join fiscal_reports f on f.id=p.fiscal_id where p.invoice_id=$1 limit 1", [i.id]).catch(() => ({ rows: [] }))).rows[0] : undefined;
   const lateDays = i.tax_date ? Math.round((Date.parse(i.date) - Date.parse(i.tax_date)) / 86400000) : 0;
   const rateText = (r: number, reason: string | null) => (r ? `${r}%` : VAT_REASONS.find((x) => x.key === reason)?.label ?? "0%");
   return (
@@ -79,6 +83,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             {i.tax_date && <Info label="Дата на данъчното събитие" value={longDate(i.tax_date)} />}
             <Info label="Падеж" value={longDate(i.due)} />
             <Info label="Начин на плащане" value={paymentMethodLabel(i.payment_method)} />
+            {i.kind === "out" && <Info label="Касов бон" value={receipt ? <Link href={`/vat/fiscal/${receipt.id}`} className="text-sky-700 hover:underline">Издаден, в отчета на касов апарат {receipt.device}</Link> : "Няма (не е в отчет от касовия апарат)"} />}
             <Info label="ЕИК / ДДС номер" value={[i.eik, i.vat_no].filter(Boolean).join(" · ") || "—"} />
           </Card>
           {i.kind === "out" && lateDays > 5 && !an && (
@@ -144,7 +149,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   );
 }
 
-function Info({ label, value }: { label: string; value: string }) {
+function Info({ label, value }: { label: string; value: React.ReactNode }) {
   return <div><p className="text-xs text-slate-500">{label}</p><p className="mt-0.5 font-medium">{value}</p></div>;
 }
 function Row({ label, value, big }: { label: string; value: string; big?: boolean }) {
