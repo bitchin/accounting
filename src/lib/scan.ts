@@ -16,7 +16,7 @@ export type ScanResult =
   | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number; continuation: boolean;
       /** Кредитно или дебитно известие и фактурата, към която е (ако е намерена). */
       docType?: "invoice" | "credit" | "debit"; refNumber?: string; refInvoiceId?: number }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; scanFile?: number };
 
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
 export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part, extras: Extra[] = [], main?: Extra): Promise<ScanResult | FiscalScan> {
@@ -28,16 +28,20 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   catch (e) { logError("ocr:import", e); return { ok: false, code: "failed", message: "Липсва пакет за разпознаване. Спрете програмата и пуснете „npm install“." }; }
   let r;
   const bytes = Buffer.from(await f.arrayBuffer());
+  // файлът се пази веднага (entity_id 0 = още незаписан): и при неуспешно разчитане не се губи, а стои в „Незаписани документи“
+  let scanFile: number | undefined;
+  try { scanFile = await saveAttachment(await db(), "invoice", 0, { name: f.name || "dokument.pdf", type: f.type, bytes }, by); } catch (e) { logError("scan:attach", e); }
   // сканирана страница: моделът чете картината ѝ (в пълен размер), а към документа остава оригиналният файл
   try { r = await ocr.readInvoice(main?.bytes ?? bytes, main?.mime ?? f.type, await (await import("./queries")).getCompany(), part, extras); }
   catch (e) {
-    if (e instanceof ocr.OcrError) { if (e.code === "failed") logError("ocr", e); return { ok: false, code: e.code, message: e.message }; }
-    logError("ocr", e);
-    return { ok: false, code: "failed", message: "Нещо се обърка. Опитайте пак." };
+    const at = `${f.name}${part && part.pages > 1 ? `, стр. ${part.page} от ${part.pages}` : ""}`;
+    if (e instanceof ocr.OcrError) { if (e.code === "failed") logError(`ocr: ${at}`, e); return { ok: false, code: e.code, message: e.message, scanFile }; }
+    logError(`ocr: ${at}`, e);
+    return { ok: false, code: "failed", message: "Нещо се обърка. Опитайте пак.", scanFile };
   }
   // известията понякога са с минус: сумите се пазят положителни, а видът казва, че намаляват
   r = { ...r, net: Math.abs(r.net), vat: Math.abs(r.vat), total: Math.abs(r.total) };
-  if (r.doc_kind === "fiscal_report") return fiscalScan(r.fiscal, r.notes, f, bytes, by);
+  if (r.doc_kind === "fiscal_report") return fiscalScan(r.fiscal, r.notes, scanFile);
   const warnings: string[] = [];
   const kind = r.direction === "sale" ? "out" : "in";
   // основната валута е еврото; всяка друга (вкл. лев по фиксирания курс) се води като чужда валута по курса към датата
@@ -72,9 +76,6 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
     refInvoiceId = (await pg.query<{ id: number }>("select id from invoices where party_id=$1 and kind=$2 and ltrim(number,'0')=ltrim($3,'0') and doc_type='invoice' limit 1", [Number(partyId), kind, r.ref_number.trim()])).rows[0]?.id;
   if (docType === "credit") warnings.unshift(`Това е кредитно известие${r.ref_number ? ` към фактура № ${r.ref_number}` : ""}: намалява сумата${refInvoiceId ? "" : ". Фактурата не е намерена сред въведените, известието се записва самостоятелно"}.`);
   const cats = kind === "in" ? ["materials", "fuel", "rent", "utilities", "services", "other"] : ["products", "services", "goods", "other"];
-  // снимката се пази като прикачен файл (entity_id 0 = още без фактура) и се връзва при записа
-  let scanFile: number | undefined;
-  try { scanFile = await saveAttachment(pg, "invoice", 0, { name: f.name || "faktura.jpg", type: f.type, bytes }, by); } catch (e) { logError("scan:attach", e); }
   return {
     ok: true, kind, warnings, continuation: !!r.continuation, docType, refNumber: r.ref_number.trim(), refInvoiceId, total: Math.round(r.total * 100), currency, scanFile,
     prefill: {
@@ -88,7 +89,7 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
 }
 
 
-async function fiscalScan(x: ScannedFiscal, notes: string, f: File, bytes: Buffer, by: string): Promise<FiscalScan> {
+async function fiscalScan(x: ScannedFiscal, notes: string, scanFile: number | undefined): Promise<FiscalScan> {
   const c = (n: number) => Math.round((Number(n) || 0) * 100);
   const g = (o: ScannedFiscal["turnover"]) => { const r = zeroGroups(); for (const k of FISCAL_GROUPS) r[k.key] = c(o?.[k.key] ?? 0); return r; };
   const amounts = { turnover: g(x.turnover), vat: g(x.vat), sTurnover: g(x.storno_turnover), sVat: g(x.storno_vat), invoicedBase: 0, invoicedVat: 0, card: c(x.card) };
@@ -102,7 +103,5 @@ async function fiscalScan(x: ScannedFiscal, notes: string, f: File, bytes: Buffe
   const warnings = fiscalProblems(amounts, { from: fiscal.dateFrom, to: fiscal.dateTo });
   if (fiscal.dateFrom && fiscal.dateFrom.slice(8) !== "01") warnings.push(`Периодът започва на ${fiscal.dateFrom.split("-").reverse().join(".")}, а не от 1-во число. Ако началото на отчета е отрязано на снимката, поправете датата; сумите отдолу са за целия период на отчета.`);
   if (notes.trim()) warnings.push(notes.trim());
-  let scanFile: number | undefined;
-  try { scanFile = await saveAttachment(pg, "invoice", 0, { name: f.name || "otchet.pdf", type: f.type, bytes }, by); } catch (e) { logError("scan:attach", e); }
   return { ok: true, fiscal, warnings, scanFile };
 }

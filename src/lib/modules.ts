@@ -2,7 +2,7 @@
 // Роля „собственик“ (и главният собственик) винаги има достъп до всичко. Липсата на запис = достъп до всички раздели.
 export type ModuleKey = "sales" | "stock" | "money" | "payroll" | "assets" | "tax" | "ledger";
 export const MODULES: { key: ModuleKey; label: string; hint: string; prefixes: string[] }[] = [
-  { key: "sales", label: "Продажби и покупки", hint: "фактури, оферти, клиенти и доставчици", prefixes: ["/invoices", "/sales-docs", "/einvoices", "/inbox", "/parties"] },
+  { key: "sales", label: "Продажби и покупки", hint: "фактури, оферти, клиенти и доставчици", prefixes: ["/invoices", "/sales-docs", "/einvoices", "/inbox", "/files", "/parties"] },
   { key: "stock", label: "Склад", hint: "артикули, наличности, движения", prefixes: ["/stock"] },
   { key: "money", label: "Пари", hint: "банка, каса, длъжници, валути", prefixes: ["/bank", "/cash", "/debtors", "/offset", "/fx"] },
   { key: "payroll", label: "Хора и заплати", hint: "служители, заплати, договори, запори", prefixes: ["/employees", "/payroll", "/civil", "/documents"] },

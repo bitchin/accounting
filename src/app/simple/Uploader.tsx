@@ -6,7 +6,7 @@ import type { ScanResult } from "@/lib/actions";
 import type { FiscalScan } from "@/lib/scan";
 import { quickSaveFiscal } from "@/lib/fiscal-actions";
 import { fiscalTotals } from "@/lib/fiscal";
-import { partySuggestions, quickSaveInvoice, sendToAccountant, stashScan } from "@/lib/simple-actions";
+import { dropScans, partySuggestions, pendingScans, quickSaveInvoice, saveDraft, sendToAccountant, stashScan, type Draft } from "@/lib/simple-actions";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
 import { fullPage, groupPages, halves, imageHalves, makePool, pagesLabel, pdfPageCount, pdfPages, renderPdfPage } from "@/lib/pdf-pages";
@@ -20,6 +20,7 @@ type Item = {
   key: string; name: string; status: Status;
   batch?: string; pages?: number[]; // при многостраничен PDF: кой файл и кои страници
   scan?: Ok; fiscal?: FiscalScan; kind?: "out" | "in"; msg?: string; code?: string; id?: number; number?: string; editing?: boolean;
+  at?: string; // кога е качен (за документите, останали от предишно качване)
 };
 type Batch = { key: string; name: string; pages: number; done: number; merging: boolean };
 type Src = { blob: Blob; name: string; page?: number; pages?: number; batch?: string; tiles?: Blob[]; views?: Blob[]; main?: Blob };
@@ -112,7 +113,8 @@ export default function Uploader() {
   const [parties, setParties] = useState<PartyOpt[]>([]);
   const partiesLoaded = useRef(false);
   // незаписани или още четени документи: браузърът пита, преди да се затвори или презареди страницата
-  const pending = items.some((i) => ["queued", "reading", "ready", "saving", "error"].includes(i.status));
+  // (разчетените и неуспешните се пазят на сървъра и остават в списъка и след презареждане)
+  const pending = items.some((i) => ["queued", "reading", "saving"].includes(i.status));
   useEffect(() => {
     if (!pending) return;
     const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
@@ -129,12 +131,51 @@ export default function Uploader() {
   const srcs = useRef(new Map<string, Src>()); // какво е изпратено за всеки ред (за „Опитай пак“ и „Към счетоводителя“)
   const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, Res> }>());
   const hintRef = useRef(hint); hintRef.current = hint;
+  // файлът на сървъра за всеки ред: докато не е записан, стои в „Незаписани документи“; ненужните се махат оттам
+  const fileOf = useRef(new Map<string, number>());
+  const drop = (...ids: (number | undefined)[]) => { const l = ids.filter((x): x is number => !!x); if (l.length) dropScans(l).catch(() => {}); };
+  const forget = (key: string) => { drop(fileOf.current.get(key)); fileOf.current.delete(key); };
+  const persisted = useRef(new Map<string, string>());
+  // незаписаните документи от предишни качвания се връщат в списъка такива, каквито са били оставени
+  useEffect(() => {
+    pendingScans().then((list) => {
+      const back: Item[] = list.map((o) => {
+        const d = o.draft, key = `f-${o.id}`;
+        fileOf.current.set(key, o.id);
+        return { key, name: d?.source || o.name, pages: d?.pages, at: o.at, status: d?.status ?? "error", kind: d?.kind, scan: d?.scan as Ok | undefined, fiscal: d?.fiscal as FiscalScan | undefined,
+          msg: d ? d.msg : "Разчитането не е завършило.", code: d ? d.code : "failed" };
+      });
+      if (!back.length) return;
+      for (const it of back) persisted.current.set(it.key, JSON.stringify({ source: it.name, pages: it.pages, status: it.status, msg: it.msg, code: it.code, kind: it.kind, scan: it.scan, fiscal: it.fiscal }));
+      setItems((xs) => [...xs, ...back]);
+      for (const o of list) restorePool.current(async () => { if (await loadSrc(`f-${o.id}`)) upd(`f-${o.id}`, {}); }); // прерисува реда с картинката
+
+    }).catch(() => {});
+  }, []);
+  // всяка промяна (разчитане, поправка, грешка) се пази, за да не се губи (поотделно за всеки ред, малко след последната промяна)
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    for (const it of items) {
+      const id = fileOf.current.get(it.key);
+      if (!id || !(it.status === "ready" || it.status === "error" || it.status === "skipped")) continue;
+      const d: Draft = { source: it.name, pages: it.pages, status: it.status, msg: it.msg, code: it.code, kind: it.kind, scan: it.scan, fiscal: it.fiscal };
+      const j = JSON.stringify(d);
+      if (persisted.current.get(it.key) === j) continue;
+      persisted.current.set(it.key, j);
+      clearTimeout(timers.current.get(it.key));
+      timers.current.set(it.key, setTimeout(() => { saveDraft(id, d).catch(() => persisted.current.delete(it.key)); }, 500));
+    }
+  }, [items]);
   const upd = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const updB = (key: string, p: (b: Batch) => Partial<Batch>) => setBatches((bs) => bs.map((b) => (b.key === key ? { ...b, ...p(b) } : b)));
   const newKey = () => `${Date.now()}-${Math.random()}`;
 
   const apply = (key: string, r: Res, single: boolean) => {
     const h = hintRef.current;
+    const file = "scanFile" in r ? r.scanFile : undefined;
+    const old = fileOf.current.get(key);
+    if (old && old !== file) drop(old);
+    if (file) fileOf.current.set(key, file); else fileOf.current.delete(key);
     if (isFiscal(r)) upd(key, { status: "ready", fiscal: r, scan: undefined, kind: undefined, msg: undefined, code: undefined });
     else if (r.ok) {
       // посоката се взема от самия документ (кой е издател и кой получател); изборът горе е само подсказка
@@ -146,18 +187,44 @@ export default function Uploader() {
     else upd(key, { status: "error", msg: r.message, code: r.code });
   };
 
+  /** Файлът на ред от предишно качване: взема се от сървъра при нужда (за картинката, „Опитай пак“, „Към счетоводителя“). */
+  const restorePool = useRef(makePool(3));
+  const loading = useRef(new Map<string, Promise<Src | undefined>>());
+  function loadSrc(key: string): Promise<Src | undefined> {
+    const have = srcs.current.get(key);
+    if (have) return Promise.resolve(have);
+    const id = fileOf.current.get(key);
+    if (!id) return Promise.resolve(undefined);
+    if (!loading.current.has(key)) loading.current.set(key, (async () => {
+      const res = await fetch(`/attachments/${id}`).catch(() => null);
+      if (!res?.ok) { loading.current.delete(key); return undefined; }
+      const blob = await res.blob();
+      const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "dokument");
+      const s: Src = { blob: new File([blob], name, { type: blob.type }), name };
+      await prepare(s).catch(() => {});
+      srcs.current.set(key, s);
+      return s;
+    })());
+    return loading.current.get(key)!;
+  }
+
+  /** Увеличени части и картинка за прегледа на файл, който се чете цял. */
+  async function prepare(s: Src) {
+    if (s.tiles) return;
+    if (s.blob.type === "application/pdf") { const t = await tilesOf(await s.blob.arrayBuffer(), 1); s.tiles = t.tiles; s.views = t.view ? [t.view] : undefined; s.main = t.main; }
+    else { s.tiles = await imageHalves(s.blob); s.views = [s.blob]; }
+  }
+
   /** Отделна снимка или едностраничен PDF: както досега, при неуспех файлът отива при счетоводителя. */
   function queueSingle(key: string, s: Src, original: File) {
     pool.current(async () => {
       upd(key, { status: "reading" });
-      if (!s.tiles) {
-        if (s.blob.type === "application/pdf") { const t = await tilesOf(await s.blob.arrayBuffer(), 1); s.tiles = t.tiles; s.views = t.view ? [t.view] : undefined; s.main = t.main; }
-        else { s.tiles = await imageHalves(s.blob); s.views = [s.blob]; }
-      }
+      await prepare(s);
       const r = await readOne(s);
       // неуспешното разчитане остава в списъка: може да се опита пак, да се попълни на ръка или да се прати на счетоводителя
       if (r.ok || r.code !== "nokey") { apply(key, r, true); return; }
       const sent = await toAccountant(original, `${r.message}`);
+      if (sent.ok) drop(r.scanFile);
       upd(key, sent.ok ? { status: "inbox", msg: r.code === "nokey" ? "Автоматичното разчитане не е включено, затова документът е изпратен на счетоводителя." : `${r.message} Документът е изпратен на счетоводителя.` } : { status: "error", msg: sent.err, code: r.code });
     });
   }
@@ -218,6 +285,7 @@ export default function Uploader() {
     // няма ключ за разпознаване: целият файл отива при счетоводителя веднъж, а не по страници
     if (all.every((r) => !r.ok && r.code === "nokey")) {
       const sent = await toAccountant(rec.file, "");
+      if (sent.ok) for (let p = 1; p <= rec.reads.size; p++) forget(`${batch}-${p}`);
       setItems((xs) => [{ key: batch, name: rec.file.name, status: sent.ok ? "inbox" : "error", msg: sent.ok ? "Автоматичното разчитане не е включено, затова документът е изпратен на счетоводителя." : sent.err }, ...xs.filter((x) => x.batch !== batch)]);
       setBatches((bs) => bs.filter((b) => b.key !== batch));
       return;
@@ -231,6 +299,7 @@ export default function Uploader() {
     await Promise.all(groups.map(async (g) => {
       const key = `${batch}-${g[0]}`;
       const rest = new Set(g.slice(1).map((p) => `${batch}-${p}`));
+      rest.forEach(forget);
       setItems((xs) => xs.filter((x) => !rest.has(x.key)).map((x) => (x.key === key ? { ...x, status: "reading", pages: g } : x)));
       let r: Res;
       try {
@@ -252,24 +321,31 @@ export default function Uploader() {
   /** Попълване на ръка, когато разчитането не е успяло: празни полета до документа. */
   function manual(it: Item) {
     const kind: "out" | "in" = hintRef.current === "out" ? "out" : "in";
-    const scan: Ok = { ok: true, kind, total: 0, currency: "EUR", warnings: [], continuation: false,
+    const scan: Ok = { ok: true, kind, total: 0, currency: "EUR", warnings: [], continuation: false, scanFile: fileOf.current.get(it.key),
       prefill: { partyId: "", partyName: "", eik: "", foreign: false, number: "", description: "", category: "other", price: "", date: "", due: "", rate: "20" } };
     upd(it.key, { status: "ready", scan, fiscal: undefined, kind, editing: true, msg: undefined, code: undefined });
     setView(it.key);
   }
 
-  function retry(it: Item) {
-    const s = srcs.current.get(it.key);
+  async function retry(it: Item) {
+    const s = await loadSrc(it.key);
     if (!s) return;
+    // цял PDF от предишно качване: чете се страница по страница като ново качване
+    if (it.key.startsWith("f-") && !it.pages && s.blob.type === "application/pdf" && (await pdfPageCount((await s.blob.arrayBuffer()).slice(0))) > 1) {
+      remove(it.key);
+      await handle([s.blob instanceof File ? s.blob : new File([s.blob], s.name, { type: "application/pdf" })]);
+      return;
+    }
     upd(it.key, { status: "queued", msg: undefined });
     pool.current(async () => { upd(it.key, { status: "reading" }); apply(it.key, await readOne(s), !it.batch); });
   }
 
   async function sendPage(it: Item) {
-    const s = srcs.current.get(it.key);
+    const s = await loadSrc(it.key);
     if (!s) return;
     upd(it.key, { status: "saving" });
     const r = await toAccountant(s.blob, it.pages ? `${it.name}, ${pagesLabel(it.pages)}` : "", s.name);
+    if (r.ok) forget(it.key);
     upd(it.key, r.ok ? { status: "inbox", msg: "Изпратено на счетоводителя." } : { status: "error", msg: r.err });
   }
 
@@ -277,6 +353,7 @@ export default function Uploader() {
     if (it.fiscal) {
       upd(it.key, { status: "saving", editing: false });
       const r = await quickSaveFiscal(it.fiscal.fiscal, it.fiscal.scanFile).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
+      if (r.ok) fileOf.current.delete(it.key);
       upd(it.key, r.ok ? { status: "saved", id: r.id } : { status: "ready", msg: r.err });
       return;
     }
@@ -284,15 +361,16 @@ export default function Uploader() {
     if (Math.abs(eur(it.scan.prefill.price)) <= 0 && !it.scan.prefill.lines?.length) { upd(it.key, { editing: true, msg: "Сумата не е разчетена. Погледнете документа (бутон „Виж“) и я попълнете." }); return; }
     upd(it.key, { status: "saving", editing: false });
     let scanFile = it.scan.scanFile;
-    const src = srcs.current.get(it.key);
+    const src = scanFile ? undefined : await loadSrc(it.key);
     if (!scanFile && src) {
       // попълнено на ръка: документът се прикача към фактурата
       const fd = new FormData();
       fd.append("file", new File([src.blob], src.name, { type: src.blob.type }));
       const st = await stashScan(fd).catch(() => null);
-      if (st?.ok) { scanFile = st.id; upd(it.key, { scan: { ...it.scan, scanFile } }); }
+      if (st?.ok) { scanFile = st.id; fileOf.current.set(it.key, st.id); upd(it.key, { scan: { ...it.scan, scanFile } }); }
     }
     const r = await quickSaveInvoice({ kind: it.kind, prefill: it.scan.prefill, scanFile, docType: it.scan.docType, refInvoiceId: it.scan.refInvoiceId }).catch(() => ({ ok: false as const, err: "Връзката прекъсна." }));
+    if (r.ok) fileOf.current.delete(it.key);
     upd(it.key, r.ok ? { status: "saved", id: r.id, number: r.number } : { status: "ready", msg: r.err });
   }
 
@@ -353,7 +431,8 @@ export default function Uploader() {
     return { url: u(s.blob), pdf: s.blob.type === "application/pdf", views: (s.views ?? []).map(u) };
   };
 
-  const remove = (key: string) => setItems((xs) => xs.filter((x) => x.key !== key));
+  const remove = (key: string) => { forget(key); setItems((xs) => xs.filter((x) => x.key !== key)); };
+
   const ready = items.filter((i) => i.status === "ready");
   const busy = items.some((i) => i.status === "queued" || i.status === "reading");
   const field = "h-9 w-full rounded-lg bg-white px-2 text-sm ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400";

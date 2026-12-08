@@ -19,10 +19,18 @@ const days = (d: string) => Math.round((new Date(d + "T00:00:00Z").getTime() - n
 const left = (d: string) => { const n = days(d); return n < 0 ? `просрочено с ${-n} ${-n === 1 ? "ден" : "дни"}` : n === 0 ? "днес" : n === 1 ? "утре" : `след ${n} дни`; };
 const tone = (d: string, done: boolean) => (done ? "green" : days(d) < 0 ? "red" : days(d) <= 5 ? "amber" : "slate") as "green" | "red" | "amber" | "slate";
 
-export default async function Simple() {
+export default async function Simple({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const today = NOW.date;
-  const [y, m] = [NOW.year, NOW.month];
-  const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+  // избран месец (?m=2026-11): по подразбиране текущият, но може да се гледа и предишен, докато още се приключва
+  const sel = /^(\d{4})-(\d{2})$/.exec((await searchParams).m ?? "");
+  const cur = NOW.year * 12 + NOW.month - 1;
+  const want = sel ? Number(sel[1]) * 12 + Number(sel[2]) - 1 : cur;
+  const k = want > cur || want < cur - 36 ? cur : want;
+  const [y, m] = [Math.floor(k / 12), (k % 12) + 1];
+  const isCur = k === cur;
+  const monthLink = (n: number) => { const yy = Math.floor(n / 12), mm = (n % 12) + 1; return { href: n === cur ? "/simple" : `/simple?m=${yy}-${pad(mm)}`, label: `${monthName(mm - 1)}${yy !== NOW.year ? ` ${yy}` : ""}` }; };
+  // месецът за приключване и резултатите: при текущия месец е предишният, при избран минал месец е самият той
+  const [py, pm] = !isCur ? [y, m] : m === 1 ? [y - 1, 12] : [y, m - 1];
   const ym = `${y}-${pad(m)}`, pym = `${py}-${pad(pm)}`;
   const cid = await activeCompanyId();
   const entry = listCompanies().find((c) => c.id === cid)!;
@@ -55,13 +63,21 @@ export default async function Simple() {
     <>
       <div className="mb-6">
         <p className="text-sm text-slate-500">{longDate(today)}</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">{co.name || "Моята фирма"} · {monthName(m - 1)}</h1>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">{co.name || "Моята фирма"} · {monthName(m - 1)}{y !== NOW.year ? ` ${y}` : ""}</h1>
+        <nav aria-label="Месец" className="mt-3 flex flex-wrap items-center gap-1.5 text-sm">
+          {[k - 2, k - 1, k, k + 1].filter((n) => n <= cur).map((n) => {
+            const l = monthLink(n);
+            return <Link key={n} href={l.href} className={cx("rounded-lg px-3 py-1.5 font-medium ring-1", n === k ? "bg-slate-900 text-white ring-slate-900" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50")}>{l.label}{n === cur ? " (текущ)" : ""}</Link>;
+          })}
+          {!isCur && <span className="ml-1 text-slate-500">Гледате минал месец.</span>}
+          {isCur && Number(today.slice(8)) <= 14 && <Link href={monthLink(cur - 1).href} className="ml-1 text-sky-700 underline">Приключвате {monthName(((cur - 1) % 12))}? Вижте го тук</Link>}
+        </nav>
         <p className="mt-1 text-slate-600">Всеки месец има две неща: първо приключвате изминалия месец стъпка по стъпка, а през текущия само качвате документите и отбелязвате отсъствията. ДДС, заплатите и осигуровките програмата смята сама.</p>
       </div>
 
       <MonthCard cl={cl} py={py} pm={pm} />
 
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Текущият месец · {monthName(m - 1)}</h2>
+      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">{isCur ? "Текущият месец" : "Избраният месец"} · {monthName(m - 1)}</h2>
       <ol className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {steps.map((s) => (
           <li key={s.n} className={cx("flex items-start gap-3 rounded-2xl p-4 ring-1", s.done ? "bg-emerald-50 ring-emerald-100" : "bg-white ring-slate-200")}>
@@ -158,7 +174,7 @@ export default async function Simple() {
                 { href: `/vat/files?y=${py}&m=${pm}`, label: "Файлове за НАП", icon: Download, external: true },
                 ...(vatAmt > 0 ? [{ href: `/taxes/payment-order?what=vat&y=${py}&m=${pm}`, label: "Платежно", icon: Landmark }] : []),
               ]}
-              note={`Досега за ${monthName(m - 1)}: ${cvat.payable - cvat.refundable >= 0 ? `около ${money(cvat.payable - cvat.refundable)} за плащане` : `около ${money(cvat.refundable - cvat.payable)} за възстановяване`} до 14-о следващия месец.`} />
+              note={!isCur ? undefined : `Досега за ${monthName(m - 1)}: ${cvat.payable - cvat.refundable >= 0 ? `около ${money(cvat.payable - cvat.refundable)} за плащане` : `около ${money(cvat.refundable - cvat.payable)} за възстановяване`} до 14-о следващия месец.`} />
           ) : (
             <Result title="ДДС" done amount={<>Фирмата не е регистрирана по ДДС</>} steps={["Не подавате ДДС декларации. Следете оборота: при над прага за регистрация програмата ще ви предупреди."]} links={[{ href: "/settings", label: "Данни за фирмата", icon: FileText }]} />
           )}

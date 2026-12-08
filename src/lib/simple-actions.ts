@@ -90,3 +90,40 @@ export async function partySuggestions(): Promise<{ id: number; name: string; ei
     "select p.id, p.name, p.eik from parties p left join (select party_id, count(*) n from invoices group by party_id) i on i.party_id=p.id order by coalesce(i.n,0) desc, p.name limit 2000");
   return rows.map((r) => ({ id: r.id, name: r.name, eik: r.eik ?? "" }));
 }
+
+/** Незаписан документ в списъка за преглед: файлът на сървъра и докъде е стигнал (разчетени данни, поправки, грешка). */
+export type Draft = { source?: string; pages?: number[]; status?: "ready" | "error" | "skipped"; msg?: string; code?: string; kind?: "out" | "in"; scan?: unknown; fiscal?: unknown };
+export type PendingScan = { id: number; name: string; mime: string; size: number; at: string; by: string | null; draft: Draft | null };
+
+/** Качени за разчитане документи, които още не са записани (файлът е пазен, но не е вързан с фактура или отчет). */
+export async function pendingScans(): Promise<PendingScan[]> {
+  await requireRole("accountant");
+  const pg = await db();
+  await ensureAttachments(pg);
+  const { rows } = await pg.query<{ id: number; file_name: string; mime: string; size: number; at: string; uploaded_by: string | null; data: Draft | null }>(
+    `select a.id, a.file_name, a.mime, a.size, to_char(a.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') at, a.uploaded_by, d.data
+     from attachments a left join scan_drafts d on d.file_id=a.id where a.entity='invoice' and a.entity_id=0 and not a.deleted order by a.id limit 500`);
+  return rows.map((r) => ({ id: r.id, name: r.file_name, mime: r.mime, size: r.size, at: r.at, by: r.uploaded_by, draft: r.data }));
+}
+
+/** Пази състоянието на незаписан документ, за да остане в списъка и след презареждане. */
+export async function saveDraft(id: number, d: Draft): Promise<void> {
+  await requireRole("accountant");
+  if (!Number.isInteger(id) || id <= 0) return;
+  const json = JSON.stringify(d);
+  if (json.length > 200_000) return;
+  const pg = await db();
+  await ensureAttachments(pg);
+  await pg.query("insert into scan_drafts (file_id, data) select $1, $2::jsonb where exists (select 1 from attachments where id=$1 and entity='invoice' and entity_id=0) on conflict (file_id) do update set data=excluded.data, updated_at=now()", [id, json]);
+}
+
+/** Маха незаписани документи от списъка (само такива, които не са вързани с нищо). */
+export async function dropScans(ids: number[]): Promise<void> {
+  await requireRole("accountant");
+  const list = ids.map(Number).filter((x) => Number.isInteger(x) && x > 0);
+  if (!list.length) return;
+  const pg = await db();
+  await ensureAttachments(pg);
+  await pg.query("update attachments set deleted=true where entity='invoice' and entity_id=0 and id = any($1::int[])", [list]);
+  await pg.query("delete from scan_drafts where file_id = any($1::int[])", [list]);
+}

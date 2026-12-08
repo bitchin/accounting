@@ -4,6 +4,7 @@ import {
   AlarmClock, Archive, FileCode2, KeyRound, ArrowLeftRight, BarChart3, BookOpen, Boxes, Bug, Building2, CalendarClock, Camera, Coins, FileSignature, FileText,
   BellRing, History, Home, ListChecks, Inbox, Landmark, Lock, Package, Percent, Receipt, Scale, Settings, ShieldCheck, Sparkles, Upload, UserCog, Users, Wallet,
   ClipboardCheck, Gavel, Plane, Wrench, type LucideIcon,
+  FolderOpen,
 } from "lucide-react";
 
 /** acc: функция за счетоводителя (скрита в опростения режим); vat: само за регистрирани по ДДС. */
@@ -26,6 +27,7 @@ export const NAV: NavGroup[] = [
       { href: "/invoices/scan", label: "Снимай фактура", text: "Програмата я разчита и попълва вместо вас", icon: Camera },
       { href: "/einvoices", label: "Е-фактури", text: "Изпращане и получаване на фактури като XML (UBL, Peppol, CII)", icon: FileCode2, main: true },
       { href: "/inbox", label: "Документи за счетоводителя", text: "Качване на документи и одобряване от счетоводителя", icon: Inbox },
+      { href: "/files", label: "Всички файлове", text: "Всеки качен документ: към какво е, кои не са записани", icon: FolderOpen },
       { href: "/parties", label: "Клиенти и доставчици", text: "Фирми, ЕИК, ДДС номера, проверка във VIES", icon: Building2, main: true },
       { href: "/stock", label: "Склад", text: "Стоки, материали, продукция, наличности и себестойност", icon: Boxes, main: true },
     ],
