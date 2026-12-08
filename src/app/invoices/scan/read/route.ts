@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/access";
-import { scanUpload } from "@/lib/scan";
+import { keepUpload, scanUpload } from "@/lib/scan";
 
 // Разчитане на една фактура или една страница от PDF. Обикновена заявка (а не действие от формата),
 // защото браузърът изпълнява действията една по една, а тук страниците се четат едновременно.
@@ -18,6 +18,8 @@ export async function POST(req: Request) {
   catch (e) { return NextResponse.json({ ok: false, code: "denied", message: e instanceof Error ? e.message : "Нямате права." }, { status: 403 }); }
   let fd: FormData;
   try { fd = await req.formData(); } catch { return NextResponse.json({ ok: false, code: "nofile", message: "Файлът не пристигна. Опитайте пак." }, { status: 400 }); }
+  // ръчно попълване (разчитането не е успяло): само се пази файлът
+  if (fd.get("manual") === "1") return NextResponse.json(await keepUpload(fd.get("file"), by, fd.get("kind") === "out" ? "out" : "in"));
   const page = Number(fd.get("page")) || 0, pages = Number(fd.get("pages")) || 0;
   // увеличени части на страницата (до 4 изображения), за по-точно четене на ситните цифри
   const extras: { bytes: Buffer; mime: string }[] = [];

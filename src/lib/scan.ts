@@ -16,6 +16,18 @@ export type ScanResult =
   | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number; continuation: boolean }
   | { ok: false; code: string; message: string };
 
+/** Без разчитане: файлът се пази към бъдещата фактура, а данните се попълват ръчно. Правата се проверяват от извикващия. */
+export async function keepUpload(f: FormDataEntryValue | null, by: string, kind: "out" | "in"): Promise<ScanResult> {
+  if (!(f instanceof File) || !f.size) return { ok: false, code: "nofile", message: "Изберете снимка или PDF." };
+  let scanFile: number | undefined;
+  try { scanFile = await saveAttachment(await db(), "invoice", 0, { name: f.name || "faktura.jpg", type: f.type, bytes: Buffer.from(await f.arrayBuffer()) }, by); }
+  catch (e) { logError("scan:keep", e); return { ok: false, code: "failed", message: "Файлът не можа да бъде запазен. Опитайте пак." }; }
+  return {
+    ok: true, kind, warnings: [], continuation: false, total: 0, currency: "EUR", scanFile,
+    prefill: { partyId: "", partyName: "", eik: "", foreign: false, number: "", description: "", category: kind === "in" ? "other" : "products", price: "", date: "", due: "", rate: "20" },
+  };
+}
+
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
 export async function scanUpload(f: FormDataEntryValue | null, by: string, part?: Part, extras: Extra[] = [], main?: Extra): Promise<ScanResult | FiscalScan> {
   if (!(f instanceof File) || !f.size) return { ok: false, code: "nofile", message: "Изберете снимка или PDF." };

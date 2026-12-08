@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronLeft, ChevronRight, Eye, Receipt, ArrowDownLeft, ArrowUpRight, Check, FileStack, FileUp, Inbox, Loader2, Pencil, RotateCcw, SkipForward, Sparkles, X } from "lucide-react";
 import type { ScanResult } from "@/lib/actions";
 import type { FiscalScan } from "@/lib/scan";
@@ -99,18 +99,21 @@ export default function Uploader() {
     else upd(key, { status: "error", msg: r.message, code: r.code });
   };
 
-  /** Отделна снимка или едностраничен PDF: както досега, при неуспех файлът отива при счетоводителя. */
+  /** Отделна снимка или едностраничен PDF. При неуспешно разчитане редът остава: „Опитай пак“, „Попълни ръчно“ или „Към счетоводителя“. */
   function queueSingle(key: string, s: Src, original: File) {
     pool.current(async () => {
       upd(key, { status: "reading" });
       if (!s.tiles) {
-        if (s.blob.type === "application/pdf") { const t = await tilesOf(await s.blob.arrayBuffer(), 1); s.tiles = t.tiles; s.views = t.view ? [t.view] : undefined; s.main = t.main; }
-        else { s.tiles = await imageHalves(s.blob); s.views = [s.blob]; }
+        try {
+          if (s.blob.type === "application/pdf") { const t = await tilesOf(await s.blob.arrayBuffer(), 1); s.tiles = t.tiles; s.views = t.view ? [t.view] : undefined; s.main = t.main; }
+          else { s.tiles = await imageHalves(s.blob); s.views = [s.blob]; }
+        } catch { s.tiles = []; }
       }
       const r = await readOne(s);
-      if (r.ok || r.code === "denied") { apply(key, r, true); return; }
-      const sent = await toAccountant(original, `${r.message}`);
-      upd(key, sent.ok ? { status: "inbox", msg: r.code === "nokey" ? "Автоматичното разчитане не е включено, затова документът е изпратен на счетоводителя." : `${r.message} Документът е изпратен на счетоводителя.` } : { status: "error", msg: sent.err, code: r.code });
+      if (r.ok || r.code !== "nokey") { apply(key, r, true); return; }
+      // разчитането изобщо не е включено: документът отива при счетоводителя
+      const sent = await toAccountant(original, "");
+      upd(key, sent.ok ? { status: "inbox", msg: "Автоматичното разчитане не е включено, затова документът е изпратен на счетоводителя." } : { status: "error", msg: sent.err, code: r.code });
     });
   }
 
@@ -208,6 +211,24 @@ export default function Uploader() {
     pool.current(async () => { upd(it.key, { status: "reading" }); apply(it.key, await readOne(s), !it.batch); });
   }
 
+  /** Разчитането не е успяло: файлът се пази, а данните се попълват ръчно, гледайки документа. */
+  async function manual(it: Item) {
+    const s = srcs.current.get(it.key);
+    if (!s) return;
+    const h = hintRef.current;
+    const kind = h === "out" ? "out" : "in";
+    upd(it.key, { status: "saving" });
+    const fd = new FormData();
+    fd.append("manual", "1"); fd.append("kind", kind);
+    fd.append("file", new File([s.blob], s.name, { type: s.blob.type }));
+    let r: Res;
+    try { r = (await (await fetch("/invoices/scan/read", { method: "POST", body: fd })).json()) as Res; }
+    catch { r = { ok: false, code: "failed", message: "Връзката прекъсна. Опитайте пак." }; }
+    if (!r.ok || isFiscal(r)) { upd(it.key, { status: "error", msg: r.ok ? it.msg : r.message, code: r.ok ? it.code : r.code }); return; }
+    upd(it.key, { status: "ready", scan: r, kind: r.kind, editing: true, msg: undefined, code: undefined });
+    setView(it.key);
+  }
+
   async function sendPage(it: Item) {
     const s = srcs.current.get(it.key);
     if (!s) return;
@@ -286,6 +307,14 @@ export default function Uploader() {
   const remove = (key: string) => setItems((xs) => xs.filter((x) => x.key !== key));
   const ready = items.filter((i) => i.status === "ready");
   const busy = items.some((i) => i.status === "queued" || i.status === "reading");
+  // незаписани редове (за запис, с грешка или пропуснати): браузърът пита, преди да се затвори или презареди страницата
+  const unsaved = items.some((i) => ["queued", "reading", "ready", "saving", "error", "skipped"].includes(i.status));
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
   const field = "h-9 w-full rounded-lg bg-white px-2 text-sm ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400";
 
   return (
@@ -375,7 +404,7 @@ export default function Uploader() {
                     ) : <p className="truncate font-medium">{where}{it.name}</p>}
                     {it.status === "queued" && <p className="text-sm text-slate-500">Чака ред…</p>}
                     {it.status === "reading" && <p className="text-sm text-slate-500">{it.pages && it.pages.length > 1 ? "Фактурата е на няколко страници, чета ги заедно…" : "Разчитам…"}</p>}
-                    {it.status === "skipped" && <p className="text-sm text-slate-500">{it.msg} Нищо не се записва.</p>}
+                    {it.status === "skipped" && <p className="text-sm text-slate-500">{it.msg} Нищо не се записва, освен ако не я попълните ръчно.</p>}
                     {it.status === "inbox" && <p className="text-sm text-slate-600">{it.msg}</p>}
                     {it.status === "error" && <p className="text-sm text-rose-700">{it.msg}</p>}
                     {it.status === "saved" && it.fiscal && <p className="text-sm text-emerald-700">Записан и осчетоводен: продажбите са в касата и в дневника за продажби. <Link href={`/vat/fiscal/${it.id}`} className="font-medium underline">Отвори отчета</Link></p>}
@@ -398,15 +427,16 @@ export default function Uploader() {
                       <button type="button" aria-label="Махни" title="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                     </div>
                   )}
-                  {it.status === "error" && it.code !== "denied" && srcs.current.has(it.key) && (
+                  {(it.status === "error" || it.status === "skipped") && it.code !== "denied" && srcs.current.has(it.key) && (
                     <div className="flex w-full shrink-0 flex-wrap justify-end gap-1.5 sm:w-auto sm:flex-nowrap">
-                      <button type="button" aria-label="Виж документа" onClick={() => setView(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-sky-700 ring-1 ring-sky-200 hover:bg-sky-50"><Eye size={14} /></button>
+                      <button type="button" aria-label="Виж документа" title="Виж документа" onClick={() => setView(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-sky-700 ring-1 ring-sky-200 hover:bg-sky-50"><Eye size={14} /></button>
                       <button type="button" onClick={() => retry(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700"><RotateCcw size={14} />Опитай пак</button>
-                      <button type="button" onClick={() => sendPage(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Inbox size={14} />Към счетоводителя</button>
-                      <button type="button" aria-label="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
+                      <button type="button" onClick={() => manual(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Pencil size={14} />Попълни ръчно</button>
+                      <button type="button" onClick={() => sendPage(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Inbox size={14} /><span className="hidden sm:inline">Към счетоводителя</span><span className="sm:hidden">Счетоводител</span></button>
+                      <button type="button" aria-label="Махни" title="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                     </div>
                   )}
-                  {(it.status === "skipped" || (it.status === "error" && !srcs.current.has(it.key))) && (
+                  {(it.status === "error" || it.status === "skipped") && (it.code === "denied" || !srcs.current.has(it.key)) && (
                     <button type="button" aria-label="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                   )}
                 </div>
@@ -453,6 +483,13 @@ export default function Uploader() {
                   {it.status === "ready" && (it.fiscal ? fiscalFields(it) : invoiceFields(it))}
                   {it.status === "ready" && (it.fiscal?.warnings ?? it.scan?.warnings ?? []).map((w, i) => <p key={i} className="mt-2 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
                 </div>
+                {(it.status === "error" || it.status === "skipped") && it.code !== "denied" && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
+                    <button type="button" onClick={() => retry(it)} className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-600 px-3 text-sm font-semibold text-white hover:bg-sky-700"><RotateCcw size={15} />Опитай пак</button>
+                    <button type="button" onClick={() => manual(it)} className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Pencil size={15} />Попълни ръчно</button>
+                    <button type="button" onClick={() => sendPage(it)} className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"><Inbox size={15} />Към счетоводителя</button>
+                  </div>
+                )}
                 {it.status === "ready" && (
                   <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
                     {!it.fiscal && <select aria-label="Вид" value={it.kind} onChange={(e) => upd(it.key, { kind: e.target.value as "out" | "in" })} className="h-10 rounded-lg bg-white px-2 text-sm ring-1 ring-slate-200"><option value="out">Продажба</option><option value="in">Покупка</option></select>}
