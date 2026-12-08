@@ -11,6 +11,7 @@ import { ensureInbox } from "@/lib/inbox";
 import { longDate, money, monthName } from "@/lib/format";
 import { guideNeeds } from "@/lib/guide";
 import { monthSteps } from "@/lib/month-close";
+import { fiscalTotals, type FiscalAmounts } from "@/lib/fiscal";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,10 @@ export default async function Simple({ searchParams }: { searchParams: Promise<{
   const fis = (await pg.query<{ ym: string; n: number }>(
     "select to_char(date_to,'YYYY-MM') ym, count(*)::int n from fiscal_reports where to_char(date_to,'YYYY-MM') in ($1,$2) group by 1", [pym, ym]).catch(() => ({ rows: [] }))).rows;
   const fisPrev = fis.find((f) => f.ym === pym)?.n ?? 0;
+  // оборотът от касовия апарат за избрания месец (без продажбите по фактури с касов бон, те са сред фактурите)
+  const fisMonth = (await pg.query<{ amounts: FiscalAmounts }>("select amounts from fiscal_reports where to_char(date_to,'YYYY-MM')=$1", [ym]).catch(() => ({ rows: [] }))).rows
+    .map((r) => fiscalTotals({ ...r.amounts, invoicedBase: r.amounts.invoicedBase ?? 0, invoicedVat: r.amounts.invoicedVat ?? 0 }));
+  const fisBase = fisMonth.reduce((s, x) => s + x.base, 0);
   const month = inv.filter((i) => i.date.startsWith(ym));
   const sales = month.filter((i) => i.kind === "out"), buys = month.filter((i) => i.kind === "in");
   const sum = (l: typeof inv) => l.reduce((s, i) => s + i.net, 0);
@@ -114,7 +119,7 @@ export default async function Simple({ searchParams }: { searchParams: Promise<{
 
       <Section n={1} tone="sky" icon={FileText} title="Документи за месеца" text="Качете фактурите, които сте издали и получили: PDF или снимка. Програмата ги разчита и записва като приход или разход.">
         <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
-          <StatTile tone="emerald" label="Продажби" value={money(sum(sales))} hint={`${sales.length} документа, без ДДС`} href="/invoices?tab=out" />
+          <StatTile tone="emerald" label="Продажби" value={money(sum(sales) + fisBase)} hint={fisMonth.length ? `${sales.length} фактури ${money(sum(sales))} + касов апарат ${money(fisBase)}, без ДДС` : `${sales.length} документа, без ДДС`} href={fisMonth.length && !sales.length ? "/vat/fiscal" : "/invoices?tab=out"} />
           <StatTile tone="amber" label="Покупки" value={money(sum(buys))} hint={`${buys.length} документа, без ДДС`} href="/invoices?tab=in" />
           <div className="col-span-2 md:col-span-1"><StatTile tone="sky" label="При счетоводителя" value={String(inbox)} hint={inbox ? "документа чакат преглед" : "няма чакащи документи"} href="/inbox" /></div>
         </div>
