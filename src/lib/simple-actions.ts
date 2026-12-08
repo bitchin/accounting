@@ -16,7 +16,12 @@ export type QuickResult = { ok: true; id: number; number: string } | { ok: false
 /** Записва фактура направо от разчетените данни (без формата). */
 export async function quickSaveInvoice(data: { kind: "out" | "in"; prefill: Prefill; scanFile?: number }): Promise<QuickResult> {
   const who = await requireRole("accountant");
-  const p = data.prefill;
+  const p = { ...data.prefill };
+  // променена фирма в прегледа: първо се търси съществуваща по ЕИК, после по точно име, за да няма двойни контрагенти
+  if (!p.partyId && (p.eik || p.partyName)) {
+    const { rows } = await (await db()).query<{ id: number }>("select id from parties where ($1<>'' and eik=$1) or ($2<>'' and lower(name)=lower($2)) order by (eik=$1) desc, id limit 1", [p.eik.replace(/\D/g, ""), p.partyName.trim()]);
+    if (rows[0]) p.partyId = String(rows[0].id);
+  }
   const fd = new FormData();
   fd.set("kind", data.kind);
   if (p.partyId) fd.set("party_id", p.partyId);
