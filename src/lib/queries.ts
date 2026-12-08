@@ -137,9 +137,9 @@ export function statusToday(e: EmpIn, leaves: LeaveIn[]): "active" | "starting" 
 
 export async function getInvoice(id: number) {
   const pg = await db();
-  const r = (await pg.query<Omit<InvoiceRow, "status"> & { party_id: number; eik: string | null; vat_no: string | null; ref_invoice_id: number | null; rc_vat: number; protocol_no: string | null; vat_reason: string | null; currency: string; fx_rate: number; cur_total: number | null; partial_credit: boolean; payment_method: string; tax_date: string | null; annulled_on: string | null; annul_reason: string | null }>(`
+  const r = (await pg.query<Omit<InvoiceRow, "status"> & { party_id: number; eik: string | null; vat_no: string | null; ref_invoice_id: number | null; rc_vat: number; protocol_no: string | null; vat_reason: string | null; currency: string; fx_rate: number; cur_total: number | null; partial_credit: boolean; payment_method: string; no_receipt: boolean; tax_date: string | null; annulled_on: string | null; annul_reason: string | null }>(`
     select i.id, i.kind, i.number, i.party_id, p.name party, p.country, p.eik, p.vat_no, i.date::text, i.due::text, i.description, i.category, i.net, i.vat, i.vat_rate,
-      i.doc_type, i.ref_invoice_id, i.rc_type, i.rc_vat, i.protocol_no, i.vat_reason, i.currency, i.fx_rate::float fx_rate, i.cur_total, i.partial_credit, i.payment_method,
+      i.doc_type, i.ref_invoice_id, i.rc_type, i.rc_vat, i.protocol_no, i.vat_reason, i.currency, i.fx_rate::float fx_rate, i.cur_total, i.partial_credit, i.payment_method, i.no_receipt,
       to_char(i.tax_date, 'YYYY-MM-DD') tax_date, i.annulled_at is not null annulled, to_char(i.annulled_at, 'YYYY-MM-DD') annulled_on, i.annul_reason,
       (coalesce((select sum(amount) from payments where invoice_id=i.id),0) + coalesce((select sum(o.amount) from offsets o where o.out_invoice_id=i.id or o.in_invoice_id=i.id),0))::int paid, ${CREDITED}
     from invoices i join parties p on p.id=i.party_id where i.id=$1`, [id])).rows[0];

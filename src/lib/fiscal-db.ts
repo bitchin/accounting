@@ -39,3 +39,20 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   await audit(t, isNew ? "create" : "update", "fiscal", id, { device: v.device, from: v.dateFrom, to: v.dateTo, total: x.total, vat: x.vat, by });
   return id;
 }
+
+export type ReceiptInvoice = { number: string; date: string; base: number; vat: number };
+
+/** Издадените фактури (частта им по 20%) за периода, за които е издаден и касов бон: всички без отбелязаните „без касов бон“.
+ *  Тези продажби са и в оборота на касовия апарат, и в дневника като фактури, затова се изваждат от отчета. */
+export async function receiptInvoices(t: Pick<PGlite, "query">, from: string, to: string): Promise<ReceiptInvoice[]> {
+  return (await t.query<ReceiptInvoice>(`
+    select i.number, i.date::text, sum(l.net)::int base, sum(l.vat)::int vat
+    from invoices i join invoice_lines l on l.invoice_id=i.id
+    where i.kind='out' and i.annulled_at is null and not i.no_receipt and l.vat_rate=20 and i.date between $1 and $2
+    group by i.id, i.number, i.date order by i.date, i.number`, [from, to])).rows;
+}
+
+export async function invoicedWithReceipt(t: Pick<PGlite, "query">, from: string, to: string) {
+  const list = await receiptInvoices(t, from, to);
+  return { base: list.reduce((a, r) => a + r.base, 0), vat: list.reduce((a, r) => a + r.vat, 0), numbers: list.map((r) => r.number) };
+}

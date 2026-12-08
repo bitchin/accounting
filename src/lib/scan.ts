@@ -5,7 +5,7 @@ import { db } from "./db";
 import { logError } from "./errlog";
 import type { Extra, Part, ScannedFiscal } from "./ocr";
 import { FISCAL_GROUPS, fiscalProblems, zeroGroups } from "./fiscal";
-import type { FiscalInput } from "./fiscal-db";
+import { invoicedWithReceipt, type FiscalInput } from "./fiscal-db";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
 
 /** Отпечатъци на файла: по един за всяка страница на PDF, за снимка един за целия файл. */
@@ -57,7 +57,7 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   r = { ...r, net: Math.abs(r.net), vat: Math.abs(r.vat), total: Math.abs(r.total) };
   if (r.doc_kind === "fiscal_report") return fiscalScan(r.fiscal, r.notes, scanFile);
   const warnings: string[] = [];
-  const kind = r.direction === "sale" ? "out" : "in";
+  let kind: "out" | "in" = r.direction === "sale" ? "out" : "in";
   // основната валута е еврото; всяка друга (вкл. лев по фиксирания курс) се води като чужда валута по курса към датата
   const { BGN_RATE } = await import("./fx");
   let currency = (r.currency || "EUR").trim().toUpperCase();
@@ -80,6 +80,18 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   const { rows: found } = await pg.query<{ id: number; name: string; eik: string | null }>(
     "select id, name, eik from parties where ($1<>'' and eik=$1) or ($2<>'' and upper(vat_no)=$2) or ($3<>'' and lower(name)=lower($3)) order by ($1<>'' and eik=$1) desc, id limit 1", [eik, vatNo, r.counterparty_name.trim()]);
   const partyId = found[0] ? String(found[0].id) : "";
+  // Платформи (Glovo и др.) слагат нашата фирма най-отгоре като клиент, а себе си в долния колонтитул, и разчитането
+  // понякога ги взима за наша продажба. Ако досега от тази фирма има само получени фактури, а номерът не е от нашата поредица, е покупка.
+  if (kind === "out" && partyId) {
+    const h = (await pg.query<{ ins: number; outs: number; last: string | null }>(`select
+      (select count(*) from invoices where party_id=$1 and kind='in')::int ins, (select count(*) from invoices where party_id=$1 and kind='out')::int outs,
+      (select number from invoices where kind='out' and doc_type='invoice' order by date desc, id desc limit 1) last`, [Number(partyId)])).rows[0];
+    const ours = !!h.last && h.last.length === r.number.trim().length && h.last.slice(0, 4) === r.number.trim().slice(0, 4);
+    if (h.ins > 0 && h.outs === 0 && !ours) {
+      kind = "in";
+      warnings.push(`Разчетох документа като наша продажба, но от ${found[0].name} досега има само получени фактури и номерът не е от нашата поредица. Записвам го като покупка (разход). Проверете.`);
+    }
+  }
   // същият документ вече е въведен (същата фирма и номер, без значение от водещите нули)
   let existing: { id: number; number: string } | undefined;
   if (partyId && r.number.trim())
@@ -115,7 +127,19 @@ async function fiscalScan(x: ScannedFiscal, notes: string, scanFile: number | un
   try { account = (await pg.query<{ account: string }>("select account from fiscal_reports order by id desc limit 1")).rows[0]?.account ?? "704"; } catch { /* още няма таблица */ }
   const fiscal: FiscalInput = { device: x.device.trim().toUpperCase(), fm: x.fm.trim(), dateFrom: isDate(x.date_from) ? x.date_from : "", dateTo: isDate(x.date_to) ? x.date_to : "",
     firstBlock: x.first_block.trim(), lastBlock: x.last_block.trim(), amounts, account, note: "" };
+  // Издадените фактури с касов бон са и в оборота на апарата: изваждат се, за да не се отчетат два пъти.
+  let invNote = "";
+  if (fiscal.dateFrom && fiscal.dateTo) {
+    try {
+      const inv = await invoicedWithReceipt(pg, fiscal.dateFrom, fiscal.dateTo);
+      if (inv.base || inv.vat) {
+        amounts.invoicedBase = inv.base; amounts.invoicedVat = inv.vat;
+        invNote = `Извадени са продажбите по ${inv.numbers.length} фактури с касов бон (${inv.numbers.join(", ")}): основа ${(inv.base / 100).toFixed(2)} €, ДДС ${(inv.vat / 100).toFixed(2)} €. Те вече са в дневника като фактури. Фактура, платена по банка без касов бон, отбележете в нея „Без касов бон“.`;
+      }
+    } catch { /* още няма таблица */ }
+  }
   const warnings = fiscalProblems(amounts, { from: fiscal.dateFrom, to: fiscal.dateTo });
+  if (invNote) warnings.push(invNote);
   if (fiscal.dateFrom && fiscal.dateFrom.slice(8) !== "01") warnings.push(`Периодът започва на ${fiscal.dateFrom.split("-").reverse().join(".")}, а не от 1-во число. Ако началото на отчета е отрязано на снимката, поправете датата; сумите отдолу са за целия период на отчета.`);
   if (notes.trim()) warnings.push(notes.trim());
   return { ok: true, fiscal, warnings, scanFile };

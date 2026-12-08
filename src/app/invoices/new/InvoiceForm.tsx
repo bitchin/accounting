@@ -23,7 +23,7 @@ export type Prefill = {
   /** Ако има редове, те заместват description/price/rate. */
   lines?: PrefillLine[];
   rcType?: RcType | null;
-  currency?: string; fxRate?: string; partialCredit?: boolean; paymentMethod?: string;
+  currency?: string; fxRate?: string; partialCredit?: boolean; paymentMethod?: string; noReceipt?: boolean;
   /** Дата на данъчното събитие, ако е различна от датата на документа. */
   taxDate?: string;
   /** Фактурата се прави от оферта, поръчка или проформа с този номер. */
@@ -168,6 +168,12 @@ export default function InvoiceForm({ kind: initial, parties, prefill, banner, e
                 {Object.entries(PAYMENT_METHODS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </Field>
+            {kind === "out" && (
+              <label className="-mt-1 flex items-start gap-2 text-sm text-slate-700">
+                <input type="checkbox" name="no_receipt" defaultChecked={prefill?.noReceipt ?? false} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+                <span>Без касов бон: плащането е по банка и продажбата не е минала през касовия апарат. На фактурата ще пише, че касов бон не е издаден.</span>
+              </label>
+            )}
             {taxOn ? (
               <Field label="Дата на данъчното събитие" hint={kind === "out" ? "Денят, в който е извършена доставката или услугата. Фактурата трябва да се издаде до 5 дни след него (чл. 113 ЗДДС). Ако е същият ден като датата на фактурата, оставете празно." : "Датата на доставката, ако е посочена отделно на фактурата."}>
                 <DateInput name="tax_date" defaultValue={prefill?.taxDate || ""} className={input} />

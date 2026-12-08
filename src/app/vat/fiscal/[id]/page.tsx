@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { docEntries } from "@/lib/queries";
 import { money, shortDate } from "@/lib/format";
 import { FISCAL_GROUPS, fiscalTotals } from "@/lib/fiscal";
-import { FISCAL_SELECT, type FiscalRow } from "@/lib/fiscal-db";
+import { FISCAL_SELECT, receiptInvoices, type FiscalRow } from "@/lib/fiscal-db";
 import { deleteFiscalReport } from "@/lib/fiscal-actions";
 import FiscalForm from "../FiscalForm";
 
@@ -25,6 +25,9 @@ export default async function FiscalReport({ params, searchParams }: { params: P
   const [y, m] = r.date_to.split("-").map(Number);
   const locked = (await pg.query("select 1 from vat_periods where year=$1 and month=$2", [y, m])).rows.length > 0;
   const t = fiscalTotals(r.amounts), a = r.amounts;
+  const invoices = await receiptInvoices(pg, r.date_from, r.date_to);
+  const ib = invoices.reduce((x, i) => x + i.base, 0), iv = invoices.reduce((x, i) => x + i.vat, 0);
+  const invDiff = ib !== a.invoicedBase || iv !== a.invoicedVat;
   return (
     <>
       <Link href="/vat/fiscal" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900"><ArrowLeft size={16} />Отчети от касов апарат</Link>
@@ -47,6 +50,10 @@ export default async function FiscalReport({ params, searchParams }: { params: P
               </tbody>
             </table>
             <p className="mt-3 text-sm text-slate-600">В каса: <b>{money(t.cash)}</b>{t.card ? <> · с карта: <b>{money(t.card)}</b></> : null}{a.invoicedBase ? <> · извадени продажби по фактури: {money(a.invoicedBase + a.invoicedVat)}</> : null}. В дневника за продажби за {String(m).padStart(2, "0")}.{y} като документ вид 81.</p>
+            {invDiff && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900 ring-1 ring-amber-200">
+              Издадените фактури с касов бон за периода са {invoices.length} ({invoices.map((i) => i.number).join(", ") || "няма"}): основа {money(ib)}, ДДС {money(iv)}.
+              В отчета са извадени основа {money(a.invoicedBase)}, ДДС {money(a.invoicedVat)}. {locked ? "" : "Поправете ги в „Промени отчета“ (има бутон „Попълни от фактурите“)"}, иначе тези продажби се отчитат два пъти или изобщо не се отчитат.
+            </p>}
           </Card>
           <Entries entries={entries} />
           <Attachments entity="fiscal" id={r.id} back={`/vat/fiscal/${r.id}`} title="Снимка или PDF на отчета" />
@@ -55,7 +62,7 @@ export default async function FiscalReport({ params, searchParams }: { params: P
           {locked ? <Card className="p-5"><p className="text-sm text-amber-800">ДДС месецът е приключен, затова отчетът не може да се променя.</p></Card> : (
             <Card className="p-5">
               <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold">Промени отчета</h2><ConfirmDelete small action={deleteFiscalReport} fields={{ id: r.id }} label="Изтрий" warning="Отчетът и счетоводните му записи ще се изтрият." /></div>
-              <FiscalForm v={r} />
+              <FiscalForm v={r} invoices={invoices} />
             </Card>
           )}
         </div>

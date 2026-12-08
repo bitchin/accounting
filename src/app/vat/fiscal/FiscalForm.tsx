@@ -13,12 +13,20 @@ const parse = (s: string) => Math.round((parseFloat(s.replace(/\s/g, "").replace
 const eur = money;
 
 /** Форма за отчет от касов апарат: групите от отчета, сторното и какво става с парите. Показва сметките на живо. */
-export default function FiscalForm({ v, account }: { v?: FiscalValues; account?: string }) {
+/** Издадени фактури с касов бон (част по 20%), за да се извадят от оборота на апарата. */
+export type ReceiptInv = { number: string; date: string; base: number; vat: number };
+
+export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalValues; account?: string; invoices?: ReceiptInv[] }) {
   const empty: FiscalAmounts = { turnover: zeroGroups(), vat: zeroGroups(), sTurnover: zeroGroups(), sVat: zeroGroups(), invoicedBase: 0, invoicedVat: 0, card: 0 };
   const [a, setA] = useState<FiscalAmounts>(v?.amounts ?? empty);
   const [from, setFrom] = useState(v?.date_from ?? ""), [to, setTo] = useState(v?.date_to ?? "");
   const setG = (f: "turnover" | "vat" | "sTurnover" | "sVat", k: GroupKey, s: string) => setA((x) => ({ ...x, [f]: { ...x[f], [k]: parse(s) } }));
   const t = fiscalTotals(a), problems = fiscalProblems(a, { from, to });
+  const [invB, setInvB] = useState(show(a.invoicedBase)), [invV, setInvV] = useState(show(a.invoicedVat));
+  const inPeriod = from && to ? invoices.filter((r) => r.date >= from && r.date <= to) : [];
+  const sugB = inPeriod.reduce((x, r) => x + r.base, 0), sugV = inPeriod.reduce((x, r) => x + r.vat, 0);
+  const differs = inPeriod.length > 0 && (sugB !== a.invoicedBase || sugV !== a.invoicedVat);
+  const fill = () => { setInvB(show(sugB)); setInvV(show(sugV)); setA((x) => ({ ...x, invoicedBase: sugB, invoicedVat: sugV })); };
   const cell = input + " text-right tabular-nums";
   const small = "h-10 w-full min-w-0 rounded-lg bg-white px-2 text-right text-sm tabular-nums ring-1 ring-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-400 disabled:bg-slate-50";
   return (
@@ -56,9 +64,15 @@ export default function FiscalForm({ v, account }: { v?: FiscalValues; account?:
         <label className="text-sm">Приходът е от
           <select name="account" defaultValue={v?.account ?? account ?? "704"} className={input + " mt-1"}>{REVENUE_ACCOUNTS.map(([k, l]) => <option key={k} value={k}>{l} ({k})</option>)}</select>
         </label>
-        <label className="text-sm">От тях по фактури: основа, €<input name="inv_base" inputMode="decimal" defaultValue={show(a.invoicedBase)} onChange={(e) => setA((x) => ({ ...x, invoicedBase: parse(e.target.value) }))} className={cell + " mt-1"} /></label>
-        <label className="text-sm">ДДС по тези фактури, €<input name="inv_vat" inputMode="decimal" defaultValue={show(a.invoicedVat)} onChange={(e) => setA((x) => ({ ...x, invoicedVat: parse(e.target.value) }))} className={cell + " mt-1"} /></label>
-        <p className="col-span-2 -mt-1 text-xs text-slate-500">Ако за някои продажби сте издали и фактура, тя вече е в дневника за продажби. Въведете ги тук (при 20%), за да не се отчетат два пъти.</p>
+        <label className="text-sm">От тях по фактури: основа, €<input name="inv_base" inputMode="decimal" value={invB} onChange={(e) => { setInvB(e.target.value); setA((x) => ({ ...x, invoicedBase: parse(e.target.value) })); }} className={cell + " mt-1"} /></label>
+        <label className="text-sm">ДДС по тези фактури, €<input name="inv_vat" inputMode="decimal" value={invV} onChange={(e) => { setInvV(e.target.value); setA((x) => ({ ...x, invoicedVat: parse(e.target.value) })); }} className={cell + " mt-1"} /></label>
+        <p className="col-span-2 -mt-1 text-xs text-slate-500">Ако за някои продажби сте издали и фактура, тя вече е в дневника за продажби. Въведете ги тук (при 20%), за да не се отчетат два пъти. Фактурите, платени по банка без касов бон, не се изваждат: отбележете ги в самата фактура „Без касов бон“.</p>
+        {inPeriod.length > 0 && (
+          <div className={"col-span-2 rounded-lg p-2 text-xs ring-1 " + (differs ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-emerald-50 text-emerald-900 ring-emerald-200")}>
+            Фактури с касов бон за периода ({inPeriod.length}): {inPeriod.map((r) => r.number).join(", ")} · основа {eur(sugB)}, ДДС {eur(sugV)}.
+            {differs ? <> Сумите отгоре са различни. <button type="button" onClick={fill} className="font-semibold underline">Попълни от фактурите</button></> : " Съвпадат със сумите отгоре."}
+          </div>
+        )}
         <label className="col-span-2 text-sm">Бележка (по желание)<input name="note" defaultValue={v?.note ?? ""} className={input + " mt-1"} /></label>
       </div>
 

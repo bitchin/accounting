@@ -72,6 +72,7 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
     doc: {
       kind, number, partyId, date, due: str(fd.get("due")) || date, description: str(fd.get("description")), category: "",
       lines, docType, refInvoiceId, rcType, protocolNo, currency, fxRate, partialCredit, taxDate, paymentMethod,
+      ...(kind === "out" ? { noReceipt: fd.get("no_receipt") === "on" } : {}),
     },
   };
 }

@@ -147,6 +147,8 @@ create table if not exists invoices (
   description text not null, category text not null, net int not null, vat int not null, vat_rate int not null,
   created_at timestamptz default now());
 alter table invoices add column if not exists payment_method text not null default 'bank';
+-- Издадена фактура, за която НЕ е издаден касов бон (платена по банка): не е в оборота на касовия апарат.
+alter table invoices add column if not exists no_receipt boolean not null default false;
 create table if not exists payments (
   id serial primary key, date date not null, direction text not null check (direction in ('in','out')),
   amount int not null, description text not null, invoice_id int references invoices(id), counter_account text);
@@ -366,6 +368,8 @@ export function invoiceLines(kind: "out" | "in", category: string, net: number, 
 export type InvoiceDoc = {
   kind: "out" | "in"; number: string; partyId: number; date: string; due: string; description?: string; category?: string;
   paymentMethod?: import("./invoice-payment").PaymentMethod;
+  /** Продажба без касов бон (платена по банка): не влиза в оборота на касовия апарат. */
+  noReceipt?: boolean;
   /** Стар начин: един ред с основа и ставка. */
   net?: number; vatRate?: number;
   /** Нов начин: няколко реда (цена в центове, без знак). */
@@ -420,6 +424,7 @@ export async function writeInvoice(t: Tx, id: number | null, v: InvoiceDoc): Pro
       [id, i + 1, l.description, l.unit, l.qty, l.price, l.vat_rate, l.vat_reason, l.category || s.category, l.net, l.vat, ccy === "EUR" ? null : curLines[i].price, l.item_id ?? null, l.discount ?? 0]);
   await t.query("update invoices set currency=$2, fx_rate=$3, cur_total=$4, partial_credit=$5, tax_date=$6 where id=$1", [id, ccy, rate, curTotal, v.kind === "in" && !!v.partialCredit, v.taxDate && v.taxDate !== v.date ? v.taxDate : null]);
   if (v.paymentMethod) await t.query("update invoices set payment_method=$2 where id=$1", [id, v.paymentMethod]);
+  if (v.noReceipt !== undefined) await t.query("update invoices set no_receipt=$2 where id=$1", [id, v.kind === "out" && v.noReceipt]);
   const what = docType === "credit" ? "кредитно известие" : docType === "debit" ? "дебитно известие" : "ф-ра";
   await post(t, v.date, "invoice", id, `${v.kind === "out" ? "Продажба" : "Покупка"}: ${what} ${v.number}${rc ? " (самоначисляване)" : ""}`, postingLines(v.kind, lines, !!rc));
   return id;
