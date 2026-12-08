@@ -127,3 +127,49 @@ export async function dropScans(ids: number[]): Promise<void> {
   await pg.query("update attachments set deleted=true where entity='invoice' and entity_id=0 and id = any($1::int[])", [list]);
   await pg.query("delete from scan_drafts where file_id = any($1::int[])", [list]);
 }
+
+export type KnownPage = { state: "saved" | "pending"; label: string; href: string };
+
+/** Кои от тези страници (по отпечатък) вече са качени: записани към документ или чакащи в списъка. */
+export async function knownPages(fps: string[]): Promise<Record<string, KnownPage>> {
+  await requireRole("accountant");
+  const list = [...new Set(fps.filter((x) => /^[0-9a-f]{32}$/.test(x)))].slice(0, 2000);
+  if (!list.length) return {};
+  const pg = await db();
+  await ensureAttachments(pg);
+  // по-старите файлове още нямат отпечатък: смята се веднъж от самия файл
+  const { fingerprints } = await import("./scan");
+  const { companyDir, filesDir } = await import("./attachments");
+  const dir = filesDir(await companyDir());
+  for (const a of (await pg.query<{ id: number; stored: string; mime: string }>("select id, stored, mime from attachments where fp is null and not deleted and (entity='invoice' or entity='fiscal') order by id desc limit 300")).rows) {
+    let fp: string[] = [];
+    try { fp = await fingerprints(fs.readFileSync(path.join(dir, path.basename(a.stored))), a.mime); } catch { /* файлът липсва */ }
+    await pg.query("update attachments set fp=$2 where id=$1", [a.id, fp]);
+  }
+  const { rows } = await pg.query<{ id: number; entity: string; entity_id: number; fp: string[]; draft: boolean; number: string | null; doc_type: string | null; party: string | null; device: string | null }>(
+    `select a.id, a.entity, a.entity_id, a.fp, d.file_id is not null draft, i.number, i.doc_type, p.name party, f.device
+     from attachments a
+     left join scan_drafts d on d.file_id=a.id
+     left join invoices i on a.entity='invoice' and a.entity_id>0 and i.id=a.entity_id
+     left join parties p on p.id=i.party_id
+     left join fiscal_reports f on a.entity='fiscal' and f.id=a.entity_id
+     where not a.deleted and a.fp && $1::text[] order by a.id`, [list]).catch(async () => pg.query<{ id: number; entity: string; entity_id: number; fp: string[]; draft: boolean; number: string | null; doc_type: string | null; party: string | null; device: string | null }>(
+    `select a.id, a.entity, a.entity_id, a.fp, d.file_id is not null draft, i.number, i.doc_type, p.name party, null::text device
+     from attachments a left join scan_drafts d on d.file_id=a.id
+     left join invoices i on a.entity='invoice' and a.entity_id>0 and i.id=a.entity_id left join parties p on p.id=i.party_id
+     where not a.deleted and a.fp && $1::text[] order by a.id`, [list]));
+  const out: Record<string, KnownPage> = {};
+  const what = { credit: "Кредитно известие", debit: "Дебитно известие" } as Record<string, string>;
+  for (const r of rows) {
+    const saved = r.entity_id > 0;
+    // цял многостраничен файл, който никога не е бил разчетен, не значи, че страниците му са прегледани
+    if (!saved && !(r.draft || r.fp.length === 1)) continue;
+    const k: KnownPage = saved
+      ? r.entity === "fiscal"
+        ? { state: "saved", label: `Отчет от касов апарат ${r.device ?? ""}`.trim(), href: `/vat/fiscal/${r.entity_id}` }
+        : { state: "saved", label: `${what[r.doc_type ?? ""] ?? "Фактура"} № ${r.number ?? r.entity_id}${r.party ? ` от ${r.party}` : ""}`, href: `/invoices/${r.entity_id}` }
+      : { state: "pending", label: "Вече е в списъка за преглед", href: "" };
+    for (const f of r.fp) if (list.includes(f) && (!out[f] || (out[f].state === "pending" && saved))) out[f] = k;
+  }
+  return out;
+}

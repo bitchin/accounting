@@ -58,7 +58,14 @@ const prompt = (company: { name: string; eik: string }) => `Ти разчита�
 Ако поле липсва или не се чете, остави празен текст или 0 и го спомени в notes. Не измисляй стойности.`;
 
 export class OcrError extends Error {
-  constructor(public code: "nokey" | "notinvoice" | "refused" | "failed", message: string) { super(message); }
+  constructor(public code: "nokey" | "notinvoice" | "refused" | "failed", message: string, cause?: unknown) { super(message, cause === undefined ? undefined : { cause }); }
+}
+
+/** Наистина ли е прекъсната връзка, или отговорът е дошъл, но не е бил какъвто трябва. */
+function lost(e: unknown, who: string): OcrError {
+  const m = e instanceof Error ? `${e.name}: ${e.message} ${(e as { cause?: { code?: string } }).cause?.code ?? ""}` : String(e);
+  const net = /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|network|Connection|abort|timeout/i.test(m);
+  return new OcrError("failed", net ? `Няма връзка с ${who}. Опитайте пак.` : `${who} върна отговор, който не успях да разчета. Опитайте пак.`, e);
 }
 
 export type Part = { page: number; pages: number };
@@ -106,7 +113,7 @@ async function readClaude(apiKey: string, model: string, bytes: Buffer, mime: st
     if (e instanceof Anthropic.AuthenticationError) throw new OcrError("nokey", "Ключът за Claude не е валиден.");
     if (e instanceof Anthropic.RateLimitError) throw new OcrError("failed", "Твърде много заявки. Опитайте пак след минута.");
     if (e instanceof Anthropic.APIError) throw new OcrError("failed", `Claude върна грешка (${e.status}). Опитайте пак.`);
-    throw new OcrError("failed", "Няма връзка с Claude. Проверете интернета.");
+    throw lost(e, "Claude");
   }
   if (res.stop_reason === "refusal") throw new OcrError("refused", "Документът не можа да бъде обработен.");
   const out = res.parsed_output;
@@ -128,7 +135,7 @@ async function readOpenAi(key: string, model: string, bytes: Buffer, mime: strin
     });
   } catch (e) {
     if (e instanceof OpenAiError) throw new OcrError(e.status === 401 ? "nokey" : "failed", e.status === 401 ? "Ключът за OpenAI не е валиден." : e.status === 429 ? "Твърде много заявки или няма кредит в OpenAI. Опитайте пак след минута." : e.message);
-    throw new OcrError("failed", "Няма връзка с OpenAI.");
+    throw lost(e, "OpenAI");
   }
   if (c.message.refusal) throw new OcrError("refused", "Документът не можа да бъде обработен.");
   const parsed = InvoiceSchema.safeParse((() => { try { return JSON.parse(c.message.content ?? ""); } catch { return null; } })());

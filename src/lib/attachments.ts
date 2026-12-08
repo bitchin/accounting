@@ -19,7 +19,8 @@ export async function ensureAttachments(pg: Q) {
   await pg.exec(`create table if not exists attachments (id serial primary key, entity text not null, entity_id int not null, file_name text not null, stored text not null,
     mime text not null, size int not null, uploaded_by text, created_at timestamptz default now(), deleted boolean not null default false);
     create index if not exists attachments_entity on attachments (entity, entity_id);
-    create table if not exists scan_drafts (file_id int primary key, data jsonb not null, updated_at timestamptz default now())`);
+    create table if not exists scan_drafts (file_id int primary key, data jsonb not null, updated_at timestamptz default now());
+    alter table attachments add column if not exists fp text[]`);
   ready.add(pg);
 }
 

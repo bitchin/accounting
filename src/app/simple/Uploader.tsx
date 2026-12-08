@@ -6,7 +6,8 @@ import type { ScanResult } from "@/lib/actions";
 import type { FiscalScan } from "@/lib/scan";
 import { quickSaveFiscal } from "@/lib/fiscal-actions";
 import { fiscalTotals } from "@/lib/fiscal";
-import { dropScans, partySuggestions, pendingScans, quickSaveInvoice, saveDraft, sendToAccountant, stashScan, type Draft } from "@/lib/simple-actions";
+import { dropScans, knownPages, partySuggestions, pendingScans, quickSaveInvoice, saveDraft, sendToAccountant, stashScan, type Draft, type KnownPage } from "@/lib/simple-actions";
+import { pdfPageFingerprints, sha } from "@/lib/pdf-fp";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
 import { fullPage, groupPages, halves, imageHalves, makePool, pagesLabel, pdfPageCount, pdfPages, renderPdfPage } from "@/lib/pdf-pages";
@@ -15,14 +16,15 @@ import DateInput from "@/components/DateInput";
 type Ok = Extract<ScanResult, { ok: true }>;
 type Res = ScanResult | FiscalScan;
 const isFiscal = (r: Res): r is FiscalScan => r.ok && "fiscal" in r;
-type Status = "queued" | "reading" | "ready" | "saving" | "saved" | "inbox" | "error" | "skipped";
+type Status = "queued" | "reading" | "ready" | "saving" | "saved" | "inbox" | "error" | "skipped" | "known";
 type Item = {
   key: string; name: string; status: Status;
   batch?: string; pages?: number[]; // при многостраничен PDF: кой файл и кои страници
   scan?: Ok; fiscal?: FiscalScan; kind?: "out" | "in"; msg?: string; code?: string; id?: number; number?: string; editing?: boolean;
   at?: string; // кога е качен (за документите, останали от предишно качване)
+  knownHref?: string; known?: "saved" | "pending" | "dup"; // вече качена страница или вече въведен документ
 };
-type Batch = { key: string; name: string; pages: number; done: number; merging: boolean };
+type Batch = { key: string; name: string; pages: number; done: number; merging: boolean; known?: number; pending?: number };
 type Src = { blob: Blob; name: string; page?: number; pages?: number; batch?: string; tiles?: Blob[]; views?: Blob[]; main?: Blob };
 
 const LIMIT = 4; // страници, които се четат едновременно
@@ -129,7 +131,7 @@ export default function Uploader() {
   }, [items]);
   const pool = useRef(makePool(LIMIT));
   const srcs = useRef(new Map<string, Src>()); // какво е изпратено за всеки ред (за „Опитай пак“ и „Към счетоводителя“)
-  const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, Res> }>());
+  const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, Res>; pages?: number; finished?: boolean }>());
   const hintRef = useRef(hint); hintRef.current = hint;
   // файлът на сървъра за всеки ред: докато не е записан, стои в „Незаписани документи“; ненужните се махат оттам
   const fileOf = useRef(new Map<string, number>());
@@ -151,6 +153,7 @@ export default function Uploader() {
       for (const o of list) restorePool.current(async () => { if (await loadSrc(`f-${o.id}`)) upd(`f-${o.id}`, {}); }); // прерисува реда с картинката
 
     }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // всяка промяна (разчитане, поправка, грешка) се пази, за да не се губи (поотделно за всеки ред, малко след последната промяна)
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -177,6 +180,11 @@ export default function Uploader() {
     if (old && old !== file) drop(old);
     if (file) fileOf.current.set(key, file); else fileOf.current.delete(key);
     if (isFiscal(r)) upd(key, { status: "ready", fiscal: r, scan: undefined, kind: undefined, msg: undefined, code: undefined });
+    else if (r.ok && r.existingId) {
+      // същият документ вече е въведен: не се записва втори път
+      forget(key);
+      upd(key, { status: "known", known: "dup", scan: r, kind: r.kind, knownHref: `/invoices/${r.existingId}`, msg: `Вече е въведен${r.prefill.number ? ` (№ ${r.prefill.number}${r.prefill.partyName ? ` от ${r.prefill.partyName}` : ""})` : ""}.`, code: undefined });
+    }
     else if (r.ok) {
       // посоката се взема от самия документ (кой е издател и кой получател); изборът горе е само подсказка
       const mismatch = h !== "auto" && h !== r.kind;
@@ -237,6 +245,8 @@ export default function Uploader() {
     return sendToAccountant(fd).catch(() => ({ ok: false, err: "Неуспешно качване." }));
   }
 
+  const knownMsg = (k: KnownPage) => (k.state === "saved" ? `Вече е записана: ${k.label}.` : "Тази страница вече е качена и чака преглед в списъка.");
+
   async function handle(files: FileList | File[]) {
     for (const f of Array.from(files).filter((x) => x.size)) {
       const isPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
@@ -247,35 +257,68 @@ export default function Uploader() {
         const blob = isPdf ? f : await shrink(f);
         const s: Src = { blob, name: blob instanceof File ? blob.name : f.name };
         srcs.current.set(key, s);
+        // същият файл вече е качван: не се чете пак (освен ако не поискате)
+        const fp = isPdf ? (await pdfPageFingerprints(bytes!.slice(0)))[0] ?? await sha(bytes!.slice(0)) : await sha(await blob.arrayBuffer());
+        const k = (await knownPages([fp]).catch(() => ({} as Record<string, KnownPage>)))[fp];
+        if (k) { setItems((xs) => [{ key, name: f.name, status: "known", known: k.state, knownHref: k.href || undefined, msg: knownMsg(k) }, ...xs]); continue; }
         setItems((xs) => [{ key, name: f.name, status: "queued" }, ...xs]);
         queueSingle(key, s, f);
         continue;
       }
-      // многостраничен PDF: всяка страница се чете отделно и едновременно с другите
+      // многостраничен PDF: всяка страница се чете отделно и едновременно с другите; вече качените страници се прескачат
       const batch = newKey();
-      pdfs.current.set(batch, { bytes, file: f, reads: new Map() });
-      const fresh: Item[] = Array.from({ length: n }, (_, i) => ({ key: `${batch}-${i + 1}`, name: f.name, status: "queued", batch, pages: [i + 1] }));
-      setBatches((bs) => [{ key: batch, name: f.name, pages: n, done: 0, merging: false }, ...bs]);
-      setItems((xs) => [...fresh, ...xs]);
-      for (let p = 1; p <= n; p++) {
-        const key = `${batch}-${p}`;
-        pool.current(async () => {
-          upd(key, { status: "reading" });
-          let r: Res;
-          try {
-            const [blob, t] = await Promise.all([pdfPages(bytes.slice(0), [p]), tilesOf(bytes, p)]);
-            const s: Src = { blob, name: `${base(f.name)}-str${p}.pdf`, page: p, pages: n, batch, tiles: t.tiles, views: t.view ? [t.view] : undefined, main: t.main };
-            srcs.current.set(key, s);
-            r = await readOne(s);
-          } catch { r = { ok: false, code: "failed", message: "Страницата не можа да бъде отделена от файла." }; }
-          apply(key, r, false);
-          const rec = pdfs.current.get(batch)!;
-          rec.reads.set(p, r);
-          updB(batch, (b) => ({ done: b.done + 1 }));
-          if (rec.reads.size === n) await finish(batch);
-        });
-      }
+      const rec = { bytes, file: f, reads: new Map<number, Res>(), pages: n, finished: false };
+      pdfs.current.set(batch, rec);
+      const fps = await pdfPageFingerprints(bytes.slice(0));
+      const known = fps.length === n ? await knownPages(fps).catch(() => ({} as Record<string, KnownPage>)) : {};
+      const fresh: Item[] = Array.from({ length: n }, (_, i) => {
+        const k = known[fps[i]];
+        return k ? { key: `${batch}-${i + 1}`, name: f.name, status: "known", batch, pages: [i + 1], known: k.state, knownHref: k.href || undefined, msg: knownMsg(k) }
+          : { key: `${batch}-${i + 1}`, name: f.name, status: "queued", batch, pages: [i + 1] };
+      });
+      const skip = fresh.filter((x) => x.status === "known").length;
+      for (const x of fresh) if (x.status === "known") rec.reads.set(x.pages![0], { ok: false, code: "known", message: x.msg ?? "" });
+      // чакащите вече са в списъка по-долу: не се показват втори път, само се броят
+      const pendingN = fresh.filter((x) => x.known === "pending").length;
+      setBatches((bs) => [{ key: batch, name: f.name, pages: n, done: skip, merging: false, known: skip - pendingN, pending: pendingN }, ...bs]);
+      setItems((xs) => [...fresh.filter((x) => x.known !== "pending"), ...xs]);
+      for (const x of fresh) if (x.status !== "known") readPage(batch, x.pages![0]);
+      if (skip === n) { rec.finished = true; }
     }
+  }
+
+  /** Една страница от многостраничен PDF. */
+  function readPage(batch: string, p: number) {
+    const rec = pdfs.current.get(batch)!;
+    const key = `${batch}-${p}`;
+    pool.current(async () => {
+      upd(key, { status: "reading" });
+      let r: Res;
+      try {
+        const pages = rec.pages ?? 0;
+        const [blob, t] = await Promise.all([pdfPages(rec.bytes.slice(0), [p]), tilesOf(rec.bytes, p)]);
+        const s: Src = { blob, name: `${base(rec.file.name)}-str${p}.pdf`, page: p, pages, batch, tiles: t.tiles, views: t.view ? [t.view] : undefined, main: t.main };
+        srcs.current.set(key, s);
+        r = await readOne(s);
+      } catch { r = { ok: false, code: "failed", message: "Страницата не можа да бъде отделена от файла." }; }
+      apply(key, r, false);
+      const prev = rec.reads.get(p);
+      const wasKnown = !!prev && !prev.ok && prev.code === "known"; // „Прочети все пак“: страницата вече е броена
+      rec.reads.set(p, r);
+      if (!rec.finished && !wasKnown) {
+        updB(batch, (b) => ({ done: b.done + 1 }));
+        if (rec.reads.size === rec.pages) { rec.finished = true; await finish(batch); }
+      }
+    });
+  }
+
+  /** Вече качена страница или файл: все пак да се прочете. */
+  function readAnyway(it: Item) {
+    if (it.batch && it.pages?.length === 1) { upd(it.key, { status: "queued", known: undefined, knownHref: undefined, msg: undefined }); readPage(it.batch, it.pages[0]); return; }
+    const s = srcs.current.get(it.key);
+    if (!s) return;
+    upd(it.key, { status: "queued", known: undefined, knownHref: undefined, msg: undefined });
+    queueSingle(it.key, s, s.blob instanceof File ? s.blob : new File([s.blob], s.name, { type: s.blob.type }));
   }
 
   /** След като са прочетени всички страници: фактура на няколко страници се събира в един документ и се чете цяла. */
@@ -460,6 +503,7 @@ export default function Uploader() {
             const mine = items.filter((i) => i.batch === b.key);
             const found = mine.filter((i) => i.scan || i.fiscal || i.status === "saved").length;
             const skipped = mine.filter((i) => i.status === "skipped").length;
+            const known = b.known ?? 0;
             const failed = mine.filter((i) => i.status === "error").length;
             const reading = b.done < b.pages;
             return (
@@ -473,6 +517,9 @@ export default function Uploader() {
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-sky-500 transition-all" style={{ width: `${Math.round((b.done / b.pages) * 100)}%` }} /></div>
                 <p className="mt-1.5 text-sm text-slate-700">
                   {reading ? `Прочетени ${b.done} от ${b.pages} страници (по ${LIMIT} едновременно)…` : b.merging ? "Събирам фактурите, които са на няколко страници…" : `${b.pages} страници: намерени ${found} ${found === 1 ? "документ" : "документа"}`}
+                  {known > 0 && ` · ${known} вече записани`}
+                  {(b.pending ?? 0) > 0 && ` · ${b.pending} вече чакат преглед по-долу`}
+                  {known + (b.pending ?? 0) > 0 && " (не се четат пак)"}
                   {!reading && skipped > 0 && ` · ${skipped} без фактура`}
                   {failed > 0 && <span className="text-rose-700"> · {failed} с грешка</span>}
                 </p>
@@ -495,8 +542,8 @@ export default function Uploader() {
               <div key={it.key} className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
                 <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
                   {(() => {
-                    const icon = it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />;
-                    const tone = it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500";
+                    const icon = it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.status === "known" ? <Check size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />;
+                    const tone = it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.status === "known" ? "bg-emerald-50 text-emerald-600" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500";
                     const thumb = urlOf(it.key)?.views[0];
                     if (!thumb) return <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + tone}>{icon}</span>;
                     return (
@@ -526,6 +573,7 @@ export default function Uploader() {
                     {it.status === "reading" && <p className="text-sm text-slate-500">{it.pages && it.pages.length > 1 ? "Фактурата е на няколко страници, чета ги заедно…" : "Разчитам…"}</p>}
                     {it.status === "skipped" && <p className="text-sm text-slate-500">{it.msg} Ако все пак е фактура, натиснете „Попълни ръчно“ или „Опитай пак“.</p>}
                     {it.status === "inbox" && <p className="text-sm text-slate-600">{it.msg}</p>}
+                    {it.status === "known" && <p className="text-sm text-emerald-700">{it.msg} {it.knownHref && <Link href={it.knownHref} className="font-medium underline">Отвори</Link>}{it.known === "dup" ? " Не се записва втори път." : " Не я чета пак."}</p>}
                     {it.status === "error" && <p className="text-sm text-rose-700">{it.msg} Документът остава тук: опитайте пак, попълнете го на ръка или го пратете на счетоводителя.</p>}
                     {it.status === "saved" && it.fiscal && <p className="text-sm text-emerald-700">Записан и осчетоводен: продажбите са в касата и в дневника за продажби. <Link href={`/vat/fiscal/${it.id}`} className="font-medium underline">Отвори отчета</Link></p>}
                     {it.status === "ready" && it.fiscal?.warnings.map((w, i) => <p key={i} className="mt-1 flex gap-1.5 text-xs text-amber-800"><AlertTriangle size={13} className="mt-0.5 shrink-0" />{w}</p>)}
@@ -554,6 +602,12 @@ export default function Uploader() {
                       <button type="button" onClick={() => manual(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Pencil size={14} />Попълни ръчно</button>
                       <button type="button" onClick={() => sendPage(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><Inbox size={14} />Към счетоводителя</button>
                       <button type="button" aria-label="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
+                    </div>
+                  )}
+                  {it.status === "known" && (
+                    <div className="flex w-full shrink-0 flex-wrap justify-end gap-1.5 sm:w-auto sm:flex-nowrap">
+                      {it.known !== "dup" && <button type="button" onClick={() => readAnyway(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"><RotateCcw size={14} />Прочети все пак</button>}
+                      <button type="button" aria-label="Скрий" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                     </div>
                   )}
                   {(it.status === "error" || it.status === "skipped") && (it.code === "denied" || !srcs.current.has(it.key)) && (

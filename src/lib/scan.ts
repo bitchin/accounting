@@ -8,6 +8,13 @@ import { FISCAL_GROUPS, fiscalProblems, zeroGroups } from "./fiscal";
 import type { FiscalInput } from "./fiscal-db";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
 
+/** Отпечатъци на файла: по един за всяка страница на PDF, за снимка един за целия файл. */
+export async function fingerprints(bytes: Uint8Array, mime: string): Promise<string[]> {
+  const { pdfPageFingerprints, sha } = await import("./pdf-fp");
+  if (mime === "application/pdf") { const l = await pdfPageFingerprints(bytes); if (l.length) return l; }
+  return [await sha(bytes)];
+}
+
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /** Разчетен отчет от касов апарат (вместо фактура). */
@@ -15,7 +22,9 @@ export type FiscalScan = { ok: true; fiscal: FiscalInput; warnings: string[]; sc
 export type ScanResult =
   | { ok: true; kind: "out" | "in"; prefill: Prefill; total: number; currency: string; warnings: string[]; scanFile?: number; continuation: boolean;
       /** Кредитно или дебитно известие и фактурата, към която е (ако е намерена). */
-      docType?: "invoice" | "credit" | "debit"; refNumber?: string; refInvoiceId?: number }
+      docType?: "invoice" | "credit" | "debit"; refNumber?: string; refInvoiceId?: number;
+      /** Вече въведен документ със същия номер от същата фирма. */
+      existingId?: number }
   | { ok: false; code: string; message: string; scanFile?: number };
 
 /** Разчита един файл (снимка или PDF) и подготвя данните за записа. Правата се проверяват от извикващия. */
@@ -30,12 +39,17 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   const bytes = Buffer.from(await f.arrayBuffer());
   // файлът се пази веднага (entity_id 0 = още незаписан): и при неуспешно разчитане не се губи, а стои в „Незаписани документи“
   let scanFile: number | undefined;
-  try { scanFile = await saveAttachment(await db(), "invoice", 0, { name: f.name || "dokument.pdf", type: f.type, bytes }, by); } catch (e) { logError("scan:attach", e); }
+  try {
+    const pgA = await db();
+    scanFile = await saveAttachment(pgA, "invoice", 0, { name: f.name || "dokument.pdf", type: f.type, bytes }, by);
+    // отпечатъците на страниците: по тях същата страница се познава при повторно качване
+    await pgA.query("update attachments set fp=$2 where id=$1", [scanFile, await fingerprints(bytes, f.type)]);
+  } catch (e) { logError("scan:attach", e); }
   // сканирана страница: моделът чете картината ѝ (в пълен размер), а към документа остава оригиналният файл
   try { r = await ocr.readInvoice(main?.bytes ?? bytes, main?.mime ?? f.type, await (await import("./queries")).getCompany(), part, extras); }
   catch (e) {
     const at = `${f.name}${part && part.pages > 1 ? `, стр. ${part.page} от ${part.pages}` : ""}`;
-    if (e instanceof ocr.OcrError) { if (e.code === "failed") logError(`ocr: ${at}`, e); return { ok: false, code: e.code, message: e.message, scanFile }; }
+    if (e instanceof ocr.OcrError) { if (e.code === "failed") logError(`ocr: ${at}`, e.cause ?? e, { message: e.message }); return { ok: false, code: e.code, message: e.message, scanFile }; }
     logError(`ocr: ${at}`, e);
     return { ok: false, code: "failed", message: "Нещо се обърка. Опитайте пак.", scanFile };
   }
@@ -66,10 +80,11 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   const { rows: found } = await pg.query<{ id: number; name: string; eik: string | null }>(
     "select id, name, eik from parties where ($1<>'' and eik=$1) or ($2<>'' and upper(vat_no)=$2) or ($3<>'' and lower(name)=lower($3)) order by ($1<>'' and eik=$1) desc, id limit 1", [eik, vatNo, r.counterparty_name.trim()]);
   const partyId = found[0] ? String(found[0].id) : "";
-  if (partyId && r.number) {
-    const { rows } = await pg.query("select 1 from invoices where party_id=$1 and number=$2", [Number(partyId), r.number]);
-    if (rows.length) warnings.unshift("Внимание: фактура с този номер от тази фирма вече е въведена.");
-  }
+  // същият документ вече е въведен (същата фирма и номер, без значение от водещите нули)
+  let existing: { id: number; number: string } | undefined;
+  if (partyId && r.number.trim())
+    existing = (await pg.query<{ id: number; number: string }>("select id, number from invoices where party_id=$1 and ltrim(number,'0')=ltrim($2,'0') and annulled_at is null order by id limit 1", [Number(partyId), r.number.trim()])).rows[0];
+  if (existing) warnings.unshift("Внимание: документ с този номер от тази фирма вече е въведен.");
   const docType = r.doc_type === "credit" || r.doc_type === "debit" ? r.doc_type : "invoice";
   let refInvoiceId: number | undefined;
   if (docType !== "invoice" && partyId && r.ref_number.trim())
@@ -77,7 +92,7 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   if (docType === "credit") warnings.unshift(`Това е кредитно известие${r.ref_number ? ` към фактура № ${r.ref_number}` : ""}: намалява сумата${refInvoiceId ? "" : ". Фактурата не е намерена сред въведените, известието се записва самостоятелно"}.`);
   const cats = kind === "in" ? ["materials", "fuel", "rent", "utilities", "services", "other"] : ["products", "services", "goods", "other"];
   return {
-    ok: true, kind, warnings, continuation: !!r.continuation, docType, refNumber: r.ref_number.trim(), refInvoiceId, total: Math.round(r.total * 100), currency, scanFile,
+    ok: true, kind, warnings, continuation: !!r.continuation, docType, refNumber: r.ref_number.trim(), refInvoiceId, existingId: existing?.id, total: Math.round(r.total * 100), currency, scanFile,
     prefill: {
       partyId, partyName: r.counterparty_name.trim() || found[0]?.name || "", eik: eik || found[0]?.eik || "", foreign: !!r.counterparty_country && r.counterparty_country.toUpperCase() !== "BG",
       number: r.number, description: r.description, category: cats.includes(r.category) ? r.category : kind === "in" ? "other" : "products",
