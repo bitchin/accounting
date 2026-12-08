@@ -33,6 +33,10 @@ export default async function Simple() {
     companyDeadlines(entry, today, 10, 45), pg.query<{ n: number }>("select count(*)::int n from inbox_docs where status='pending'").then((r) => r.rows[0].n),
   ]);
   const [prevPay, needs, cl] = await Promise.all([payrollMonth(py, pm), guideNeeds(), monthSteps(py, pm)]);
+  // отчети от касов апарат за миналия и за текущия месец
+  const fis = (await pg.query<{ ym: string; n: number }>(
+    "select to_char(date_to,'YYYY-MM') ym, count(*)::int n from fiscal_reports where to_char(date_to,'YYYY-MM') in ($1,$2) group by 1", [pym, ym]).catch(() => ({ rows: [] }))).rows;
+  const fisPrev = fis.find((f) => f.ym === pym)?.n ?? 0;
   const month = inv.filter((i) => i.date.startsWith(ym));
   const sales = month.filter((i) => i.kind === "out"), buys = month.filter((i) => i.kind === "in");
   const sum = (l: typeof inv) => l.reduce((s, i) => s + i.net, 0);
@@ -99,6 +103,10 @@ export default async function Simple() {
           <div className="col-span-2 md:col-span-1"><StatTile tone="sky" label="При счетоводителя" value={String(inbox)} hint={inbox ? "документа чакат преглед" : "няма чакащи документи"} href="/inbox" /></div>
         </div>
         <Uploader />
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-violet-50 p-3 text-sm ring-1 ring-violet-100">
+          <span className="min-w-0 flex-1"><b>Продажби през касов апарат.</b> {fisPrev ? `Отчетът за ${monthName(pm - 1)} е въведен.` : `Въведете месечния (периодичен) отчет за ${monthName(pm - 1)}, за да влезе оборотът в ДДС. Може и да го качите горе като снимка.`}</span>
+          <Link href="/vat/fiscal" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-violet-600 px-3 font-semibold text-white hover:bg-violet-700">{fisPrev ? "Отчети от касов апарат" : "Въведи оборота"}<ArrowRight size={15} /></Link>
+        </div>
         <p className="mt-3 text-sm text-slate-600"><b>Какво следва:</b> на фактурите от клиенти следим кой е платил; неплатените излизат в „Длъжници“. Покупките влизат в ДДС за месеца. Плащанията от банката се засичат с фактурите, ако <Link href="/bank/import" className="text-sky-700 underline">качите извлечението</Link>.</p>
       </Section>
 
