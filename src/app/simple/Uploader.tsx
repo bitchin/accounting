@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Receipt, ArrowDownLeft, ArrowUpRight, Check, FileStack, FileUp, Inbox, Loader2, Pencil, RotateCcw, SkipForward, Sparkles, X } from "lucide-react";
 import type { ScanResult } from "@/lib/actions";
 import type { FiscalScan } from "@/lib/scan";
@@ -10,6 +10,7 @@ import { quickSaveInvoice, sendToAccountant } from "@/lib/simple-actions";
 import { money } from "@/lib/format";
 import { fmtCur } from "@/lib/fx";
 import { groupPages, makePool, pagesLabel, pdfPageCount, pdfPages } from "@/lib/pdf-pages";
+import { pageImage } from "@/lib/pdf-thumb";
 import DateInput from "@/components/DateInput";
 
 type Ok = Extract<ScanResult, { ok: true }>;
@@ -20,11 +21,42 @@ type Item = {
   key: string; name: string; status: Status;
   batch?: string; pages?: number[]; // при многостраничен PDF: кой файл и кои страници
   scan?: Ok; fiscal?: FiscalScan; kind?: "out" | "in"; msg?: string; code?: string; id?: number; number?: string; editing?: boolean;
+  thumb?: string; preview?: boolean; // миниатюра на (първата) страница и дали е отворен големият изглед
 };
+/** Какво да се покаже като превю: страници от PDF или снимка. */
+type View = { pdf: ArrayBuffer; pages: number[]; img?: undefined } | { img: string; pdf?: undefined; pages?: undefined };
 type Batch = { key: string; name: string; pages: number; done: number; merging: boolean };
 type Src = { blob: Blob; name: string; page?: number; pages?: number; batch?: string };
 
 const LIMIT = 4; // страници, които се четат едновременно
+const MAX_PREVIEW = 10; // страници в големия изглед
+
+/** Големият изглед на документа: страниците една под друга, за да се сравнят с разчетеното. */
+function Preview({ pdf, pages, img }: View) {
+  const [urls, setUrls] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const pagesKey = pages?.join(",") ?? "";
+  useEffect(() => {
+    if (!pdf) return;
+    let live = true;
+    setUrls(null); setFailed(false);
+    Promise.all(pagesKey.split(",").map(Number).slice(0, MAX_PREVIEW).map((p) => pageImage(pdf, p, 1400)))
+      .then((u) => { if (live) setUrls(u); }).catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [pdf, pagesKey]);
+  const shown = img ? [img] : urls;
+  return (
+    <div className="mt-3 max-h-[80vh] space-y-2 overflow-auto rounded-lg bg-slate-100 p-2">
+      {failed ? <p className="p-3 text-sm text-slate-600">Страницата не може да се покаже.</p>
+        : !shown ? <p className="flex items-center gap-2 p-3 text-sm text-slate-500"><Loader2 size={15} className="animate-spin" />Зареждам документа…</p>
+        : shown.map((u, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={i} src={u} alt={pages ? `Страница ${pages[i]}` : "Документ"} className="mx-auto w-full max-w-3xl rounded bg-white shadow-sm" />
+        ))}
+      {pages && pages.length > MAX_PREVIEW && <p className="text-center text-xs text-slate-500">Показани са първите {MAX_PREVIEW} от {pages.length} страници.</p>}
+    </div>
+  );
+}
 
 async function shrink(f: File): Promise<File> {
   if (!f.type.startsWith("image/") || f.type === "image/gif") return f;
@@ -63,12 +95,22 @@ export default function Uploader() {
   const [drag, setDrag] = useState(false);
   const [hint, setHint] = useState<"auto" | "out" | "in">("auto");
   const pool = useRef(makePool(LIMIT));
+  const thumbPool = useRef(makePool(2));
+  const views = useRef(new Map<string, View>()); // превю на отделните файлове (при многостраничен PDF идва от pdfs)
   const srcs = useRef(new Map<string, Src>()); // какво е изпратено за всеки ред (за „Опитай пак“ и „Към счетоводителя“)
   const pdfs = useRef(new Map<string, { bytes: ArrayBuffer; file: File; reads: Map<number, Res> }>());
   const hintRef = useRef(hint); hintRef.current = hint;
   const upd = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const updB = (key: string, p: (b: Batch) => Partial<Batch>) => setBatches((bs) => bs.map((b) => (b.key === key ? { ...b, ...p(b) } : b)));
   const newKey = () => `${Date.now()}-${Math.random()}`;
+
+  /** Миниатюра на страница, по две едновременно, за да не пречи на разчитането. */
+  const thumb = (key: string, bytes: ArrayBuffer, page: number) =>
+    thumbPool.current(async () => { try { upd(key, { thumb: await pageImage(bytes, page, 160) }); } catch { /* без миниатюра */ } });
+  const viewOf = (it: Item): View | undefined => {
+    if (it.batch && it.pages) { const rec = pdfs.current.get(it.batch); return rec ? { pdf: rec.bytes, pages: it.pages } : undefined; }
+    return views.current.get(it.key);
+  };
 
   const apply = (key: string, r: Res, single: boolean) => {
     const h = hintRef.current;
@@ -107,7 +149,11 @@ export default function Uploader() {
         const blob = isPdf ? f : await shrink(f);
         const s: Src = { blob, name: blob instanceof File ? blob.name : f.name };
         srcs.current.set(key, s);
-        setItems((xs) => [{ key, name: f.name, status: "queued" }, ...xs]);
+        const img = isPdf ? undefined : URL.createObjectURL(f);
+        if (img) views.current.set(key, { img });
+        else if (bytes && n === 1) views.current.set(key, { pdf: bytes, pages: [1] });
+        setItems((xs) => [{ key, name: f.name, status: "queued", thumb: img }, ...xs]);
+        if (bytes && n === 1) thumb(key, bytes, 1);
         queueSingle(key, s, f);
         continue;
       }
@@ -117,6 +163,7 @@ export default function Uploader() {
       const fresh: Item[] = Array.from({ length: n }, (_, i) => ({ key: `${batch}-${i + 1}`, name: f.name, status: "queued", batch, pages: [i + 1] }));
       setBatches((bs) => [{ key: batch, name: f.name, pages: n, done: 0, merging: false }, ...bs]);
       setItems((xs) => [...fresh, ...xs]);
+      for (let p = 1; p <= n; p++) thumb(`${batch}-${p}`, bytes, p);
       for (let p = 1; p <= n; p++) {
         const key = `${batch}-${p}`;
         pool.current(async () => {
@@ -145,6 +192,8 @@ export default function Uploader() {
     // няма ключ за разпознаване: целият файл отива при счетоводителя веднъж, а не по страници
     if (all.every((r) => !r.ok && r.code === "nokey")) {
       const sent = await toAccountant(rec.file, "");
+      views.current.set(batch, { pdf: rec.bytes, pages: Array.from({ length: rec.reads.size }, (_, i) => i + 1) });
+      thumb(batch, rec.bytes, 1);
       setItems((xs) => [{ key: batch, name: rec.file.name, status: sent.ok ? "inbox" : "error", msg: sent.ok ? "Автоматичното разчитане не е включено, затова документът е изпратен на счетоводителя." : sent.err }, ...xs.filter((x) => x.batch !== batch)]);
       setBatches((bs) => bs.filter((b) => b.key !== batch));
       return;
@@ -278,13 +327,25 @@ export default function Uploader() {
           {items.map((it) => {
             const p = it.scan?.prefill;
             const net = p ? (p.lines?.length ? p.lines.reduce((s, l) => s + eur(l.price) * (parseFloat(l.qty) || 1), 0) : eur(p.price)) : 0;
+            const view = viewOf(it);
+            const tone = (it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500");
+            const icon = it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />;
             const where = it.pages ? <span className="mr-1.5 inline-block rounded-md bg-slate-100 px-1.5 py-0.5 align-middle text-[11px] font-semibold text-slate-600">{pagesLabel(it.pages)}</span> : null;
             return (
               <div key={it.key} className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
                 <div className="flex items-start gap-3">
-                  <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + (it.status === "error" ? "bg-rose-50 text-rose-600" : it.status === "skipped" ? "bg-slate-100 text-slate-400" : it.fiscal ? "bg-violet-50 text-violet-700" : it.kind === "out" ? "bg-emerald-50 text-emerald-700" : it.kind === "in" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-500")}>
-                    {it.status === "reading" || it.status === "saving" ? <Loader2 size={17} className="animate-spin" /> : it.status === "queued" ? <Loader2 size={17} className="opacity-40" /> : it.status === "inbox" ? <Inbox size={17} /> : it.status === "error" ? <AlertTriangle size={17} /> : it.status === "skipped" ? <SkipForward size={17} /> : it.fiscal ? <Receipt size={17} /> : it.kind === "out" ? <ArrowUpRight size={17} /> : <ArrowDownLeft size={17} />}
-                  </span>
+                  {it.thumb ? (
+                    <button type="button" onClick={() => upd(it.key, { preview: !it.preview })} title={it.preview ? "Скрий документа" : "Виж документа"} aria-label={it.preview ? "Скрий документа" : "Виж документа"}
+                      className={"relative h-16 w-12 shrink-0 overflow-hidden rounded-md bg-white ring-1 hover:ring-2 hover:ring-sky-400 " + (it.preview ? "ring-2 ring-sky-500" : "ring-slate-200")}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={it.thumb} alt="" className="h-full w-full object-cover object-top" />
+                      <span className={"absolute bottom-0 right-0 grid h-5 w-5 place-items-center rounded-tl-md [&>svg]:h-3 [&>svg]:w-3 " + tone}>{icon}</span>
+                    </button>
+                  ) : (
+                    <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-lg " + tone}>
+                      {icon}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     {it.fiscal ? (() => {
                       const f = it.fiscal.fiscal, t = fiscalTotals(f.amounts), d = (x: string) => (x ? x.split("-").reverse().join(".") : "?");
@@ -338,7 +399,7 @@ export default function Uploader() {
                         <option value="out">Продажба</option><option value="in">Покупка</option>
                       </select>}
                       <button type="button" onClick={() => save(it)} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"><Check size={14} />Запиши</button>
-                      <button type="button" aria-label="Промени" title="Промени" onClick={() => upd(it.key, { editing: !it.editing })} className={"grid h-9 w-9 place-items-center rounded-lg ring-1 ring-slate-200 hover:text-slate-700 " + (it.editing ? "bg-sky-50 text-sky-700" : "text-slate-400")}><Pencil size={14} /></button>
+                      <button type="button" aria-label="Промени" title="Промени" onClick={() => upd(it.key, { editing: !it.editing, preview: it.editing ? it.preview : true })} className={"grid h-9 w-9 place-items-center rounded-lg ring-1 ring-slate-200 hover:text-slate-700 " + (it.editing ? "bg-sky-50 text-sky-700" : "text-slate-400")}><Pencil size={14} /></button>
                       <button type="button" aria-label="Махни" title="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                     </div>
                   )}
@@ -353,6 +414,7 @@ export default function Uploader() {
                     <button type="button" aria-label="Махни" onClick={() => remove(it.key)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 ring-1 ring-slate-200 hover:text-slate-700"><X size={14} /></button>
                   )}
                 </div>
+                {it.preview && view && <Preview {...view} />}
               </div>
             );
           })}
