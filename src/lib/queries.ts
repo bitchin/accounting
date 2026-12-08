@@ -152,7 +152,7 @@ export async function getInvoice(id: number) {
   const notes = (await pg.query<{ id: number; number: string; date: string; doc_type: string; net: number; vat: number; annulled: boolean }>(
     "select id, number, date::text, doc_type, net, vat, annulled_at is not null annulled from invoices where ref_invoice_id=$1 order by date, id", [id])).rows;
   const ref = r.ref_invoice_id ? (await pg.query<{ id: number; number: string; date: string }>("select id, number, date::text from invoices where id=$1", [r.ref_invoice_id])).rows[0] ?? null : null;
-  const payments = (await pg.query<{ id: number; date: string; amount: number; description: string }>("select id, date::text, amount, description from payments where invoice_id=$1 order by date", [id])).rows;
+  const payments = (await pg.query<{ id: number; date: string; amount: number; description: string; fiscal_id: number | null }>("select id, date::text, amount, description, fiscal_id from payments where invoice_id=$1 order by date", [id])).rows;
   const [y, m] = r.date.split("-").map(Number);
   const locked = (await pg.query("select 1 from vat_periods where year=$1 and month=$2", [y, m])).rows.length > 0;
   return { ...r, status, payments, locked, lines, notes, ref, entries: await docEntries("invoice", id) };

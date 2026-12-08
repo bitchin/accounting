@@ -14,12 +14,16 @@ export const FISCAL_SELECT = "select id, device, fm, date_from::text, date_to::t
 /** Записва (нов или променен) отчет и го осчетоводява: Дт 501 (в брой) и 503 (с карта) / Кт приходи и 4532. Връща id. */
 export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v: FiscalInput, by: string): Promise<number> {
   const isNew = !id;
-  // фактури с касов бон: сумите им се вземат от самите фактури
-  const ids = [...new Set((v.amounts.invoiceIds ?? []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
+  // фактури с касов бон: сумите им се вземат от самите фактури. Без изричен списък: всички издадени фактури
+  // за периода, които не са отбелязани „Без касов бон“ (отметката на фактурата е единственият източник).
+  const explicit = !!v.amounts.invoiceIds;
+  const ids = explicit
+    ? [...new Set(v.amounts.invoiceIds!.map(Number).filter((x) => Number.isInteger(x) && x > 0))]
+    : (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).filter((i) => !i.no_receipt).map((i) => i.id);
   const invs = ids.length ? (await t.query<{ id: number; number: string; date: string; net: number; vat: number; paid: number }>(
     `select i.id, i.number, i.date::text, i.net, i.vat, coalesce((select sum(amount) from payments p where p.invoice_id=i.id and p.direction='in' and (p.fiscal_id is null or p.fiscal_id<>$2)),0)::int paid
      from invoices i where i.id = any($1::int[]) and i.kind='out' and i.annulled_at is null order by i.date, i.number`, [ids, id ?? 0])).rows : [];
-  v = { ...v, amounts: { ...v.amounts, invoiceIds: invs.map((i) => i.id), ...(ids.length ? { invoicedBase: invs.reduce((s, i) => s + i.net, 0), invoicedVat: invs.reduce((s, i) => s + i.vat, 0) } : {}) } };
+  v = { ...v, amounts: { ...v.amounts, invoiceIds: invs.map((i) => i.id), invoicedBase: invs.reduce((s, i) => s + i.net, 0), invoicedVat: invs.reduce((s, i) => s + i.vat, 0) } };
   const problems2 = fiscalProblems(v.amounts, { from: v.dateFrom, to: v.dateTo });
   if (problems2.length) throw new Error(problems2[0]);
   const account = REVENUE_ACCOUNTS.some(([a]) => a === v.account) ? v.account : "704";
@@ -44,7 +48,7 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   await post(t, v.dateTo, "fiscal", id, `Продажби през касов апарат ${v.device} за ${bg(v.dateFrom)}–${bg(v.dateTo)}`.replace(/\s+/g, " "),
     [["501", x.cash, 0], ["503", x.card, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
   // отметнатите в отчета имат касов бон, неотметнатите от периода са „без касов бон“ (на фактурата пише така)
-  if (v.amounts.invoiceIds) {
+  if (explicit) {
     const all = (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).map((i) => i.id);
     const chosen = new Set(invs.map((i) => i.id));
     for (const iid of all) await t.query("update invoices set no_receipt=$2 where id=$1", [iid, !chosen.has(iid)]);
@@ -91,4 +95,40 @@ export async function receiptInvoices(t: Pick<PGlite, "query">, from: string, to
 export async function invoicedWithReceipt(t: Pick<PGlite, "query">, from: string, to: string) {
   const list = await receiptInvoices(t, from, to);
   return { base: list.reduce((a, r) => a + r.base, 0), vat: list.reduce((a, r) => a + r.vat, 0), numbers: list.map((r) => r.number) };
+}
+
+/**
+ * Преизчислява отчетите от касовия апарат, чийто период съдържа датата (след промяна на издадена фактура:
+ * нова, редактирана, „Без касов бон“, анулирана, сменена посока). Приключените по ДДС месеци не се пипат.
+ */
+export async function refreshFiscalFor(t: Pick<PGlite, "query">, ...dates: string[]) {
+  const ds = dates.filter(Boolean);
+  if (!ds.length) return;
+  const rows = (await t.query<FiscalRow>(`${FISCAL_SELECT} where exists (select 1 from unnest($1::date[]) d where d between date_from and date_to) order by id`, [ds])).rows;
+  for (const r of rows) {
+    if (await vatLocked(t, r.date_to)) continue;
+    const { invoiceIds: _ids, invoicedBase: _b, invoicedVat: _v, ...amounts } = r.amounts;
+    void _ids; void _b; void _v;
+    await writeFiscal(t, r.id, { device: r.device, fm: r.fm, dateFrom: r.date_from, dateTo: r.date_to, firstBlock: r.first_block, lastBlock: r.last_block,
+      amounts: { ...amounts, invoicedBase: 0, invoicedVat: 0 }, account: r.account, note: r.note ?? "" }, "auto");
+  }
+}
+
+/** Плащанията „в брой с касов бон“ по фактурата се махат (напр. преди анулиране); отчетът се преизчислява после. */
+export async function dropInvoiceFiscalPayments(t: Pick<PGlite, "query">, invoiceId: number) {
+  for (const p of (await t.query<{ id: number }>("select id from payments where invoice_id=$1 and fiscal_id is not null", [invoiceId])).rows) {
+    await unpost(t as Parameters<typeof unpost>[0], "payment", p.id);
+    await t.query("delete from payments where id=$1", [p.id]);
+  }
+}
+
+/** Еднократно при стартиране: старите отчети (записани без списък) се преизчисляват по отметките на фактурите. */
+export async function refreshAllFiscalOnce(pg: Pick<PGlite, "query">) {
+  await pg.query("create table if not exists app_flags (key text primary key)");
+  if ((await pg.query("select 1 from app_flags where key='fiscal_auto_v1'")).rows.length) return;
+  const dates = (await pg.query<{ d: string }>("select date_to::text d from fiscal_reports")).rows.map((r) => r.d);
+  await (pg as PGlite).transaction(async (t) => {
+    await refreshFiscalFor(t, ...dates);
+    await t.query("insert into app_flags values ('fiscal_auto_v1') on conflict do nothing");
+  });
 }

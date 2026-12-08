@@ -9,6 +9,7 @@ import { ensureTimesheet } from "./timesheet";
 import { ensureNapCodes } from "./nap-codes";
 import { assertNotReversed, assertOpen, audit, db, postPayment, repostInvoice, unpost, vatLocked, writeInvoice } from "./db";
 import { readInvoiceForm } from "./invoice-form";
+import { dropInvoiceFiscalPayments, refreshFiscalFor } from "./fiscal-db";
 import { setInvoiceCostCenter } from "./costcenters";
 import { StockError, syncInvoiceStock } from "./stock-core";
 import { calcLines, summarize, type DocType } from "./invoice-lines";
@@ -93,11 +94,13 @@ export async function annulInvoice(fd: FormData) {
     if (r.annulled) return;
     if (r.kind !== "out") { err = "Анулират се само издадени документи. Получен документ, въведен по грешка, може да изтриете."; return; }
     if (await vatLocked(t, r.date)) { err = "Месецът е приключен по ДДС и документът вероятно е деклариран. Вместо анулиране издайте кредитно известие към него. Ако декларацията още не е подадена, първо отворете месеца в раздел ДДС."; return; }
+    await dropInvoiceFiscalPayments(t, id);
     err = await invoiceBlockers(t, id);
     if (err) return;
     await syncInvoiceStock(t, id, r.date, null);
     await unpost(t, "invoice", id);
     await t.query("update invoices set annulled_at=now(), annul_reason=$2 where id=$1", [id, reason]);
+    await refreshFiscalFor(t, r.date);
     await audit(t, "annul", "invoice", id, { number: r.number, date: r.date, reason });
   }); } catch (e) { if (e instanceof StockError) err = e.message; else throw e; }
   if (err) back(url, err);
@@ -117,6 +120,7 @@ export async function restoreInvoice(fd: FormData) {
     if (await vatLocked(t, r.date)) { err = LOCKED; return; }
     await t.query("update invoices set annulled_at=null, annul_reason=null where id=$1", [id]);
     await repostInvoice(t, id);
+    await refreshFiscalFor(t, r.date);
     await audit(t, "restore", "invoice", id, { number: r.number, date: r.date });
   });
   if (err) back(url, err);
@@ -373,6 +377,7 @@ export async function flipInvoiceKind(fd: FormData) {
     if (!r) { err = "Документът не съществува."; return; }
     if (r.annulled) { err = "Документът е анулиран. Първо го възстановете."; return; }
     if (await vatLocked(t, r.date)) { err = LOCKED; return; }
+    await dropInvoiceFiscalPayments(t, id);
     err = await invoiceBlockers(t, id);
     if (err) return;
     const to = r.kind === "out" ? "in" : "out";
@@ -387,6 +392,7 @@ export async function flipInvoiceKind(fd: FormData) {
       rc_type=case when $2='in' then rc_type else null end, rc_vat=case when $2='in' then rc_vat else 0 end where id=$1`, [id, to, JSON.stringify(map)]);
     await unpost(t, "invoice", id);
     await repostInvoice(t, id);
+    await refreshFiscalFor(t, r.date);
     await audit(t, "update", "invoice", id, { number: r.number, kind: { from: r.kind, to } });
   }); } catch (e) { if (e instanceof StockError) err = e.message; else throw e; }
   if (err) back(url, err);

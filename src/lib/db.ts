@@ -127,6 +127,8 @@ async function init(id: string) {
       await pg.query("update settings set manager_egn=$1, city=$2, postcode=$3, kid=$4, ekatte=$5 where id=1", [DEMO_MANAGER_EGN, "Кюстендил", "2500", "1083", "41112"]);
     }
   }
+  const { refreshAllFiscalOnce } = await import("./fiscal-db");
+  await refreshAllFiscalOnce(pg);
   return pg;
 }
 
@@ -410,6 +412,7 @@ export async function writeInvoice(t: Tx, id: number | null, v: InvoiceDoc): Pro
   const rc = v.kind === "in" && v.rcType ? v.rcType : null;
   const vat = rc ? 0 : s.vat, rcVat = rc ? s.vat : 0;
   const description = v.description || s.description;
+  const before = id ? (await t.query<{ date: string; kind: string }>("select date::text, kind from invoices where id=$1", [id])).rows[0] : undefined;
   const vals = [v.kind, v.number, v.partyId, v.date, v.due, description, v.category || s.category, s.net, vat, s.vatRate, docType, v.refInvoiceId ?? null, rc, rcVat, v.protocolNo ?? null, s.vatReason];
   if (id) {
     await t.query(`update invoices set kind=$2, number=$3, party_id=$4, date=$5, due=$6, description=$7, category=$8, net=$9, vat=$10, vat_rate=$11,
@@ -428,6 +431,11 @@ export async function writeInvoice(t: Tx, id: number | null, v: InvoiceDoc): Pro
   if (v.noReceipt !== undefined) await t.query("update invoices set no_receipt=$2 where id=$1", [id, v.kind === "out" && v.noReceipt]);
   const what = docType === "credit" ? "кредитно известие" : docType === "debit" ? "дебитно известие" : "ф-ра";
   await post(t, v.date, "invoice", id, `${v.kind === "out" ? "Продажба" : "Покупка"}: ${what} ${v.number}${rc ? " (самоначисляване)" : ""}`, postingLines(v.kind, lines, !!rc));
+  // издадена фактура: отчетът от касовия апарат за периода се преизчислява (фактури с касов бон)
+  if (v.kind === "out" || before?.kind === "out") {
+    const { refreshFiscalFor } = await import("./fiscal-db");
+    await refreshFiscalFor(t, v.date, before?.date ?? "");
+  }
   return id;
 }
 
