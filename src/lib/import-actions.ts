@@ -5,6 +5,7 @@ import { requireRole } from "./access";
 import { assertOpen, audit, createInvoice, db, duplicateNumber, post } from "./db";
 import { EXPENSE_CATS, INCOME_CATS } from "./accounts";
 import { BGN_RATE, validate, type ImportCurrency, type ImportKind, type InvoiceIn, type ItemIn, type Opening, type Party } from "./import-core";
+import { findOrCreateParty, findParty } from "./parties";
 
 export type ImportResult = { ok: boolean; saved: number; skipped: number; messages: string[] };
 const CLASS_TYPE: Record<string, string> = { "1": "E", "2": "A", "3": "A", "4": "L", "5": "A", "6": "X", "7": "I" };
@@ -78,7 +79,7 @@ async function importParties(pg: Awaited<ReturnType<typeof db>>, list: Party[], 
   const msgs: string[] = [];
   await pg.transaction(async (t) => {
     for (const p of list) {
-      const ex = (await t.query<{ id: number }>(p.eik ? "select id from parties where eik=$1" : "select id from parties where lower(name)=lower($1) and coalesce(eik,'')=''", [p.eik || p.name])).rows[0];
+      const ex = await findParty(t, { name: p.name, eik: p.eik, vat: p.vat_no });
       if (ex) {
         if (update) { await t.query("update parties set name=$2, vat_no=coalesce(nullif($3,''),vat_no), country=$4, address=coalesce(nullif($5,''),address) where id=$1", [ex.id, p.name, p.vat_no, p.country, p.address]); saved++; }
         else { skipped++; if (msgs.length < 10) msgs.push(`„${p.name}“ вече съществува${p.eik ? ` (ЕИК ${p.eik})` : ""}, пропуснат.`); }
@@ -100,9 +101,7 @@ async function importInvoices(pg: Awaited<ReturnType<typeof db>>, list: InvoiceI
   for (const [i, v] of list.entries()) {
     try {
       await pg.transaction(async (t) => {
-        let pid = v.eik ? (await t.query<{ id: number }>("select id from parties where eik=$1", [v.eik])).rows[0]?.id : undefined;
-        if (!pid && v.party) pid = (await t.query<{ id: number }>("select id from parties where lower(name)=lower($1)", [v.party])).rows[0]?.id;
-        if (!pid) pid = (await t.query<{ id: number }>("insert into parties (name, eik, country) values ($1,$2,'BG') returning id", [v.party || `ЕИК ${v.eik}`, v.eik || null])).rows[0].id;
+        const pid = await findOrCreateParty(t, { name: v.party || `ЕИК ${v.eik}`, eik: v.eik || null });
         if (await duplicateNumber(t, v.kind, v.number, pid)) throw new Error(`№ ${v.number} вече е въведена`);
         const credit = v.net < 0;
         await createInvoice(t, { kind: v.kind, number: v.number, partyId: pid, date: v.date, due: v.due || v.date, description: v.description || (v.kind === "out" ? "Продажба (импорт)" : "Покупка (импорт)"),

@@ -20,18 +20,21 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   const ids = explicit
     ? [...new Set(v.amounts.invoiceIds!.map(Number).filter((x) => Number.isInteger(x) && x > 0))]
     : (await fiscalInvoiceChoices(t, v.dateFrom, v.dateTo)).filter((i) => !i.no_receipt).map((i) => i.id);
-  const invs = ids.length ? (await t.query<{ id: number; number: string; date: string; net: number; vat: number; paid: number }>(
-    `select i.id, i.number, i.date::text, i.net, i.vat, coalesce((select sum(amount) from payments p where p.invoice_id=i.id and p.direction='in' and (p.fiscal_id is null or p.fiscal_id<>$2)),0)::int paid
+  const invs = ids.length ? (await t.query<{ id: number; number: string; date: string; net: number; vat: number; paid: number; method: string }>(
+    `select i.id, i.number, i.date::text, i.net, i.vat, i.payment_method method, coalesce((select sum(amount) from payments p where p.invoice_id=i.id and p.direction='in' and (p.fiscal_id is null or p.fiscal_id<>$2)),0)::int paid
      from invoices i where i.id = any($1::int[]) and i.kind='out' and i.annulled_at is null order by i.date, i.number`, [ids, id ?? 0])).rows : [];
   v = { ...v, amounts: { ...v.amounts, invoiceIds: invs.map((i) => i.id), invoicedBase: invs.reduce((s, i) => s + i.net, 0), invoicedVat: invs.reduce((s, i) => s + i.vat, 0) } };
+  // фактурите с касов бон, платени с карта, са и в картовата сума на отчета: тя се води само веднъж (при плащането на фактурата)
+  const invCard = invs.filter((i) => i.method === "card").reduce((s, i) => s + i.net + i.vat, 0);
   if (!v.amounts.platformManual) {
     // платено през платформите: колкото са превели в банката плюс фактурите им, удържани от преводите (само в един отчет за периода)
     const first = (await t.query<{ id: number }>("select id from fiscal_reports where date_from<=$2 and date_to>=$1 order by id limit 1", [v.dateFrom, v.dateTo])).rows[0];
     const auto = first && id !== first.id ? 0 : await platformTotal(t, v.dateFrom, v.dateTo);
-    const room = Math.max(0, fiscalTotals({ ...v.amounts, platform: 0 }).total - v.amounts.card);
+    const room = Math.max(0, fiscalTotals({ ...v.amounts, platform: 0 }).total - Math.max(0, v.amounts.card - invCard));
     v = { ...v, amounts: { ...v.amounts, platform: Math.min(auto, room) } };
   }
-  const problems2 = fiscalProblems(v.amounts, { from: v.dateFrom, to: v.dateTo });
+  const posting = { ...v.amounts, card: Math.max(0, v.amounts.card - invCard) };
+  const problems2 = fiscalProblems(posting, { from: v.dateFrom, to: v.dateTo });
   if (problems2.length) throw new Error(problems2[0]);
   const account = REVENUE_ACCOUNTS.some(([a]) => a === v.account) ? v.account : "704";
   if (await vatLocked(t, v.dateTo)) throw new Error("ДДС месецът на отчета е приключен. Отворете го отново от раздел ДДС, ако наистина трябва.");
@@ -50,7 +53,7 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
   } else {
     id = (await t.query<{ id: number }>("insert into fiscal_reports (device, fm, date_from, date_to, first_block, last_block, amounts, account, note) values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id", vals)).rows[0].id;
   }
-  const x = fiscalTotals(v.amounts);
+  const x = fiscalTotals({ ...v.amounts, card: Math.max(0, v.amounts.card - invCard) });
   const bg = (d: string) => d.split("-").reverse().join(".");
   await post(t, v.dateTo, "fiscal", id, `Продажби през касов апарат ${v.device} за ${bg(v.dateFrom)}–${bg(v.dateTo)}`.replace(/\s+/g, " "),
     [["501", x.cash, 0], ["4981", x.card, 0], ["4982", x.platform, 0], [account, 0, x.base], ["4532", 0, x.vat]]);
@@ -60,12 +63,13 @@ export async function writeFiscal(t: Pick<PGlite, "query">, id: number | null, v
     const chosen = new Set(invs.map((i) => i.id));
     for (const iid of all) await t.query("update invoices set no_receipt=$2 where id=$1", [iid, !chosen.has(iid)]);
   }
-  // платени в брой с касов бон: плащане в касата (Дт 501 / Кт 411), фактурата вече не чака плащане
+  // платени на касата с касов бон: в брой (Дт 501 / Кт 411) или с карта (Дт 4981 / Кт 411, до превода от терминала).
+  // Платените по банка или онлайн не се записват тук: засичат се с банковото извлечение.
   for (const i of invs) {
     const rest = i.net + i.vat - i.paid;
-    await t.query("update invoices set payment_method='cash' where id=$1 and payment_method='bank'", [i.id]);
-    if (rest <= 0) continue;
-    const pid = await createPayment(t, { date: i.date, direction: "in", amount: rest, description: `Фактура ${i.number}: платена в брой, касов бон (${v.device || "касов апарат"})`, invoiceId: i.id, moneyAccount: "501" });
+    if (rest <= 0 || (i.method !== "cash" && i.method !== "card")) continue;
+    const card = i.method === "card";
+    const pid = await createPayment(t, { date: i.date, direction: "in", amount: rest, description: `Фактура ${i.number}: платена ${card ? "с карта" : "в брой"}, касов бон (${v.device || "касов апарат"})`, invoiceId: i.id, moneyAccount: card ? "4981" : "501" });
     await t.query("update payments set fiscal_id=$2 where id=$1", [pid, id]);
   }
   await audit(t, isNew ? "create" : "update", "fiscal", id, { device: v.device, from: v.dateFrom, to: v.dateTo, total: x.total, vat: x.vat, by });
@@ -138,10 +142,13 @@ export async function dropInvoiceFiscalPayments(t: Pick<PGlite, "query">, invoic
 /** Еднократно при стартиране: старите отчети (записани без списък) се преизчисляват по отметките на фактурите. */
 export async function refreshAllFiscalOnce(pg: Pick<PGlite, "query">) {
   await pg.query("create table if not exists app_flags (key text primary key)");
-  if ((await pg.query("select 1 from app_flags where key='fiscal_auto_v2'")).rows.length) return;
+  if ((await pg.query("select 1 from app_flags where key='fiscal_auto_v3'")).rows.length) return;
   const dates = (await pg.query<{ d: string }>("select date_to::text d from fiscal_reports")).rows.map((r) => r.d);
   await (pg as PGlite).transaction(async (t) => {
+    // v3: по-рано отчетът сам сменяше начина на плащане на фактурите с касов бон на „в брой“; те са платени с карта
+    if (!(await t.query("select 1 from app_flags where key='fiscal_auto_v2'")).rows.length) await t.query("insert into app_flags values ('fiscal_auto_v2') on conflict do nothing");
+    else await t.query("update invoices set payment_method='card' where payment_method='cash' and id in (select invoice_id from payments where fiscal_id is not null)");
     await refreshFiscalFor(t, ...dates);
-    await t.query("insert into app_flags values ('fiscal_auto_v2') on conflict do nothing");
+    await t.query("insert into app_flags values ('fiscal_auto_v3') on conflict do nothing");
   });
 }

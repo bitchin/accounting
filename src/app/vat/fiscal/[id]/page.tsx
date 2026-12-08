@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { paymentMethodLabel } from "@/lib/invoice-payment";
 import { ArrowLeft } from "lucide-react";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import Notice from "@/components/Notice";
@@ -52,8 +53,8 @@ export default async function FiscalReport({ params, searchParams }: { params: P
             <p className="mt-3 text-sm text-slate-600">В каса: <b>{money(t.cash)}</b>{t.card ? <> · с карта: <b>{money(t.card)}</b></> : null}{t.platform ? <> · през платформите: <b>{money(t.platform)}</b></> : null}{a.invoicedBase ? <> · извадени продажби по фактури: {money(a.invoicedBase + a.invoicedVat)}</> : null}. В дневника за продажби за {String(m).padStart(2, "0")}.{y} като документ вид 81.</p>
             {chosen.length > 0 && (
               <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
-                <p className="font-medium">Фактури с касов бон (извадени от оборота, отбелязани като платени в брой)</p>
-                <ul className="mt-1 space-y-0.5 tabular-nums">{chosen.map((c) => <li key={c.id}><Link href={`/invoices/${c.id}`} className="text-sky-700 hover:underline">№ {c.number}</Link> · {shortDate(c.date)} · {c.party} · {money(c.net + c.vat)}</li>)}</ul>
+                <p className="font-medium">Фактури с касов бон (извадени от оборота; платените в брой или с карта се отбелязват като платени, платените по банка или онлайн се засичат с извлечението)</p>
+                <ul className="mt-1 space-y-0.5 tabular-nums">{chosen.map((c) => <li key={c.id}><Link href={`/invoices/${c.id}`} className="text-sky-700 hover:underline">№ {c.number}</Link> · {shortDate(c.date)} · {c.party} · {money(c.net + c.vat)} · {paymentMethodLabel(c.payment_method).toLowerCase()}</li>)}</ul>
               </div>
             )}
           </Card>

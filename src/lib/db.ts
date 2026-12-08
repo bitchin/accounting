@@ -129,6 +129,8 @@ async function init(id: string) {
   }
   const { refreshAllFiscalOnce } = await import("./fiscal-db");
   await refreshAllFiscalOnce(pg);
+  const { dedupePartiesOnce } = await import("./parties");
+  await dedupePartiesOnce(pg);
   return pg;
 }
 

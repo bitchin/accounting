@@ -5,18 +5,29 @@ import RowMenu, { type RowAction } from "@/components/RowMenu";
 import { deleteParty } from "@/lib/edit-actions";
 import Notice from "@/components/Notice";
 import { listPartiesFull } from "@/lib/queries";
+import { db } from "@/lib/db";
+import { partyDuplicates } from "@/lib/parties";
+import { mergeAllDuplicates } from "@/lib/party-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function Parties({ searchParams }: { searchParams: Promise<{ saved?: string; deleted?: string; q?: string }> }) {
+export default async function Parties({ searchParams }: { searchParams: Promise<{ saved?: string; deleted?: string; q?: string; merged?: string }> }) {
   const sp = await searchParams;
   const all = await listPartiesFull();
+  const dups = await partyDuplicates(await db());
   const q = (sp.q ?? "").trim().toLowerCase();
   const list = q ? all.filter((p) => [p.name, p.eik, p.vat_no, p.mol, p.iban, p.phone, p.email].some((x) => (x ?? "").toLowerCase().includes(q))) : all;
   return (
     <>
       <PageHeader title="Клиенти и доставчици" subtitle="Фирмите, с които работите" action={<ButtonLink href="/parties/new"><Plus size={18} />Нова фирма</ButtonLink>} />
-      <Notice ok={(sp.saved && "Запазено.") || (sp.deleted && "Фирмата е изтрита.")} />
+      <Notice ok={(sp.saved && "Запазено.") || (sp.deleted && "Фирмата е изтрита.") || (sp.merged !== undefined && `Обединени: ${sp.merged} повтарящи се записа. Документите им са при основната фирма.`)} />
+      {dups.length > 0 && (
+        <Card className="mb-5 border-l-4 border-amber-400 p-5">
+          <p className="font-semibold">Има {dups.length} {dups.length === 1 ? "фирма, записана" : "фирми, записани"} повече от веднъж</p>
+          <ul className="mt-2 space-y-1 text-sm text-slate-700">{dups.map((g) => <li key={g[0].id}><b>{g[0].name}</b>{g[0].eik ? ` (ЕИК ${g[0].eik})` : ""}: също {g.slice(1).map((r) => `„${r.name}“`).join(", ")}</li>)}</ul>
+          <form action={mergeAllDuplicates} className="mt-3"><button className="h-10 rounded-xl bg-amber-500 px-4 text-sm font-semibold text-white hover:bg-amber-600">Обедини ги</button><span className="ml-3 text-xs text-slate-600">Фактурите, плащанията и записите минават към първата; липсващите данни ѝ се допълват.</span></form>
+        </Card>
+      )}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatTile label="Фирми" value={list.length} tone="sky" />
         <StatTile label="От ЕС и чужбина" value={list.filter((p) => p.country !== "BG").length} tone="indigo" />

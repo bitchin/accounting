@@ -10,6 +10,7 @@ import { parseUbl, ublXml, type ParsedUbl, type UblParty } from "./ubl";
 import { checkUbl, type Issue } from "./einvoice-check";
 import { userError } from "./user-error";
 import type { DocType, LineIn, RcType } from "./invoice-lines";
+import { findOrCreateParty } from "./parties";
 
 type Q = PGlite | Transaction;
 
@@ -169,8 +170,7 @@ export async function importParsed(t: Transaction, p: ParsedUbl, o: { category: 
   if (await vatLocked(t, date)) throw userError("Месецът е приключен по ДДС. Изберете дата в отворен месец или първо отворете месеца в раздел ДДС.");
   const s = p.seller;
   let partyId = r.partyId;
-  if (!partyId) partyId = (await t.query<{ id: number }>("insert into parties (name, eik, vat_no, country, email, address) values ($1,$2,$3,$4,$5,$6) returning id",
-    [s.name, s.eik, s.vatNo, s.country === "BG" ? "BG" : s.country || "EU", s.email ?? null, [s.address, s.postcode, s.city].filter(Boolean).join(", ") || null])).rows[0].id;
+  if (!partyId) partyId = await findOrCreateParty(t, { name: s.name, eik: s.eik, vat: s.vatNo, country: s.country === "BG" ? "BG" : s.country || "EU", email: s.email ?? null, address: [s.address, s.postcode, s.city].filter(Boolean).join(", ") || null });
   if (await duplicateNumber(t, "in", p.number, partyId)) throw userError(`Фактура № ${p.number} от ${s.name} вече е въведена.`);
   const eu = r.foreign && ["AT", "BE", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "EL", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"].includes((s.country ?? "").toUpperCase());
   const rcAuto = p.lines.some((l) => l.vat_cat === "AE") ? "services" : p.lines.some((l) => l.vat_cat === "K") ? "vop" : "services";

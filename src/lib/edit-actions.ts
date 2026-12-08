@@ -17,6 +17,7 @@ import { CASH_OTHER, PAY_OTHER } from "./accounts";
 import { checkEgn, checkEik, checkIban, checkVatNo } from "./validate";
 import { todayIso } from "./format";
 import { ratesFor } from "./payroll";
+import { findParty } from "./parties";
 
 const cents = (v: FormDataEntryValue | null) => Math.round(parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) * 100) || 0;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -207,7 +208,11 @@ export async function saveParty(fd: FormData) {
     Math.min(100, Math.max(0, parseFloat(str(fd.get("discount_pct")).replace(",", ".")) || 0))];
   const cols = "address=$6, email=$7, phone=$8, mol=$9, iban=$10, bank=$11, pay_days=$12, default_category=$13, note=$14, discount_pct=$15";
   if (id) await pg.query(`update parties set name=$2, eik=$3, vat_no=$4, country=$5, ${cols} where id=$1`, [id, ...vals, ...extra]);
-  else await pg.query("insert into parties (name, eik, vat_no, country, address, email, phone, mol, iban, bank, pay_days, default_category, note, discount_pct) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", [...vals, ...extra]);
+  else {
+    const ex = await findParty(pg, { name: vals[0] as string, eik: vals[1] as string, vat: vals[2] as string });
+    if (ex) back("/parties/new", `„${ex.name}“ вече е въведен${ex.eik ? ` (ЕИК ${ex.eik})` : ""}. Отворете него от списъка, вместо да добавяте втори.`);
+    await pg.query("insert into parties (name, eik, vat_no, country, address, email, phone, mol, iban, bank, pay_days, default_category, note, discount_pct) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)", [...vals, ...extra]);
+  }
   done("/parties?saved=1");
 }
 

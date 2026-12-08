@@ -3,6 +3,7 @@ import { duplicateNumber, nextDocNumber, type InvoiceDoc } from "./db";
 import { rateOn } from "./fx";
 import { linesFromForm, type DocType, type RcType } from "./invoice-lines";
 import { isPaymentMethod } from "./invoice-payment";
+import { findOrCreateParty } from "./parties";
 
 type Tx = Parameters<typeof nextDocNumber>[0];
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -17,7 +18,7 @@ export async function readInvoiceForm(t: Tx, fd: FormData, existing?: { id: numb
   if (!partyId) {
     const name = str(fd.get("party_name"));
     if (!name) return { err: "Липсва фирма." };
-    partyId = (await t.query<{ id: number }>("insert into parties (name, eik, country) values ($1,$2,$3) returning id", [name, str(fd.get("eik")), fd.get("eu") === "on" ? "EU" : "BG"])).rows[0].id;
+    partyId = await findOrCreateParty(t, { name, eik: str(fd.get("eik")), country: fd.get("eu") === "on" ? "EU" : "BG" });
   }
   const country = (await t.query<{ country: string }>("select country from parties where id=$1", [partyId])).rows[0]?.country ?? "BG";
   const reg = (await t.query<{ vat_registered: boolean }>("select vat_registered from settings where id=1")).rows[0]?.vat_registered ?? true;

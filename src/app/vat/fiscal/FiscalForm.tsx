@@ -5,6 +5,7 @@ import { saveFiscalReport } from "@/lib/fiscal-actions";
 import { FISCAL_GROUPS, REVENUE_ACCOUNTS, fiscalProblems, fiscalTotals, zeroGroups, type FiscalAmounts, type GroupKey } from "@/lib/fiscal";
 import { input } from "@/lib/styles";
 import { money } from "@/lib/format";
+import { paymentMethodLabel } from "@/lib/invoice-payment";
 
 export type FiscalValues = { id?: number; device: string; fm: string; date_from: string; date_to: string; first_block: string; last_block: string; amounts: FiscalAmounts; account: string; note: string | null };
 
@@ -69,13 +70,13 @@ export default function FiscalForm({ v, account, invoices = [] }: { v?: FiscalVa
         {useList ? (
           <div className="col-span-2 rounded-xl p-3 ring-1 ring-slate-200">
             <p className="text-sm font-medium">Фактури, за които има и касов бон</p>
-            <p className="text-xs text-slate-500">Отметнатите са платени в брой или с карта и са минали през касата. Сумите им се изваждат от оборота, за да не се брои ДДС два пъти, а фактурите се отбелязват като платени в касата. Оставете неотметнати платените по банка: на тях ще пише, че касов бон не е издаден.</p>
+            <p className="text-xs text-slate-500">Отметнатите са минали през касата. Платените в брой или с карта се отбелязват като платени (начинът на плащане се сменя от „Редактирай“ на фактурата), а платените по банка или онлайн се засичат с банковото извлечение. Сумите им се изваждат от оборота, за да не се брои ДДС два пъти. Оставете неотметнати фактурите без касов бон: на тях ще пише, че касов бон не е издаден.</p>
             <div className="mt-2 flex gap-2 text-xs"><button type="button" onClick={() => setPicked((s) => new Set([...s, ...inPeriod.map((i) => i.id)]))} className="rounded-md px-2 py-1 text-sky-700 ring-1 ring-sky-200">Отметни всички</button><button type="button" onClick={() => setPicked((s) => { const n = new Set(s); inPeriod.forEach((i) => n.delete(i.id)); return n; })} className="rounded-md px-2 py-1 text-slate-600 ring-1 ring-slate-200">Махни отметките</button></div>
             <ul className="mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto text-sm">
               {inPeriod.map((i) => (
                 <li key={i.id}><label className="flex cursor-pointer items-center gap-2 py-1.5">
                   <input type="checkbox" name="inv_ids" value={i.id} checked={picked.has(i.id)} onChange={() => toggle(i.id)} className="h-4 w-4" />
-                  <span className="min-w-0 flex-1 break-words">№ {i.number} · {i.date.split("-").reverse().join(".")} · {i.party}</span>
+                  <span className="min-w-0 flex-1 break-words">№ {i.number} · {i.date.split("-").reverse().join(".")} · {i.party} · {paymentMethodLabel(i.payment_method).toLowerCase()}</span>
                   <span className="tabular-nums">{eur(i.net + i.vat)}</span>
                 </label></li>
               ))}

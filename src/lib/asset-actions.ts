@@ -6,6 +6,7 @@ import { db, createAsset, createInvoice, disposeAsset, nextDocNumber, post, runD
 import { assetCat, dateMi, ensureAssets, startMi } from "./assets";
 import { EXPENSE_CATS } from "./accounts";
 import { NOW } from "./queries";
+import { findOrCreateParty } from "./parties";
 
 const cents = (v: FormDataEntryValue | null) => Math.round(parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) * 100) || 0;
 const str = (v: FormDataEntryValue | null) => String(v ?? "").trim();
@@ -227,7 +228,7 @@ export async function sellAsset(fd: FormData) {
   let invId = 0;
   try {
     await pg.transaction(async (t) => {
-      if (!partyId) partyId = (await t.query<{ id: number }>("insert into parties (name, eik, country) values ($1,$2,'BG') returning id", [pname, str(fd.get("party_eik")) || null])).rows[0].id;
+      if (!partyId) partyId = await findOrCreateParty(t, { name: pname, eik: str(fd.get("party_eik")) || null });
       const number = await nextDocNumber(t);
       invId = await createInvoice(t, {
         kind: "out", number, partyId, date, due, description: `Продажба на ${a.name}`, category: "other",

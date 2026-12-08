@@ -7,6 +7,7 @@ import type { Extra, Part, ScannedFiscal } from "./ocr";
 import { FISCAL_GROUPS, fiscalProblems, zeroGroups } from "./fiscal";
 import { invoicedWithReceipt, type FiscalInput } from "./fiscal-db";
 import type { Prefill } from "@/app/invoices/new/InvoiceForm";
+import { findParty } from "./parties";
 
 /** Отпечатъци на файла: по един за всяка страница на PDF, за снимка един за целия файл. */
 export async function fingerprints(bytes: Uint8Array, mime: string): Promise<string[]> {
@@ -77,8 +78,8 @@ export async function scanUpload(f: FormDataEntryValue | null, by: string, part?
   const eik = r.counterparty_eik.replace(/\D/g, "");
   const vatNo = r.counterparty_vat.replace(/\s/g, "").toUpperCase();
   // вече въведен контрагент: първо по ЕИК и ДДС номер, после по име; от него се попълва нечетливото име
-  const { rows: found } = await pg.query<{ id: number; name: string; eik: string | null }>(
-    "select id, name, eik from parties where ($1<>'' and eik=$1) or ($2<>'' and upper(vat_no)=$2) or ($3<>'' and lower(name)=lower($3)) order by ($1<>'' and eik=$1) desc, id limit 1", [eik, vatNo, r.counterparty_name.trim()]);
+  const f0 = await findParty(pg, { name: r.counterparty_name, eik, vat: vatNo });
+  const found = f0 ? [f0] : [];
   const partyId = found[0] ? String(found[0].id) : "";
   // Платформи (Glovo и др.) слагат нашата фирма най-отгоре като клиент, а себе си в долния колонтитул, и разчитането
   // понякога ги взима за наша продажба. Ако досега от тази фирма има само получени фактури, а номерът не е от нашата поредица, е покупка.

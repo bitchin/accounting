@@ -11,6 +11,7 @@ import { EXPENSE_CATS, INCOME_CATS } from "./accounts";
 import { checkEik, checkVatNo } from "./validate";
 import type { ParsedUbl } from "./ubl";
 import type { LineIn, VatReason } from "./invoice-lines";
+import { findParty as findPartyByData } from "./parties";
 
 type Q = PGlite | Transaction;
 
@@ -92,7 +93,7 @@ async function findParty(t: Transaction, v: InvoiceInput): Promise<number> {
   let id: number | undefined;
   if (p.eik) id = (await t.query<{ id: number }>("select id from parties where eik=$1 order by id limit 1", [p.eik])).rows[0]?.id;
   if (!id && p.vat_no) id = (await t.query<{ id: number }>("select id from parties where upper(replace(vat_no,' ',''))=$1 order by id limit 1", [norm(p.vat_no)])).rows[0]?.id;
-  if (!id && !p.eik && !p.vat_no) id = (await t.query<{ id: number }>("select id from parties where lower(name)=lower($1) and coalesce(eik,'')='' and coalesce(vat_no,'')='' order by id limit 1", [p.name])).rows[0]?.id;
+  if (!id) id = (await findPartyByData(t, { name: p.name, eik: p.eik, vat: p.vat_no }))?.id;
   if (id) {
     if (p.email) await t.query("update parties set email=$2 where id=$1 and coalesce(email,'')=''", [id, p.email]);
     if (p.address) await t.query("update parties set address=$2 where id=$1 and coalesce(address,'')=''", [id, p.address]);
