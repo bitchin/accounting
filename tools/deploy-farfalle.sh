@@ -1,5 +1,6 @@
 #!/bin/zsh
 # Качване на счетоводството към https://farfalle.com.de (сървър pokemebg, Node + pm2, Apache proxy).
+# ВНИМАНИЕ: farfalle.com.de вече е на Hostinger. За качване ползвайте tools/deploy-hostinger.sh; този скрипт е за стария сървър.
 #
 #   zsh tools/deploy-farfalle.sh        dry-run: само показва какво ще се качи
 #   zsh tools/deploy-farfalle.sh -y     build тук, качване, npm ci и рестарт на сървъра
